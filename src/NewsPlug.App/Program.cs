@@ -189,6 +189,7 @@ public static class Program
         builder.Services.AddSingleton<PronunciationEditor>();
         builder.Services.AddSingleton<IAudioEncoder, MediaFoundationAudioEncoder>();
         builder.Services.AddSingleton<SpeechSynthesizerFactory>();
+        builder.Services.AddSingleton<ISpeechVoices>(sp => sp.GetRequiredService<SpeechSynthesizerFactory>());
         builder.Services.AddSingleton(sp => new SpeechPreview(
             sp.GetRequiredService<SettingsStore>(),
             sp.GetRequiredService<PronunciationRepository>(),

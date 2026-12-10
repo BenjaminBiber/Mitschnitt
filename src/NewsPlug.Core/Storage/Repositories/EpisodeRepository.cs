@@ -30,6 +30,11 @@ public sealed class EpisodeRepository(Database database) : RepositoryBase(databa
         "UPDATE episodes SET title = $title, hook = $hook, script = $script WHERE id = $id;",
         ("$title", title), ("$hook", hook), ("$script", script), ("$id", id)) == 1;
 
+    /// <summary>Ändert Art und Titel, z. B. zur Flaute, wenn die Analyse alle Themen verworfen hat.</summary>
+    public bool SetKind(long id, EpisodeKind kind, string title) => Execute(
+        "UPDATE episodes SET kind = $kind, title = $title WHERE id = $id;",
+        ("$kind", kind), ("$title", title), ("$id", id)) == 1;
+
     /// <summary>Hält die Audiodatei fest.</summary>
     public bool SetAudio(long id, string? audioFile, AudioVoice? voice, int? durationSeconds) => Execute(
         "UPDATE episodes SET audio_file = $audio, audio_voice = $voice, duration_seconds = $duration WHERE id = $id;",
