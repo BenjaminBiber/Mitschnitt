@@ -103,7 +103,7 @@ src/
 │   ├── Prompts/                    # PromptLibrary + Prompts/*.md und Schemas/*.json (Embedded Resources)
 │   ├── Sources/                    # ISource, HackerNewsSource, GitHubSource, YouTubeFeedSource, FeedSource,
 │   │                               # WebSearchSource (Reddit/X über Claude), XApiSource, RedditApiSource, PreviewImageResolver
-│   ├── Selection/                  # TopicKey (Dubletten), CandidateMerger, InterestWeighting, Ranker, ShowcaseSlots, FreshnessFilter
+│   ├── Selection/                  # TopicKey (Dubletten), CandidateMerger, InterestWeights, Ranker, ShowcaseSlots, FreshnessFilter
 │   ├── Projects/                   # ProjectSnapshotBuilder (Allowlist, Secret-Filter, Größenlimits), BriefService
 │   ├── Pipeline/                   # RunOrchestrator, IRunStep + Schritte (s. contracts/pipeline-schritte.md),
 │   │                               # RunCheckpointStore, RunLock, ProgressReporter
