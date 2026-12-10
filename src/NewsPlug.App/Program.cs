@@ -145,6 +145,7 @@ public static class Program
             sp.GetRequiredService<ProjectRepository>(),
             sp.GetRequiredService<ISecretStore>(),
             sp.GetRequiredService<ClaudeCheckService>().Resolve));
+        builder.Services.AddSingleton<INetworkStatus, SystemNetworkStatus>();
         builder.Services.AddSingleton<IRunStep, PrecheckStep>();
         builder.Services.AddSingleton<RunCheckpointStore>();
         builder.Services.AddSingleton<RunLock>();
