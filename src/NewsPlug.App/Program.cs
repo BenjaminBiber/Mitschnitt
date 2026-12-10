@@ -2,10 +2,12 @@ using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NewsPlug.App.Platform;
 using NewsPlug.App.Shell;
 using NewsPlug.App.Tray;
 using NewsPlug.App.Web;
 using NewsPlug.App.Web.Handlers;
+using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Bridge;
 using NewsPlug.Core.Hosting;
 using Serilog;
@@ -100,6 +102,10 @@ public static class Program
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<MainWindow>();
         builder.Services.AddSingleton<TrayIconService>();
+        builder.Services.AddSingleton<TrayNotifier>();
+        builder.Services.AddSingleton<INotifier>(sp => sp.GetRequiredService<TrayNotifier>());
+        builder.Services.AddSingleton<ISecretStore, DpapiSecretStore>();
+        builder.Services.AddSingleton<IPowerEvents, PowerEvents>();
         return builder.Build();
     }
 }

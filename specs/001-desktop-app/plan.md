@@ -29,7 +29,7 @@ App baut einen gefilterten Lese-Schnappschuss (R4). Vertont wird über eine aust
 
 **Language/Version**: C# 14 / .NET 10 (`net10.0` für Core, `net10.0-windows10.0.19041.0` für die App, WPF); JavaScript ES2022 (ES-Module, kein Bundler) für die Web-Oberfläche
 
-**Primary Dependencies**: Microsoft.Web.WebView2 · H.NotifyIcon.Wpf · CommunityToolkit.Mvvm · Microsoft.Extensions.Hosting/Http · Microsoft.Data.Sqlite · Serilog (+ Extensions.Logging, Sinks.File) · NAudio (MP3-Verkettung, Media-Foundation-Encoder) · System.Security.Cryptography.ProtectedData (DPAPI) · Velopack (+ `vpk` in der CI) · Material Icons (Schrift, gebündelt) · extern: `claude`-CLI ≥ 2.1 (vom Nutzer installiert)
+**Primary Dependencies**: Microsoft.Web.WebView2 · H.NotifyIcon.Wpf · CommunityToolkit.Mvvm · Microsoft.Extensions.Hosting/Http · Microsoft.Data.Sqlite · Serilog (+ Extensions.Logging, Sinks.File) · NAudio (MP3-Verkettung, Media-Foundation-Encoder) · System.Security.Cryptography.ProtectedData (DPAPI, über das Windows-Desktop-Framework, kein eigenes Paket) · Velopack (+ `vpk` in der CI) · Material Icons (Schrift, gebündelt) · extern: `claude`-CLI ≥ 2.1 (vom Nutzer installiert)
 
 **Storage**: SQLite `%AppData%\NewsPlug\newsplug.db` (eigene, versionierte SQL-Migrationen); Einstellungen `%AppData%\NewsPlug\settings.json` (Schema: [contracts/settings.schema.json](contracts/settings.schema.json)); Audio `%AppData%\NewsPlug\media\`; Claude-Arbeitsordner `%AppData%\NewsPlug\work\<lauf>\<schritt>\`; Logs `%AppData%\NewsPlug\logs`; Kopie der MP3 im Ausgabeordner des Nutzers
 
@@ -114,7 +114,7 @@ src/
 │   ├── Delivery/                   # EpisodeExporter (Ausgabeordner, Dateiname, ID3-Felder)
 │   ├── Bridge/                     # BridgeDispatcher, IBridgeHandler, BridgeException/-ErrorCodes, BridgeOrigins (Herkunft, Hosts)
 │   ├── Hosting/                    # AppPaths (%AppData%\NewsPlug), CommandLineOptions, SingleInstance (Mutex + Named Pipe)
-│   └── Abstractions/               # ISecretStore, INotifier, IAudioEncoder
+│   └── Abstractions/               # ISecretStore (+ ProtectedFileSecretStore, ISecretProtector), INotifier, IPowerEvents, IAudioEncoder
 │
 └── NewsPlug.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName NewsPlug
     ├── Program.cs                  # VelopackApp.Build().Run(); Single-Instance; Generic Host; App.Run()
