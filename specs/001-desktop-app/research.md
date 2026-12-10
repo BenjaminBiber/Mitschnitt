@@ -200,9 +200,9 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   `https://app.newsplug.invalid/`, der Medienordner unter `https://media.newsplug.invalid/` (Player
   über `<audio>`, kein HTTP-Server, Constitution IV). Bridge über `postMessage` mit
   `{type, id, payload}` ([contracts/webview-bridge.md](contracts/webview-bridge.md)); Fortschritt
-  eines Laufs als Push-Nachricht. Gestaltung nach dem Biber-News-Arbeitsbereich (PORT-0049–0055:
-  Kopfzeile, Reiter, Kacheln, Folgen als Karten) und `Biber-News/design/news-anzeige`; Material Icons
-  als gebündelte Schrift. Benachrichtigungen über H.NotifyIcon (`ShowNotification`), Klick öffnet die
+  eines Laufs als Push-Nachricht. Gestaltung nach dem Mitschnitt-Entwurf (Papier, Tinte, Orange,
+  Schrift Archivo; Kopfleiste mit Bereichen, Statuszeile, Folgen als Kassetten-Archiv mit Deck), siehe
+  [contracts/ui-contract.md](contracts/ui-contract.md); Archivo und Material Icons als gebündelte Schriften. Benachrichtigungen über H.NotifyIcon (`ShowNotification`), Klick öffnet die
   betroffene Folge bzw. den Lauf. Fenster schließen = verstecken; Beenden nur über das Tray-Menü.
 - **Alternatives considered**: Native WPF-Oberfläche (mehr Aufwand für Karten/Player, keine
   Wiederverwendung der Gestaltung); Windows-App-SDK-Toasts (Paketierung/AUMID-Aufwand).

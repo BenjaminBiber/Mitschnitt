@@ -7,6 +7,16 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Changed
+
+- Die App heißt jetzt „Mitschnitt“: Fenstertitel, Tray, Meldungen, Texte der Oberfläche, MP3-Dateiname
+  (`Mitschnitt YYYY-MM-DD – Titel.mp3`) und Interpret im ID3-Tag. Programmdatei, Datenordner, Autostart-Eintrag
+  und Repository behalten den Namen NewsPlug; bestehende Daten und Updates bleiben erhalten.
+- Neue Gestaltung nach dem Mitschnitt-Entwurf: Schrift Archivo, Papier/Tinte/Orange, Kopfleiste mit Bereichen,
+  Statuszeile am unteren Rand.
+- Folgen als Kassetten-Archiv: Ein Klick legt die Kassette ins Deck; das Deck spielt die Folge ab, spult über
+  Tasten, Bandlineal oder gedrehte Spulen und klappt beim Lesen zusammen.
+
 ## [1.0.0] - 2026-12-10
 
 Erste vollständige Version: README mit Funktionen, Installation, `claude`-Profil und Datenschutz; Quickstart-Durchlauf V1–V19 dokumentiert.

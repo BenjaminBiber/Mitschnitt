@@ -1,5 +1,5 @@
-// Kopfzeile: Status (nächster Termin / aktiver Schritt / Fehlerhinweis mit Link) und Knopf „Folge jetzt erzeugen“.
-import { el, icon } from "../ui.js";
+// Kopfleiste und Statuszeile: Status (nächster Termin / aktiver Schritt / Fehlerhinweis mit Link) und Knopf „Folge jetzt erzeugen“.
+import { el, icon, sprite } from "../ui.js";
 import { buildRoute } from "../router.js";
 import { canStartRun, headerStatus } from "../run-status.js";
 
@@ -11,7 +11,7 @@ export function renderHeader(state, ctx, { statusNode, actionsNode }) {
   const status = loadable?.data ?? null;
   let line;
   if (state.notice) {
-    line = el("span", { class: `header__line header__line--${state.notice.kind}` }, icon("info"), el("span", {}, state.notice.text));
+    line = el("span", { class: `header__line header__line--notice header__line--${state.notice.kind}` }, icon("info"), el("span", {}, state.notice.text));
   } else if (!status && loadable?.status === "error") {
     line = el("span", { class: "header__line header__line--error" }, icon("error_outline"), el("span", {}, "Keine Verbindung zur App"));
   } else if (status) {
@@ -29,10 +29,12 @@ export function renderHeader(state, ctx, { statusNode, actionsNode }) {
   // Der Knopf bleibt derselbe Knoten, damit der Tastaturfokus Fortschrittsmeldungen übersteht.
   let button = actionsNode.querySelector("button[data-action=start-run]");
   if (!button) {
-    button = el("button", { class: "button", type: "button", "data-action": "start-run", onclick: () => ctx.actions.startRun() });
+    button = el("button", { class: "btn", type: "button", "data-action": "start-run", onclick: () => ctx.actions.startRun() });
     actionsNode.replaceChildren(button);
   }
   button.disabled = !status || !canStartRun(status, state.starting);
-  button.title = status?.activeRun ? "Es läuft bereits ein Lauf" : status?.onboardingCompleted === false ? "Erst die Ersteinrichtung abschließen" : "";
-  button.replaceChildren(icon("play_arrow"), state.starting ? "Lauf startet …" : "Folge jetzt erzeugen");
+  const label = state.starting ? "Lauf startet …" : "Folge jetzt erzeugen";
+  button.title = status?.activeRun ? "Es läuft bereits ein Lauf" : status?.onboardingCompleted === false ? "Erst die Ersteinrichtung abschließen" : label;
+  button.setAttribute("aria-label", label);
+  button.replaceChildren(el("span", {}, label), sprite("i-arrow", null));
 }

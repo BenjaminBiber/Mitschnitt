@@ -1,4 +1,4 @@
-# Feature Specification: NewsPlug – persönlicher KI-Nachrichtendienst als Desktop-App
+# Feature Specification: Mitschnitt (Arbeitsname NewsPlug) – persönlicher KI-Nachrichtendienst als Desktop-App
 
 **Feature Branch**: `001-desktop-app`
 
@@ -37,7 +37,7 @@
 | Dubletten | Dasselbe Thema aus mehreren Quellen wird zusammengeführt; bereits behandelte Themen nur als gekennzeichnetes Update |
 | Vorschaubilder und Links | Je Thema ein Vorschaubild der Quelle und Links zu Ressourcen (Repository, Demo, Doku) |
 | Grenzen | Claude-Verbrauch je Lauf nur anzeigen; ElevenLabs (Standard 56.000 Zeichen/Monat) und X-API (Standard 10 $/Monat) mit hartem Monatslimit und Warnung ab 80 % |
-| Oberfläche | Wie der frühere Admin-Arbeitsbereich: Kopfzeile mit Status und Startknopf; Bereiche Übersicht, Folgen, Tipps, Quellen, Themen, Projekte, Verbrauch, Einstellungen |
+| Oberfläche | Bereiche wie im früheren Admin-Arbeitsbereich: Übersicht, Folgen, Tipps, Quellen, Themen, Projekte, Verbrauch, Einstellungen; Status und Startknopf immer sichtbar. Name „Mitschnitt“ und Gestaltung nach dem Mitschnitt-Entwurf (Kassetten-Archiv mit Deck), siehe [contracts/ui-contract.md](contracts/ui-contract.md) |
 | Daten | Lokal auf dem Rechner; kein Import aus Biber-News; Voreinstellungen (Themenkacheln, Quellenliste) werden als Startwerte übernommen |
 | Auslieferung | Öffentliches Repository mit freier Lizenz; Installer mit automatischen Updates |
 
@@ -45,7 +45,7 @@
 
 ### Session 2026-12-10
 
-- Q: Wie soll NewsPlug Reddit abfragen, wenn Abrufe ohne Zugang gesperrt sind? → A: Wie X über die Websuche des Claude-Prozesses; optional eintragbare Reddit-API-Zugangsdaten werden, wenn vorhanden, direkt genutzt.
+- Q: Wie soll Mitschnitt Reddit abfragen, wenn Abrufe ohne Zugang gesperrt sind? → A: Wie X über die Websuche des Claude-Prozesses; optional eintragbare Reddit-API-Zugangsdaten werden, wenn vorhanden, direkt genutzt.
 - Q: Wann startet ein geplanter Lauf, damit die Folge zum Termin fertig ist? → A: Mit Vorlauf, Standard 60 Minuten vor dem Termin (einstellbar); läuft der Rechner dann nicht, wird beim nächsten Start nachgeholt.
 - Q: Soll ein Lauf auch im Akkubetrieb oder Energiesparmodus starten? → A: Ja, immer, unabhängig von der Stromquelle.
 - Q: Wie viele MP3s bleiben im Ausgabeordner liegen? → A: Alle; die App löscht im Ausgabeordner nichts.
@@ -95,7 +95,7 @@ Beim ersten Start führt die App den Nutzer durch die Einrichtung: Claude-Konto 
 
 Der Nutzer wählt lokale Projektordner aus. Die App erstellt je Projekt einen Steckbrief (Zweck, Technik, offene Baustellen) und hält ihn aktuell. Sie liest die Ordner nur; sie führt darin oder daraus nichts aus. Passt ein Thema einer Folge zu einem Projekt, beschreibt die App konkret, wie man es dort einsetzen könnte. Die Vorschläge stehen als Text beim Thema und werden am Ende der Folge im Schlussblock „Für deine Projekte“ gesprochen.
 
-**Why this priority**: Das unterscheidet NewsPlug von einem gewöhnlichen Newsletter: Neuigkeiten werden auf die eigene Arbeit bezogen.
+**Why this priority**: Das unterscheidet Mitschnitt von einem gewöhnlichen Newsletter: Neuigkeiten werden auf die eigene Arbeit bezogen.
 
 **Independent Test**: Einen Projektordner eintragen, den Steckbrief prüfen, dann einen Tipp zu einem dazu passenden Tool einreichen und prüfen, dass Folge und Themenansicht einen Vorschlag enthalten, der Projekt, betroffenen Bereich und Nutzen benennt.
 
@@ -124,7 +124,7 @@ Der Nutzer öffnet die App über das Symbol im Infobereich. Die Kopfzeile zeigt 
 2. **Given** ein Lauf ist bereits aktiv, **When** der Nutzer erneut „Folge jetzt erzeugen“ wählt, **Then** wird kein zweiter Lauf gestartet.
 3. **Given** die Quellen, **When** der Nutzer ein Subreddit, einen YouTube-Kanal, einen Feed, einen X-Account oder eine Suchanfrage hinzufügt, entfernt oder abschaltet, **Then** gilt die Änderung ab dem nächsten Lauf.
 4. **Given** die Einstellungen, **When** der Nutzer Zeitplan, Höchstlängen, Showcase-Plätze, Aktualitätsfenster, Modell je Schritt, Stimmen, Ausgabeordner oder Limits ändert, **Then** gilt die Änderung ab dem nächsten Lauf.
-5. **Given** der Nutzer schaltet NewsPlug mit dem Hauptschalter ab, **When** der nächste Termin erreicht ist, **Then** findet kein Lauf statt; Archiv und Player bleiben nutzbar.
+5. **Given** der Nutzer schaltet Mitschnitt mit dem Hauptschalter ab, **When** der nächste Termin erreicht ist, **Then** findet kein Lauf statt; Archiv und Player bleiben nutzbar.
 6. **Given** das Hauptfenster ist geschlossen, **When** der Nutzer auf das Symbol im Infobereich klickt, **Then** öffnet sich die App; das Schließen des Fensters beendet die App nicht.
 7. **Given** die App läuft, **When** der Nutzer die App über das Menü im Infobereich beendet, während ein Lauf aktiv ist, **Then** wird er gewarnt; beendet er trotzdem, setzt der Lauf beim nächsten Start fort.
 
@@ -248,7 +248,7 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 - **FR-037**: Das System MUSS bei wenigen relevanten Themen eine kürzere Folge und bei keinem relevanten Thema nur einen Flaute-Hinweis (Benachrichtigung und Archiveintrag ohne Audio) erzeugen.
 - **FR-038**: Das System MUSS dem Nutzer Fehler im Ablauf, ausgefallene Quellen, übersprungene oder ersetzte Teile (z. B. Ersatzstimme) per Benachrichtigung und im Lauf-Protokoll mitteilen.
 - **FR-039**: Der Nutzer MUSS einen Lauf manuell starten und dessen Fortschritt verfolgen können; es DARF immer nur ein Lauf gleichzeitig aktiv sein.
-- **FR-040**: Der Nutzer MUSS NewsPlug mit einem Hauptschalter abschalten können; dann finden keine Läufe statt, Archiv und Player bleiben nutzbar.
+- **FR-040**: Der Nutzer MUSS Mitschnitt mit einem Hauptschalter abschalten können; dann finden keine Läufe statt, Archiv und Player bleiben nutzbar.
 
 **Oberfläche und Verwaltung**
 

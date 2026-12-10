@@ -15,7 +15,7 @@ Du bekommst in der Regel innerhalb von sieben Tagen eine Rückmeldung.
 
 ## Hinweise zum Umfang
 
-- NewsPlug führt keinen Code aus Quellen oder Projekten aus; eingetragene Projektordner werden nur gelesen,
+- Mitschnitt führt keinen Code aus Quellen oder Projekten aus; eingetragene Projektordner werden nur gelesen,
   und zwar als gefilterter Schnappschuss ohne Geheimnisse (`.env*`, Schlüssel, `bin/`, `obj/`, `node_modules/`).
 - Texte aus Quellen und Webseiten gelten als Daten, nicht als Anweisungen (Schutz vor Prompt-Injection).
 - Alle Sprachmodell-Aufrufe laufen über den lokalen `claude`-Prozess, abgeschirmt und ohne Bash-, Schreib-
