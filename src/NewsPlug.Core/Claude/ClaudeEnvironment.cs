@@ -7,8 +7,14 @@ public static class ClaudeEnvironment
     public static IReadOnlyList<string> RemovedVariables { get; } =
     [
         "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
-        "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+        "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK",
     ];
+
+    /// <summary>
+    /// Präfixe, deren Variablen ebenfalls nie an den Kindprozess gehen: Schlüssel, Endpunkte, Kopfzeilen und
+    /// Modellvorgaben (<c>ANTHROPIC_*</c>) sowie Schalter für andere Anbieter (<c>CLAUDE_CODE_USE_*</c>).
+    /// </summary>
+    public static IReadOnlyList<string> RemovedPrefixes { get; } = ["ANTHROPIC_", "CLAUDE_CODE_USE_"];
 
     /// <summary>Name der Variablen für den Profilordner.</summary>
     public const string ConfigDirVariable = "CLAUDE_CONFIG_DIR";
@@ -19,7 +25,8 @@ public static class ClaudeEnvironment
         foreach (var key in environment.Keys.ToList())
         {
             if (key.Equals(ConfigDirVariable, StringComparison.OrdinalIgnoreCase)
-                || RemovedVariables.Contains(key, StringComparer.OrdinalIgnoreCase))
+                || RemovedVariables.Contains(key, StringComparer.OrdinalIgnoreCase)
+                || RemovedPrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
             {
                 environment.Remove(key);
             }
