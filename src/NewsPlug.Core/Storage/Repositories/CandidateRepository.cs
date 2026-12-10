@@ -37,6 +37,10 @@ public sealed class CandidateRepository(Database database) : RepositoryBase(data
         "UPDATE candidates SET status = $status, reject_reason = $reason WHERE id = $id;",
         ("$status", status), ("$reason", rejectReason), ("$id", id)) == 1;
 
+    /// <summary>Setzt die Herkunft.</summary>
+    public bool SetOrigin(long id, CandidateOrigin origin) => Execute(
+        "UPDATE candidates SET origin = $origin WHERE id = $id;", ("$origin", origin), ("$id", id)) == 1;
+
     private static Candidate Map(SqliteDataReader reader) => new()
     {
         Id = reader.Long("id"),
