@@ -34,10 +34,26 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   zwingend; maßgeblich ist `is_error: true` mit `result: "Failed to authenticate: OAuth session
   expired…"` und `terminal_reason: "api_error"`. Die Argumentkombination aus R1 wird ohne Fehler
   angenommen.
-- **Vorversuch (Quickstart V1, erste Aufgabe der Umsetzung)**: mit gültiger Anmeldung prüfen, (a) in
-  welchem Feld das strukturierte Ergebnis steht, (b) dass WebSearch/WebFetch unter `--restricted`
-  mit `--tools` funktionieren, (c) wie ein erreichtes Abo-Limit im JSON aussieht. Ergebnisse ergänzen
-  diesen Abschnitt.
+- **Vorversuch (Quickstart V1/V2, CLI 2.1.302, 2026-12-10, `tools/claude-probe.ps1`)**; rohe Antworten
+  anonymisiert unter `tests/NewsPlug.Core.Tests/Claude/Fixtures/`:
+  - (a) **Strukturiertes Ergebnis** steht in `structured_output` (Objekt); `result` enthält dasselbe
+    als JSON-Text. `subtype: "success"`, `stop_reason`, `permission_denials` kommen zusätzlich vor
+    (`schema-ok.json`).
+  - (b) **Websuche unter `--restricted`** funktioniert, aber nur mit zusätzlich
+    `--allowedTools "WebSearch,WebFetch"`: mit `--permission-mode dontAsk` und nur `--tools` werden
+    beide Tools verweigert (`permission_denials` mit `tool_name`, `is_error:false`, leeres Ergebnis).
+    Gezählt wird die Websuche in `modelUsage.<modell>.webSearchRequests`;
+    `usage.server_tool_use.web_search_requests` blieb 0 → Parser summiert `modelUsage`.
+    reddit.com liefert nicht zuverlässig direkte Post-URLs (Abruf von reddit wird oft abgelehnt;
+    Treffer sind teils Sekundärquellen, teils leer) → Reddit-Quellen nicht allein über Websuche
+    (`websearch-ok.json`).
+  - (c) **Anmeldefehler** (leeres Profil): Exit-Code 1, `is_error:true`, `terminal_reason:"api_error"`,
+    `api_error_status:null`, `result:"Not logged in · Please run /login"`, `modelUsage:{}`
+    (`auth-error.json`). Ein **Abo-Limit** ließ sich nicht herbeiführen; Erkennung bleibt bei
+    `api_error_status` 429 bzw. Limit-Text in `result` (R3), Fixture folgt bei erster Beobachtung.
+  - **Abschirmung (V2)**: mit `--tools ""` meldet das Modell nur `StructuredOutput` als Tool, kein
+    Bash ausgeführt, keine Datei im Arbeitsordner, kein Hook-Effekt (kein `graphify-out`), keine
+    MCP-Tools (`shield-bash-denied.json`).
 
 ## R3 – Fehler, Zeitgrenzen, Abo-Limit
 
