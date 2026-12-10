@@ -41,8 +41,8 @@ public sealed class RunNotificationTests : TempDatabase
             RunNotifications.Blocked(7, "egal", loginRequired: true, "privat"));
         Assert.Equal("Claude-Konto standard ist nicht angemeldet", RunNotifications.Blocked(7, "egal", true, null).Message);
         Assert.Equal(
-            new Notification("Lauf blockiert", "Lauf nicht möglich: NewsPlug ist ausgeschaltet.", "/overview/run/7", IsError: true),
-            RunNotifications.Blocked(7, "NewsPlug ist ausgeschaltet.", loginRequired: false, "standard"));
+            new Notification("Lauf blockiert", "Lauf nicht möglich: Mitschnitt ist ausgeschaltet.", "/overview/run/7", IsError: true),
+            RunNotifications.Blocked(7, "Mitschnitt ist ausgeschaltet.", loginRequired: false, "standard"));
         Assert.Equal(
             new Notification("Limit fast erreicht", "ElevenLabs: 82 % des Monatslimits verbraucht", "/usage"),
             RunNotifications.UsageWarning(new UsageStatus(UsageService.Elevenlabs, "2026-03", 82.7, 100, true)));

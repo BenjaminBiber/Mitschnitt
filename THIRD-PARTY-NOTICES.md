@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-NewsPlug steht unter der [MIT-Lizenz](LICENSE). Es enthält bzw. verwendet die folgenden Komponenten Dritter.
+Mitschnitt (Repository NewsPlug) steht unter der [MIT-Lizenz](LICENSE). Es enthält bzw. verwendet die folgenden Komponenten Dritter.
 Die Versionen der NuGet-Pakete stehen in [`Directory.Packages.props`](Directory.Packages.props).
 
 ## Mitgelieferte Web-Komponenten
@@ -8,8 +8,9 @@ Die Versionen der NuGet-Pakete stehen in [`Directory.Packages.props`](Directory.
 | Komponente | Lizenz | Ort im Repo |
 |---|---|---|
 | [Material Icons](https://github.com/google/material-design-icons) (Google), Schrift | Apache License 2.0 | `src/NewsPlug.App/Web/wwwroot/fonts/MaterialIcons-Regular.woff2`, Lizenztext liegt daneben |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) (Omnibus-Type), variable Schrift | SIL Open Font License 1.1 | `src/NewsPlug.App/Web/wwwroot/fonts/archivo-latin-wdth-normal.woff2`, `archivo-latin-ext-wdth-normal.woff2`, Lizenztext `LICENSE-archivo.txt` daneben |
 
-Die Schrift wird mit der App ausgeliefert und nicht zur Laufzeit von einem CDN geladen.
+Die Schriften werden mit der App ausgeliefert und nicht zur Laufzeit von einem CDN geladen.
 
 ## NuGet-Pakete
 

@@ -113,10 +113,13 @@ test("Abgebrochener oder pausierter Lauf lässt sich erneut anstoßen", () => {
   assert.doesNotMatch(overviewView.render({ route: { tab: "overview", params: [] }, status: ready(succeeded) }, c).textContent, /erneut anstoßen/);
 });
 
-test("Folgenliste als Karten und leerer Zustand", () => {
+test("Folgenliste als Archiv mit Kassetten und leerer Zustand", () => {
   const node = episodesView.render({ route: { tab: "episodes", params: [] }, episodes: ready({ items: [episode] }) }, ctx());
   assert.deepEqual(links(node), ["#/episodes/9"]);
   assert.match(node.textContent, /1 Thema/);
+  assert.match(node.textContent, /009/);
+  assert.match(node.textContent, /Ersatzstimme/);
+  assert.match(node.textContent, /MITSCHNITT/);
   const empty = episodesView.render({ route: { tab: "episodes", params: [] }, episodes: ready({ items: [] }) }, ctx());
   assert.match(empty.textContent, /Noch keine Folge/);
 });
@@ -163,6 +166,56 @@ test("Folgen-Detail: Daumen bewerten, aktiver Daumen nimmt zurück", () => {
   otherDown.click();
 
   assert.deepEqual(rated, [[21, "UP"], [21, "DOWN"], [21, null], [21, "DOWN"]]);
+});
+
+test("Folgen: dieselbe Ansicht wechselt zwischen Archiv, Folge und Nachbarfolgen", () => {
+  const c = ctx();
+  const older = { ...episode, id: 8, title: "Davor", audioUrl: null };
+  const list = ready({ items: [episode, older] });
+  const detail = { episode, notes: [], script: null, topics: [] };
+  const state = (params, extra = {}) => ({ route: { tab: "episodes", params }, episodes: list, episode: ready(detail), ...extra });
+
+  const root = episodesView.render(state([]), c);
+  assert.deepEqual(links(root), ["#/episodes/9", "#/episodes/8"]);
+  assert.equal(root.querySelector("audio"), null);
+
+  // Folge einlegen: gleiche Wurzel, Deck und Beitrag kommen dazu, die ältere Folge ist verlinkt.
+  assert.equal(episodesView.render(state(["9"]), c), root);
+  assert.ok(root.querySelector("audio"));
+  assert.match(root.textContent, /Das ist die neueste Folge/);
+  assert.match(root.textContent, /Ältere Folge008Davor/);
+  assert.match(root.textContent, /MS\.009\.2026/);
+  assert.equal(root.querySelector("aside").attributes["aria-hidden"], "false");
+
+  // Auswerfen: zurück ins Archiv, kein Deck mehr.
+  episodesView.render(state([]), c);
+  assert.equal(root.querySelector("audio"), null);
+  assert.equal(root.querySelector("aside").attributes["aria-hidden"], "true");
+
+  // Folge ohne Ton: Deck ohne Audio, Ende des Archivs.
+  episodesView.render(state(["8"], { episode: ready({ ...detail, episode: older }) }), c);
+  assert.equal(root.querySelector("audio"), null);
+  assert.match(root.textContent, /keine Audio/);
+  assert.match(root.textContent, /Hier endet das Archiv/);
+  episodesView.leave(c);
+  assert.doesNotMatch(root.textContent, /Hier endet das Archiv/);
+});
+
+test("Folgen: Laden, unbekannte Folge und Neuzeichnen-Schlüssel", () => {
+  const loading = episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: { status: "loading", data: null } }, ctx());
+  assert.match(loading.textContent, /Lade Folge/);
+  const missing = episodesView.render({ route: { tab: "episodes", params: ["9"] },
+    episode: { status: "error", data: null, error: { code: "NOT_FOUND", message: "Diese Folge gibt es nicht." } } }, ctx());
+  assert.match(missing.textContent, /Diese Folge gibt es nicht/);
+  assert.ok(links(missing).includes("#/episodes"));
+  assert.deepEqual(episodesView.keys(), ["episodes", "episode"]);
+
+  const loaded = [];
+  const actions = { loadEpisode: (id) => loaded.push(["episode", id]), loadEpisodes: () => loaded.push("list") };
+  episodesView.enter({ actions, store: { get: () => ({ episodes: { data: { items: [] } } }) } }, { tab: "episodes", params: ["9"] });
+  episodesView.enter({ actions, store: { get: () => ({ episodes: { data: null } }) } }, { tab: "episodes", params: ["9"] });
+  episodesView.enter({ actions }, { tab: "episodes", params: [] });
+  assert.deepEqual(loaded, [["episode", 9], ["episode", 9], "list", "list"]);
 });
 
 const usage = {

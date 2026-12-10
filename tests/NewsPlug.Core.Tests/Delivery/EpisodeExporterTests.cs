@@ -9,17 +9,17 @@ public sealed class EpisodeExporterTests
     private static readonly DateOnly Day = new(2026, 12, 8);
 
     [Theory]
-    [InlineData("Skills für alle", "NewsPlug 2026-12-08 – Skills für alle.mp3")]
-    [InlineData("A/B: \"Test\" ?", "NewsPlug 2026-12-08 – A B Test.mp3")]
-    [InlineData("  ", "NewsPlug 2026-12-08 – Folge.mp3")]
-    [InlineData("Ende...", "NewsPlug 2026-12-08 – Ende.mp3")]
+    [InlineData("Skills für alle", "Mitschnitt 2026-12-08 – Skills für alle.mp3")]
+    [InlineData("A/B: \"Test\" ?", "Mitschnitt 2026-12-08 – A B Test.mp3")]
+    [InlineData("  ", "Mitschnitt 2026-12-08 – Folge.mp3")]
+    [InlineData("Ende...", "Mitschnitt 2026-12-08 – Ende.mp3")]
     public void BuildsFileName(string title, string expected) => Assert.Equal(expected, EpisodeExporter.FileName(Day, title));
 
     [Fact]
     public void LimitsTitleLength()
     {
         var name = EpisodeExporter.FileName(Day, new string('x', 300));
-        Assert.Equal("NewsPlug 2026-12-08 – ".Length + EpisodeExporter.MaxTitleLength + ".mp3".Length, name.Length);
+        Assert.Equal("Mitschnitt 2026-12-08 – ".Length + EpisodeExporter.MaxTitleLength + ".mp3".Length, name.Length);
     }
 
     [Fact]
@@ -49,8 +49,8 @@ public sealed class EpisodeExporterTests
             var first = EpisodeExporter.Export(source, output, Day, "Titel");
             var second = EpisodeExporter.Export(source, output, Day, "Titel");
 
-            Assert.Equal(Path.Combine(output, "NewsPlug 2026-12-08 – Titel.mp3"), first);
-            Assert.Equal(Path.Combine(output, "NewsPlug 2026-12-08 – Titel (2).mp3"), second);
+            Assert.Equal(Path.Combine(output, "Mitschnitt 2026-12-08 – Titel.mp3"), first);
+            Assert.Equal(Path.Combine(output, "Mitschnitt 2026-12-08 – Titel (2).mp3"), second);
             Assert.Equal("Titel", Id3Tag.ReadTitle(File.ReadAllBytes(second)));
         }
         finally

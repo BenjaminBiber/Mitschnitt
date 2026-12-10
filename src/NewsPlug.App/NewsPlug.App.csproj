@@ -3,7 +3,10 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- Produktname „Mitschnitt“; Programmdatei, Namespaces und Datenordner behalten den technischen Namen NewsPlug. -->
     <AssemblyName>NewsPlug</AssemblyName>
+    <AssemblyTitle>Mitschnitt</AssemblyTitle>
+    <Product>Mitschnitt</Product>
     <RootNamespace>NewsPlug.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>NewsPlug.App.Program</StartupObject>
