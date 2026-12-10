@@ -11,7 +11,7 @@ export function el(tag, attributes = {}, ...children) {
       node.setAttribute(name, value === true ? "" : String(value));
     }
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
@@ -20,6 +20,16 @@ export function el(tag, attributes = {}, ...children) {
 
 export function icon(name) {
   return el("span", { class: "material-icons", "aria-hidden": "true" }, name);
+}
+
+/** Kennzeichen { label, kind } als Pille; kind: accent, warn, muted. */
+export function badge({ label, kind }) {
+  return el("span", { class: `badge badge--${kind ?? "muted"}` }, label);
+}
+
+/** Link nach außen; die App öffnet ihn im Standardbrowser. url muss vorher geprüft sein (safeHttpUrl). */
+export function externalLink(url, ...children) {
+  return el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, ...children);
 }
 
 function stateBox(kind, iconName, text, action) {

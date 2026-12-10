@@ -1,0 +1,38 @@
+/* Player einer Folge: Abspielen/Pause, Springen, Position, Zeit, Tempo. */
+
+.player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.player audio { display: none; }
+.player--empty { gap: 6px; }
+
+.player button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.player button:hover { background: var(--surface); border-color: var(--border); }
+
+.player__play { width: 40px; height: 40px; background: var(--accent) !important; color: #fff !important; }
+.player__play:hover { background: var(--accent-strong) !important; }
+.player__play .material-icons { font-size: 26px; }
+.player__skip { width: 34px; height: 34px; }
+.player__rate { min-width: 52px; height: 30px; font-weight: 600; font-size: 13px; }
+
+.player__range { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.player__time { font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+.player__error { flex-basis: 100%; color: var(--error); font-size: 13px; }
+.player__error:empty { display: none; }
