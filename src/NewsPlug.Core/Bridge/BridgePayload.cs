@@ -20,4 +20,21 @@ public static class BridgePayload
 
         throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt oder ist keine gültige ID.");
     }
+
+    /// <summary>Text oder null, wenn das Feld fehlt oder <c>null</c> ist.</summary>
+    /// <exception cref="BridgeException">Feld ist weder Text noch <c>null</c>.</exception>
+    public static string? OptionalString(JsonElement? payload, string name)
+    {
+        if (payload is not { ValueKind: JsonValueKind.Object } value || !value.TryGetProperty(name, out var field))
+        {
+            return null;
+        }
+
+        return field.ValueKind switch
+        {
+            JsonValueKind.String => field.GetString(),
+            JsonValueKind.Null => null,
+            _ => throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ muss ein Text sein."),
+        };
+    }
 }
