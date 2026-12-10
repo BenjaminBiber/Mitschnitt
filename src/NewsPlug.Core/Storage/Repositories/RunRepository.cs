@@ -26,6 +26,11 @@ public sealed class RunRepository(Database database) : RepositoryBase(database)
     /// <summary>Der zuletzt begonnene Lauf oder null.</summary>
     public Run? GetLatest() => QuerySingle($"SELECT {Columns} FROM runs ORDER BY started_at DESC, id DESC LIMIT 1;", Map);
 
+    /// <summary>Der zuletzt beendete Lauf mit <c>SUCCEEDED</c>, <c>PARTIAL</c> oder <c>NOTHING</c> oder null.</summary>
+    public Run? GetLatestCompleted() => QuerySingle(
+        $"SELECT {Columns} FROM runs WHERE status IN ('SUCCEEDED', 'PARTIAL', 'NOTHING') AND finished_at IS NOT NULL " +
+        "ORDER BY finished_at DESC, id DESC LIMIT 1;", Map);
+
     /// <summary>Die letzten <paramref name="limit"/> Läufe, neueste zuerst.</summary>
     public IReadOnlyList<Run> ListRecent(int limit) =>
         Query($"SELECT {Columns} FROM runs ORDER BY started_at DESC, id DESC LIMIT $limit;", Map, ("$limit", limit));

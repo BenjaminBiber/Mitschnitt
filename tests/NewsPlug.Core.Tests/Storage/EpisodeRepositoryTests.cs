@@ -88,4 +88,25 @@ public sealed class EpisodeRepositoryTests : TempDatabase
 
         Assert.Equal(candidateId, Assert.Single(topics.ListByCandidate(candidateId)).CandidateId);
     }
+
+    [Fact]
+    public void Loeschen_entfernt_Themen_und_Bewertungen_und_loest_Tipps()
+    {
+        var runId = new RunRepository(Database).Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0, StartedAt = T0 });
+        var episodes = new EpisodeRepository(Database);
+        var episodeId = episodes.Add(new Episode { RunId = runId, Kind = EpisodeKind.Full, Title = "t", Hook = "h", Script = "{}", CreatedAt = T0 });
+        var topics = new EpisodeTopicRepository(Database);
+        var topicId = topics.Add(new EpisodeTopic { EpisodeId = episodeId, Position = 1, Title = "t", Summary = "s", Facts = "[]" });
+        topics.Add(new EpisodeTopic { EpisodeId = episodeId, Position = 2, Title = "u", Summary = "s", Facts = "[]" });
+        new RatingRepository(Database).Upsert(new Rating { EpisodeTopicId = topicId, Value = RatingValue.Up, RatedAt = T0 });
+        Assert.Equal(2, topics.CountByEpisode()[episodeId]);
+
+        Assert.True(episodes.Delete(episodeId));
+
+        Assert.Null(episodes.Get(episodeId));
+        Assert.Empty(topics.ListByEpisode(episodeId));
+        Assert.Null(new RatingRepository(Database).GetByEpisodeTopic(topicId));
+        Assert.Empty(topics.CountByEpisode());
+        Assert.False(episodes.Delete(episodeId));
+    }
 }
