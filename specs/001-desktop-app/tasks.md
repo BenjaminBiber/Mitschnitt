@@ -121,7 +121,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 - [x] T038 [P] [US3] `ProjectSnapshotBuilder` in `src/NewsPlug.Core/Projects/` nach research.md › R4 (Allowlist, Ausschlüsse, Geheimnis-Muster, Größenlimits, Baum als Text, Hash für data-model.md › Projekt.snapshot_hash); Tests mit temporären Ordnern inkl. `.env`, `node_modules`, Binärdateien
 - [x] T039 [US3] `BriefService` mit `Prompts/brief.md` und `brief.schema` in `src/NewsPlug.Core/Projects/` (Claude nur mit `Read,Glob,Grep` im Schnappschuss-Ordner, data-model.md › Projekt.brief ≤ 6.000 Zeichen, Projekt.brief_status, Notizen bleiben erhalten) und `src/NewsPlug.App/Hosting/BriefRefreshHostedService.cs` (beim Eintragen, auf Wunsch, wöchentlich; nicht parallel zu Pipeline-Claude-Aufrufen); Tests
-- [ ] T040 [US3] Schritt `SUGGEST` mit `Prompts/suggest.md` und `suggest.schema` in `src/NewsPlug.Core/Pipeline/Steps/` („passt nicht“ als Normalfall, data-model.md › Themenbeitrag.suggestion) und Übergabe der Vorschläge an `SCRIPT` für den Schlussblock; Tests
+- [x] T040 [US3] Schritt `SUGGEST` mit `Prompts/suggest.md` und `suggest.schema` in `src/NewsPlug.Core/Pipeline/Steps/` („passt nicht“ als Normalfall, data-model.md › Themenbeitrag.suggestion) und Übergabe der Vorschläge an `SCRIPT` für den Schlussblock; Tests
 - [x] T041 [US3] Bereich „Projekte“: Bridge-Handler `projects.*` (nativer Ordnerdialog) und `js/views/projects.js` (Steckbrief, Status, „Jetzt aktualisieren“, Notizen, Entfernen löscht Steckbrief); Vorschläge in der Folgenansicht anzeigen
 
 **Checkpoint**: Ein eingetragenes Projekt erzeugt passende Vorschläge in Text und Audio
