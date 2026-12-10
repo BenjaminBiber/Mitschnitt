@@ -17,9 +17,19 @@ public sealed class SpeechSynthesizerFactory(
     UsageLedgerRepository ledger,
     ClaudeCallRepository claudeCalls,
     IAudioEncoder encoder,
-    TimeProvider time)
+    TimeProvider time) : ISpeechVoices
 {
     private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
+
+    /// <inheritdoc />
+    public bool ElevenLabsConfigured => secrets.Has(SecretsEditor.ElevenLabsService);
+
+    /// <inheritdoc />
+    public bool WindowsAvailable => WindowsSpeechSynthesizer.IsAvailable;
+
+    /// <inheritdoc />
+    public ISpeechSynthesizer Create(AudioVoice voice, SpeechSettings speech, PronunciationLexicon lexicon) =>
+        Create(speech with { Provider = voice == AudioVoice.Windows ? SpeechProvider.Windows : SpeechProvider.Elevenlabs }, lexicon);
 
     /// <summary>Sprachdienst für <paramref name="speech"/> mit der Aussprache-Liste <paramref name="lexicon"/>.</summary>
     public ISpeechSynthesizer Create(SpeechSettings speech, PronunciationLexicon lexicon)
