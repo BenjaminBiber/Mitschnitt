@@ -55,6 +55,19 @@ test("Übersicht mit Kacheln und letzter Folge samt Player", () => {
   assert.ok(links(node).includes("#/episodes/9"));
 });
 
+test("Übersicht zeigt Monatsverbrauch und offene Tipps", () => {
+  const status = { enabled: true, nextRunAt: null, activeRun: null, lastRun: null, latestEpisode: null, openTips: 2,
+    usage: { month: "2026-12", claudeCalls: 14, claudeCostUsd: 1.5, elevenlabsPercent: 82, xPercent: null } };
+  const node = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(status) }, ctx());
+  assert.match(node.textContent, /Monatsverbrauch/);
+  assert.match(node.textContent, /14 Aufrufe/);
+  assert.match(node.textContent, /ElevenLabs 82\s%/);
+  assert.match(node.textContent, /X kein Limit/);
+  assert.match(node.textContent, /Offene Tipps2/);
+  assert.ok(links(node).includes("#/usage"));
+  assert.ok(links(node).includes("#/tips"));
+});
+
 test("Übersicht ohne Folge bietet „jetzt erzeugen“ an", () => {
   const status = { enabled: true, nextRunAt: null, activeRun: null, lastRun: null, latestEpisode: null };
   const node = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(status) }, ctx());
