@@ -1,0 +1,38 @@
+{
+  "$comment": "version 1",
+  "type": "object",
+  "required": ["usable", "summary", "facts", "openQuestions", "links"],
+  "properties": {
+    "usable": { "type": "boolean" },
+    "summary": { "type": "string" },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "sourceUrl"],
+        "properties": {
+          "text": { "type": "string" },
+          "sourceUrl": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "openQuestions": { "type": "array", "items": { "type": "string" } },
+    "links": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["type", "url", "label"],
+        "properties": {
+          "type": { "type": "string", "enum": ["REPO", "DEMO", "DOCS", "ARTICLE", "VIDEO", "OTHER"] },
+          "url": { "type": "string" },
+          "label": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "imageUrl": { "type": "string" }
+  },
+  "additionalProperties": false
+}
