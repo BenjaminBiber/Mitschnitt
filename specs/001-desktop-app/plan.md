@@ -108,7 +108,7 @@ src/
 │   ├── Pipeline/                   # RunOrchestrator, IRunStep + Schritte (s. contracts/pipeline-schritte.md),
 │   │                               # RunCheckpointStore, RunLock, ProgressReporter
 │   ├── Speech/                     # ISpeechSynthesizer, ElevenLabsDialogSynthesizer, PronunciationLexicon,
-│   │                               # CharacterBudget, ScriptChunker
+│   │                               # CharacterBudget, ScriptChunker, Mp3Concatenator (NAudio.Core)
 │   ├── Scheduling/                 # ScheduleCalculator (Termine, Vorlauf, Nachholen), SchedulerState
 │   ├── Usage/                      # UsageLedger, LimitPolicy, ClaudeUsageRecord
 │   ├── Delivery/                   # EpisodeExporter (Ausgabeordner, Dateiname, ID3-Felder)

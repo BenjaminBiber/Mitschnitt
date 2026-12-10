@@ -1,0 +1,22 @@
+{
+  "total_count": 2,
+  "incomplete_results": false,
+  "items": [
+    {
+      "full_name": "acme/agent-kit",
+      "html_url": "https://github.com/acme/agent-kit",
+      "description": "Toolkit for building coding agents",
+      "owner": { "login": "acme" },
+      "created_at": "2026-12-05T08:00:00Z",
+      "stargazers_count": 1234
+    },
+    {
+      "full_name": "solo/mcp-notes",
+      "html_url": "https://github.com/solo/mcp-notes",
+      "description": null,
+      "owner": { "login": "solo" },
+      "created_at": "2026-12-07T12:30:00Z",
+      "stargazers_count": 87
+    }
+  ]
+}

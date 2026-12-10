@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Sources\Responses\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Claude\Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\NewsPlug.Core\NewsPlug.Core.csproj" />
   </ItemGroup>
 </Project>
