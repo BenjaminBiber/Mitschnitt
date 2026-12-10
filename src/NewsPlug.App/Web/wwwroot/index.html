@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; media-src 'self' https://media.newsplug.invalid; img-src 'self' https: data:">
+  <title>NewsPlug</title>
+  <style>
+    body { font-family: "Segoe UI", sans-serif; margin: 0; padding: 32px; color: #1f2937; background: #f8fafc; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p { margin: 0; color: #4b5563; }
+  </style>
+</head>
+<body>
+  <!-- Platzhalter bis zum Web-Grundgerüst (T015): prüft die Bridge mit app.version. -->
+  <h1>NewsPlug</h1>
+  <p id="status">Verbinde mit der App …</p>
+  <script type="module">
+    const status = document.getElementById("status");
+    const webview = window.chrome?.webview;
+    if (!webview) {
+      status.textContent = "Keine Verbindung zur App.";
+    } else {
+      webview.addEventListener("message", (event) => {
+        const message = event.data;
+        if (message?.type === "app.version.result" && message.id === "start-1") {
+          status.textContent = message.ok
+            ? `Version ${message.payload.version} – Bridge verbunden.`
+            : `Bridge-Fehler: ${message.error.message}`;
+        }
+      });
+      webview.postMessage({ type: "app.version", id: "start-1" });
+    }
+  </script>
+</body>
+</html>
