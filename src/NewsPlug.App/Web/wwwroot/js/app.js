@@ -9,13 +9,15 @@ import { createPlayerCache } from "./player.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
+import { sourcesView } from "./views/sources.js";
+import { withSource, withoutSource } from "./source-format.js";
 
-const VIEWS = { overview: overviewView, episodes: episodesView };
+const VIEWS = { overview: overviewView, episodes: episodesView, sources: sourcesView };
 const NOTICE_MS = 6000;
 
 const bridge = createBridge(webviewTransport(window));
 const store = createStore({
-  route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
+  route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(), sources: idle(),
 });
 
 const tabsNav = document.getElementById("tabs");
@@ -59,6 +61,40 @@ const actions = {
       notify("idle", `Folge „${title}“ gelöscht.`);
       router.navigate(buildRoute("episodes"));
       actions.loadStatus();
+    } catch (error) {
+      notify("error", `Löschen fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  loadSources: () => loadInto(store, "sources", () => bridge.request("sources.list")),
+
+  /** Legt eine Quelle an; gibt bei Ablehnung die Meldung für das Formular zurück, sonst null. */
+  async addSource(input) {
+    try {
+      const source = await bridge.request("sources.add", input);
+      store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      notify("idle", "Quelle hinzugefügt – sie wird beim nächsten Lauf abgerufen.");
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  },
+
+  async toggleSource(id, enabled) {
+    try {
+      const source = await bridge.request("sources.toggle", { id, enabled });
+      store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+    } catch (error) {
+      notify("error", `Umschalten fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  async deleteSource(id, name) {
+    if (!window.confirm(`Quelle „${name}“ löschen? Bisherige Fundstücke bleiben erhalten.`)) return;
+    try {
+      await bridge.request("sources.delete", { id });
+      store.set((s) => ({ sources: { ...s.sources, data: withoutSource(s.sources.data, id) } }));
+      notify("idle", `Quelle „${name}“ gelöscht.`);
     } catch (error) {
       notify("error", `Löschen fehlgeschlagen: ${error.message}`);
     }
