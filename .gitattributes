@@ -1,0 +1,4 @@
+# Drittkomponenten byteidentisch halten (SHA-256 in VERSIONS.md), keine Zeilenenden-Umwandlung
+src/NewsPlug.App/Web/wwwroot/vendor/** -text
+src/NewsPlug.App/Web/wwwroot/fonts/** -text
+*.ico binary
