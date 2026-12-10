@@ -1,0 +1,33 @@
+{
+  "$comment": "version 1",
+  "type": "object",
+  "required": ["title", "hook", "dialogue", "closing"],
+  "properties": {
+    "title": { "type": "string" },
+    "hook": { "type": "string" },
+    "dialogue": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["speaker", "text"],
+        "properties": {
+          "speaker": { "type": "string", "enum": ["A", "B"] },
+          "text": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "closing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
