@@ -1,0 +1,5 @@
+<Window x:Class="NewsPlug.App.Shell.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NewsPlug" Width="1100" Height="750">
+</Window>

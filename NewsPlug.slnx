@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/NewsPlug.App/NewsPlug.App.csproj" />
     <Project Path="src/NewsPlug.Core/NewsPlug.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
