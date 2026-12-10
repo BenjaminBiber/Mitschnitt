@@ -3,7 +3,7 @@ import { el, icon, badge, externalLink, emptyState, loadingState, errorState } f
 import { buildRoute } from "../router.js";
 import { formatDateTime, formatDuration } from "../format.js";
 import {
-  episodeBadges, safeHttpUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions, topicSources, topicSuggestion,
+  episodeBadges, nextRating, safeHttpUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions, topicSources, topicSuggestion,
 } from "../episode-format.js";
 
 const episodeId = (route) => (route.params.length > 0 ? Number(route.params[0]) : null);
@@ -81,7 +81,7 @@ function renderDetail(loadable, id, ctx) {
       ? el("p", { class: "state state--empty" }, icon("bedtime"), "Diesmal gab es nichts Berichtenswertes.")
       : ctx.players.get(episode),
     notes(detail.notes),
-    detail.topics.length > 0 ? el("section", { class: "section" }, el("h3", {}, "Themen"), detail.topics.map(topic)) : null,
+    detail.topics.length > 0 ? el("section", { class: "section" }, el("h3", {}, "Themen"), detail.topics.map((t) => topic(t, ctx))) : null,
     script(detail.script));
 }
 
@@ -91,7 +91,18 @@ function notes(items) {
     el("ul", { class: "notes" }, items.map((note) => el("li", {}, note))));
 }
 
-function topic(t) {
+function ratingButtons(t, ctx) {
+  const button = (value, glyph, label) => el("button", {
+    class: `rating__button${t.rating === value ? " rating__button--active" : ""}`, type: "button",
+    "aria-pressed": String(t.rating === value), "aria-label": label, title: label,
+    onclick: () => ctx.actions.rateTopic(t.id, nextRating(t.rating, value)),
+  }, icon(glyph));
+  return el("div", { class: "rating", role: "group", "aria-label": "Thema bewerten" },
+    button("UP", "thumb_up", "Gefällt mir – mehr davon"),
+    button("DOWN", "thumb_down", "Gefällt mir nicht – weniger davon"));
+}
+
+function topic(t, ctx) {
   const image = safeHttpUrl(t.imageUrl);
   const facts = topicFacts(t);
   const questions = topicQuestions(t);
@@ -114,7 +125,8 @@ function topic(t) {
         suggestion.benefit ? el("p", { class: "muted" }, suggestion.benefit) : null) : null,
       links.length ? el("div", { class: "links" }, links.map((l) => externalLink(l.url, icon(l.icon), " ", l.label))) : null,
       sources.length ? el("div", { class: "sources muted" }, "Quellen: ",
-        sources.map((s, i) => [i > 0 ? " · " : null, externalLink(s.url, s.label)])) : null));
+        sources.map((s, i) => [i > 0 ? " · " : null, externalLink(s.url, s.label)])) : null,
+      ratingButtons(t, ctx)));
 }
 
 function script(value) {

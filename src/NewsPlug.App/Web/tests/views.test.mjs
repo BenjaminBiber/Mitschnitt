@@ -120,6 +120,29 @@ test("Folgen-Detail mit Thema, Belegen, Links, Skript und ohne unsichere Links",
   assert.ok(node.querySelector("audio"));
 });
 
+test("Folgen-Detail: Daumen bewerten, aktiver Daumen nimmt zurück", () => {
+  const rated = [];
+  const detailWith = (rating) => ({
+    episode, notes: [], script: null,
+    topics: [{ id: 21, position: 1, title: "Neues Modell", summary: "Kurz.", facts: [], openQuestions: [], links: [], sourceUrls: [], rating }],
+  });
+  const context = { ...ctx(), actions: { ...ctx().actions, rateTopic: (id, value) => rated.push([id, value]) } };
+  const render = (rating) => episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(detailWith(rating)) }, context);
+  const buttons = (node) => node.querySelectorAll("button").filter((b) => b.attributes["aria-pressed"] !== undefined);
+
+  const [up, down] = buttons(render(null));
+  assert.deepEqual([up.attributes["aria-pressed"], down.attributes["aria-pressed"]], ["false", "false"]);
+  up.click();
+  down.click();
+
+  const [activeUp, otherDown] = buttons(render("UP"));
+  assert.deepEqual([activeUp.attributes["aria-pressed"], otherDown.attributes["aria-pressed"]], ["true", "false"]);
+  activeUp.click();
+  otherDown.click();
+
+  assert.deepEqual(rated, [[21, "UP"], [21, "DOWN"], [21, null], [21, "DOWN"]]);
+});
+
 const usage = {
   month: "2026-03", currentMonth: "2026-03",
   claude: {

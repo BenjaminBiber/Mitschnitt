@@ -4,7 +4,7 @@ import { createRouter, TABS, buildRoute } from "./router.js";
 import { createStore, idle, loadInto } from "./state.js";
 import { el, icon, emptyState, loadingState, errorState } from "./ui.js";
 import { applyFinished, applyProgress } from "./run-status.js";
-import { withoutEpisode } from "./episode-format.js";
+import { withoutEpisode, withTopicRating } from "./episode-format.js";
 import { withInterest, withoutInterest } from "./interest-format.js";
 import { createPlayerCache } from "./player.js";
 import { renderHeader } from "./views/header.js";
@@ -84,6 +84,16 @@ const actions = {
       actions.loadStatus();
     } catch (error) {
       notify("error", `Löschen fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  /** Speichert die Bewertung eines Themas ("UP", "DOWN" oder null); die letzte gilt. */
+  async rateTopic(topicId, rating) {
+    try {
+      const saved = await bridge.request("ratings.set", { episodeTopicId: topicId, value: rating });
+      store.set((s) => ({ episode: { ...s.episode, data: withTopicRating(s.episode.data, topicId, saved.rating) } }));
+    } catch (error) {
+      notify("error", `Bewertung nicht gespeichert: ${error.message}`);
     }
   },
 
