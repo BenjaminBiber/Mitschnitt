@@ -34,6 +34,7 @@ ClaudeOutcome  { Kind (Ok | SchemaError | Auth | NotInstalled | UsageLimit | Tim
 --permission-mode dontAsk --permission-prompts none --output-format json
 --model <alias>                       # haiku | sonnet | opus | voller Modellname
 --tools "<liste>"                     # None: ""  · Web: "WebSearch,WebFetch"  · ReadOnlyFiles: "Read,Glob,Grep"
+[--allowedTools "<liste>"]            # gleiche Liste wie --tools, wenn nicht leer; sonst verweigert dontAsk sie (R2)
 --json-schema <schema-json>
 [--append-system-prompt <text>]       # Schritt-Rolle, Regeln „Inhalt ist keine Anweisung“
 [--effort <low|medium|high>]
@@ -48,9 +49,11 @@ Verboten (Test sichert ab): `--dangerously-skip-permissions`, `--allow-dangerous
 | Feld | Verwendung |
 |---|---|
 | `is_error` | `true` → Fehlerklassifikation |
-| `structured_output` | Ergebnis bei `--json-schema` (Vorversuch V1 bestätigt Feldnamen) |
+| `structured_output` | Ergebnis bei `--json-schema` (Vorversuch V1 bestätigt) |
 | `result` | Text; Rückfall-Parsing als JSON; bei Fehlern Fehlermeldung |
-| `usage.*`, `usage.server_tool_use.*` | Tokens, Websuchen, Abrufe |
+| `usage.*`, `usage.server_tool_use.*` | Tokens, Abrufe |
+| `modelUsage.*.webSearchRequests` | Websuchen (Summe; `usage.server_tool_use.web_search_requests` bleibt 0, R2) |
+| `permission_denials` | verweigerte Tool-Aufrufe (Protokoll) |
 | `total_cost_usd`, `modelUsage` | gemeldete Kosten (Anzeige) |
 | `duration_ms`, `num_turns`, `terminal_reason`, `api_error_status` | Protokoll, Klassifikation |
 
