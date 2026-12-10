@@ -1,0 +1,25 @@
+{
+  "$comment": "version 1",
+  "type": "object",
+  "required": ["findings"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "required": ["url", "title", "text"],
+        "properties": {
+          "url": { "type": "string" },
+          "title": { "type": "string" },
+          "text": { "type": "string" },
+          "publishedAt": { "type": "string" },
+          "author": { "type": "string" },
+          "engagement": { "type": "integer" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
