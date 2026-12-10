@@ -67,3 +67,26 @@ frischer Ordner mit `git init`, Argumente wie `ClaudeArguments.Build`.
 - **Regressionsschutz**: `ShieldingSourceTests` erlaubt Prozessstarts nur in `SystemClaudeProcessStarter`
   (`claude`), `EpisodesOpenFolderHandler` (Explorer) und `WebViewHost` (Browser für http/https-Links) und schlägt
   bei Listenern (`HttpListener`, `TcpListener`, Kestrel, `--remote-debugging`) fehl.
+
+## Durchlauf V1–V19 (T051, 2026-12-10, Version 1.0.0)
+
+Automatisch geprüft: `dotnet build NewsPlug.slnx -c Debug` ohne Warnungen, `dotnet test NewsPlug.slnx` 772/772
+grün, `node --test` 148/148 grün. Die Szenarien sind über die Tickets der jeweiligen Aufgaben abgedeckt; hier der
+Stand je Szenario.
+
+| # | Ergebnis | Nachweis |
+|---|---|---|
+| V1 | bestanden | research.md R2 (Vorversuch CLI, Feld `structured_output`) |
+| V2 | bestanden | Prüfprotokoll oben (T050) |
+| V3 | teilweise | Debug-Build mit leerem `%AppData%\NewsPlug`: Assistent „Ersteinrichtung“ erscheint mit sechs Schritten, „Weiter“ erst nach „Prüfen“ (Screenshot `docs/screenshots/einrichtung.png`); Zeitmessung SC-007 steht aus |
+| V4–V6 | durch Tests | Lauf-Pipeline, Ersatzstimme, Fortschritt und Sperre gegen zweiten Lauf in `NewsPlug.Core.Tests` (mit Fakes für `claude`, Quellen und TTS) |
+| V7–V8 | durch Tests | Fortsetzung an gespeicherter Stufe, Nachhol-Lauf `CATCH_UP` (Scheduler-/Run-Tests) |
+| V9–V11 | durch Tests | Tipp-Prüfung, Schnappschuss-Filter (`.env*`, `bin/`, `obj/`, `node_modules/`, `.git`), Projektvorschläge |
+| V12–V13 | durch Tests | ElevenLabs-Limit mit Warnung ab 80 %, X-Limit 0 $ → Websuche |
+| V14–V15 | durch Tests | `PAUSED` bei Netzverlust, Hauptschalter |
+| V16–V17 | durch Tests | Gewichtsanpassung und Rücknahme bei geänderter Bewertung |
+| V18 | bestanden | Prüfprotokoll oben (T050) |
+| V19 | vorbereitet | `<Version>` auf 1.0.0; Release entsteht beim Push nach GitHub-`main` (außerhalb des Tickets) |
+
+Mit echten Diensten offen: V4/V5 Ende-zu-Ende mit Seed-Quellen und ElevenLabs, V3-Zeitmessung, V19 Update einer
+installierten App. Diese Schritte brauchen Konten und einen Push und werden beim ersten Release nachgeholt.

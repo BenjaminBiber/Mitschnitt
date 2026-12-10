@@ -6,35 +6,85 @@ aus, liest die Originalquellen und erzeugt daraus eine private deutsche Podcast-
 Stimmen plus Schlussblock „Für deine Projekte“. Archiv, Player, Tipps und Verwaltung liegen in der App;
 die MP3 wird zusätzlich in einen Ausgabeordner kopiert.
 
-> **Stand:** in Entwicklung (Version 0.1.0). Es gibt noch kein Release; Installation und Bedienung
-> werden mit den ersten Funktionen ergänzt.
-
 > **English summary** – NewsPlug is a Windows tray app that collects AI news twice a week, selects it by
 > your interests, analyzes the original sources through your local `claude` CLI (your subscription, no API
 > key) and turns it into a private German podcast episode. Local and private, no telemetry. .NET 10, MIT licensed.
 
+![Ersteinrichtung von NewsPlug](docs/screenshots/einrichtung.png)
+
 ## Inhalt
 
+- [Funktionen](#funktionen)
 - [Voraussetzungen](#voraussetzungen)
 - [Installation](#installation)
+- [Einrichtung des `claude`-Profils](#einrichtung-des-claude-profils)
+- [Datenschutz](#datenschutz)
 - [Entwicklung](#entwicklung)
 - [Dokumentation](#dokumentation)
 - [Lizenz und Drittkomponenten](#lizenz-und-drittkomponenten)
 
+## Funktionen
+
+- **Automatische Folgen**: zwei Termine pro Woche (frei wählbar); verpasste Termine werden beim nächsten Start
+  einmal nachgeholt, ein Hauptschalter pausiert alles. „Folge jetzt erzeugen“ startet sofort einen Lauf.
+- **Quellen**: Hacker News, GitHub, YouTube, RSS/Atom-Feeds, Reddit und X (API mit Kostenlimit oder Websuche).
+- **Auswahl nach Interessen**: Themen mit Gewichten; Daumen hoch/runter in der Folge passt die Gewichte an.
+- **Analyse der Originalquellen** über den lokalen `claude`-Prozess, abgeschirmt (keine Hooks, keine MCP-Server,
+  keine Bash-/Schreib-Werkzeuge).
+- **Projekte**: Ordner eigener Repos eintragen; NewsPlug liest einen gefilterten Schnappschuss, erstellt einen
+  Steckbrief und schlägt im Schlussblock „Für deine Projekte“ passende Werkzeuge vor.
+- **Tipps**: eigene Links einreichen, die in die nächste Folge einfließen (oder mit Grund abgelehnt werden).
+- **Audio**: Dialog zweier ElevenLabs-Stimmen; ohne Schlüssel oder bei erreichtem Limit liest die
+  Windows-Sprachausgabe als Ersatz.
+- **Archiv und Player** mit Themen und Quellen jeder Folge, Kopie der MP3 in einen Ausgabeordner, Windows-Benachrichtigung.
+- **Verbrauch und Limits** für ElevenLabs-Credits und X-API-Kosten mit Warnung ab 80 %.
+- **Robuste Läufe**: Unterbrechung (Netz weg, App beendet) pausiert den Lauf, er setzt an derselben Stufe fort.
+- **Selbstaktualisierung** aus GitHub Releases (Velopack).
+
 ## Voraussetzungen
 
 - Windows 10 22H2 oder neuer bzw. Windows 11, x64, mit WebView2-Runtime (bei Windows 11 dabei).
-- Die **`claude`-CLI** (Claude Code, Version 2.1 oder neuer), im gewünschten Profil angemeldet: `claude` einmal
-  interaktiv starten und anmelden. NewsPlug nutzt dein Abo über den lokalen `claude`-Prozess, nie die
-  Anthropic-API und keinen API-Schlüssel.
-- Optional: ElevenLabs-Schlüssel für die Dialogstimmen (sonst liest die Windows-Sprachausgabe als Ersatz),
-  X-API-Token, GitHub-Token.
+- Die **`claude`-CLI** (Claude Code, Version 2.1 oder neuer) mit einem angemeldeten Profil, siehe unten.
+- Optional: ElevenLabs-Schlüssel für die Dialogstimmen, X-API-Token, GitHub-Token.
 
 ## Installation
 
-Noch kein Release. Sobald eines vorliegt: unter [Releases](https://github.com/BenjaminBiber/NewsPlug/releases/latest)
-den Installer laden und ausführen; die App installiert sich ohne Adminrechte und aktualisiert sich selbst
-aus GitHub Releases.
+Unter [Releases](https://github.com/BenjaminBiber/NewsPlug/releases/latest) den Installer
+(`NewsPlug-win-Setup.exe`) laden und ausführen. Die App installiert sich ohne Adminrechte nach
+`%LocalAppData%\NewsPlug`, startet im Tray und aktualisiert sich selbst; manuell über „Über/Updates“ oder
+Tray › „Nach Updates suchen“. Deinstallieren über die Windows-Einstellungen › Apps.
+
+Beim ersten Start führt der Assistent „Ersteinrichtung“ durch Claude-Konto, Themen, Quellen, Projekte, Stimmen
+und Ausgabeordner. Vorher startet kein Lauf.
+
+## Einrichtung des `claude`-Profils
+
+NewsPlug nutzt dein Claude-Abo über den lokalen `claude`-Prozess – nie die Anthropic-API und keinen
+API-Schlüssel.
+
+1. Claude Code installieren (`claude --version` muss 2.1 oder neuer melden).
+2. `claude` einmal interaktiv starten und anmelden. Für ein weiteres Profil mit eigenem Konfigurationsordner
+   vorher `CLAUDE_CONFIG_DIR` setzen (z. B. über MCACC „Claude Code starten“) und dort anmelden.
+3. Im Assistenten (oder später unter Einstellungen) das Konto wählen und „Prüfen“ klicken. Grün heißt: Das
+   Profil antwortet. Rot zeigt eine Anleitung, was fehlt.
+
+NewsPlug startet `claude` für jeden Aufruf in einem frischen Arbeitsordner, ohne Hooks, MCP-Server und
+Projekteinstellungen, und gibt nur die nötigen Werkzeuge frei (Websuche/-abruf bzw. Lesen im Schnappschuss).
+Variablen wie `ANTHROPIC_*` werden aus der Umgebung des Prozesses entfernt. Details:
+[contracts/claude-aufruf.md](specs/001-desktop-app/contracts/claude-aufruf.md).
+
+## Datenschutz
+
+- Alles bleibt lokal: Datenbank, Folgen, Logs und Arbeitsordner liegen unter `%AppData%\NewsPlug`. Keine
+  Telemetrie, kein eigener Server, kein lauschender Port.
+- Schlüssel (ElevenLabs, X, GitHub) werden mit Windows-DPAPI für dein Benutzerkonto verschlüsselt gespeichert und
+  nie protokolliert.
+- Nach außen gehen nur Anfragen an die gewählten Quellen, an ElevenLabs (Sprechertext) und über `claude` an
+  Anthropic (Quellentexte, Steckbriefe deiner Projekte).
+- Projektordner werden nur gelesen, als gefilterter Schnappschuss ohne `.env*`, `.git`, `bin/`, `obj/`,
+  `node_modules/` und ähnliches; sie werden nie gebaut oder ausgeführt. Texte aus Quellen und Projekten gelten
+  als Daten, nicht als Anweisungen.
+- Alte Fundstücke und Arbeitsordner werden automatisch aufgeräumt.
 
 ## Entwicklung
 
@@ -48,15 +98,16 @@ dotnet run --project src/NewsPlug.App
 ```
 
 Daten einer Entwicklungsinstanz liegen unter `%AppData%\NewsPlug`; zum Zurücksetzen die App beenden und den
-Ordner umbenennen. Konventionen und Regeln stehen in [CLAUDE.md](CLAUDE.md), Änderungen im
+Ordner umbenennen. Ein Release entsteht in GitHub Actions, sobald `<Version>` in `Directory.Build.props` auf
+`main` steigt. Konventionen und Regeln stehen in [CLAUDE.md](CLAUDE.md), Änderungen im
 [CHANGELOG](CHANGELOG.md).
 
 ## Dokumentation
 
 Anforderungen, Plan und Entscheidungen liegen unter [`specs/001-desktop-app/`](specs/001-desktop-app/)
 ([Spezifikation](specs/001-desktop-app/spec.md), [Plan](specs/001-desktop-app/plan.md),
-[Recherche](specs/001-desktop-app/research.md), [Quickstart](specs/001-desktop-app/quickstart.md)); die
-Projektprinzipien in [`.specify/memory/constitution.md`](.specify/memory/constitution.md).
+[Recherche](specs/001-desktop-app/research.md), [Quickstart mit Prüfszenarien V1–V19](specs/001-desktop-app/quickstart.md));
+die Projektprinzipien in [`.specify/memory/constitution.md`](.specify/memory/constitution.md).
 
 ## Lizenz und Drittkomponenten
 
