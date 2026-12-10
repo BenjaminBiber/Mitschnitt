@@ -11,6 +11,7 @@ using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Bridge;
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
+using NewsPlug.Core.Interests;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Scheduling;
 using NewsPlug.Core.Settings;
@@ -114,6 +115,7 @@ public static class Program
         builder.Services.AddSingleton<EpisodeRepository>();
         builder.Services.AddSingleton<EpisodeTopicRepository>();
         builder.Services.AddSingleton<RatingRepository>();
+        builder.Services.AddSingleton<InterestRepository>();
         builder.Services.AddSingleton<RunCheckpointStore>();
         builder.Services.AddSingleton<RunLock>();
         builder.Services.AddSingleton<ProgressReporter>();
@@ -124,6 +126,7 @@ public static class Program
         builder.Services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
         builder.Services.AddSingleton<TipRepository>();
         builder.Services.AddSingleton<UsageLedgerRepository>();
+        builder.Services.AddSingleton<InterestCatalog>();
         builder.Services.AddSingleton(sp => CreateStatusService(sp));
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
@@ -134,6 +137,11 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsDeleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
