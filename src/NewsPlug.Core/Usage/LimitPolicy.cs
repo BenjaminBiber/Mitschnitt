@@ -14,6 +14,9 @@ public sealed class LimitPolicy(LimitSettings settings)
         _ => throw new ArgumentOutOfRangeException(nameof(service), service, null),
     };
 
+    /// <summary>Warnschwelle in Prozent des Monatslimits.</summary>
+    public int WarnAtPercent => settings.WarnAtPercent;
+
     /// <summary>Verbrauch, ab dem gewarnt wird.</summary>
     public double WarnThreshold(UsageService service) => Limit(service) * settings.WarnAtPercent / 100.0;
 

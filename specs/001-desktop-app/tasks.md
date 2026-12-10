@@ -136,7 +136,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 ### Implementation for User Story 4
 
-- [ ] T042 [P] [US4] Bereich „Quellen“: Bridge-Handler `sources.*` und `js/views/sources.js` (gruppiert nach data-model.md › Quelle.type, an/aus, hinzufügen mit Validierung je Typ, letzter Abruf/Fehler/Abrufweg)
+- [x] T042 [P] [US4] Bereich „Quellen“: Bridge-Handler `sources.*` und `js/views/sources.js` (gruppiert nach data-model.md › Quelle.type, an/aus, hinzufügen mit Validierung je Typ, letzter Abruf/Fehler/Abrufweg)
 - [ ] T043 [US4] Bereich „Einstellungen“ mit Reitern aus contracts/ui-contract.md: Bridge-Handler `settings.*`, `secrets.*` (Wert nur Richtung Host), `pronunciations.*`, `speech.preview` und `js/views/settings.js`, `css/forms.css`; Validierung über `SettingsValidator`
 - [x] T044 [US4] Tray und Lebenszyklus vervollständigen: Kontextmenü aus contracts/ui-contract.md, Icon-Zustände, Tooltip, Hauptschalter, `AutostartService` (HKCU Run, `--background`), Beenden mit Rückfrage bei aktivem Lauf, Kommandozeile `--run-now`, Übersicht-Kacheln vollständig in `js/views/overview.js`
 
@@ -166,7 +166,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 ### Implementation for User Story 6
 
-- [ ] T046 [US6] Bereich „Verbrauch“: Bridge-Handler `usage.month` und `js/views/usage.js` (Claude je Lauf/Schritt aus data-model.md › claude_calls, ElevenLabs/X gegen Limit aus usage_ledger), Ereignis `usage.warning`
+- [x] T046 [US6] Bereich „Verbrauch“: Bridge-Handler `usage.month` und `js/views/usage.js` (Claude je Lauf/Schritt aus data-model.md › claude_calls, ElevenLabs/X gegen Limit aus usage_ledger), Ereignis `usage.warning`
 - [ ] T047 [US6] Meldungen und Limits Ende-zu-Ende prüfen und vervollständigen: Benachrichtigungstexte aus contracts/ui-contract.md für alle Anlässe, Warnung 80 %, X nur Websuche bei Limit, Ersatzstimme bei knappem Kontingent, Pause/Fortsetzung bei Abo-Limit und Netzausfall, „Lauf erneut anstoßen“ (`run.retry`); Integrationstests mit Fakes in `tests/NewsPlug.Core.Tests/Pipeline/`
 
 **Checkpoint**: Alle User Stories funktionieren unabhängig
