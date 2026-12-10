@@ -22,6 +22,16 @@ ausgeführt; Teilmengen werden je `item_key` gespeichert. Modelle = Voreinstellu
 **Flaute**: Wählt `SELECT` kein Thema, folgen nur `FINALIZE` (Folge `NOTHING`, Benachrichtigung
 „Diesmal nichts Berichtenswertes“). Alle Quellen ausgefallen und keine Tipps → Lauf `FAILED`.
 
+**Ablauf im Orchestrator** (`Core/Pipeline`): Ein Schritt liefert `Done`, `Skipped`, `Failed` oder
+`Nothing` (Flaute). `Failed` beendet den Lauf mit `FAILED`; die Ursache steht im Checkpoint und als
+Hinweis in `runs.notes`. `Nothing` markiert die Schritte bis vor `FINALIZE` als `SKIPPED` (Grund
+„Flaute: kein Thema gewählt“), der Lauf endet mit `NOTHING`. Ohne Hinweise endet ein Lauf mit
+`SUCCEEDED`, mit Hinweisen mit `PARTIAL`. Elemente (`item_key`) mit `DONE`/`SKIPPED` werden bei
+Fortsetzung nicht wiederholt, ein fehlgeschlagenes Element entscheidet der Schritt. Abo-Limit oder
+kein Netz halten Lauf und laufende Checkpoints an (`PAUSED`, neuer Versuch nach 30 bzw. 10 min); ist
+seit 3 h kein Netz, endet der Lauf mit `FAILED` und Hinweis, der Termin gilt als verpasst. Claude nicht
+nutzbar → `BLOCKED`. Ein Abbruch (App-Ende) lässt den Lauf aktiv; beim nächsten Start wird er fortgesetzt.
+
 **Steckbrief-Auftrag** (außerhalb der Läufe, `BriefRefreshHostedService`): beim Eintragen eines
 Projekts, auf Wunsch und wöchentlich; `ProjectSnapshotBuilder` → Aufruf sonnet / ReadOnlyFiles im
 Schnappschuss-Ordner → `{purpose, stack, structure, openIssues[≤8]}`; läuft nie parallel zu einem
