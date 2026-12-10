@@ -53,6 +53,20 @@ Folgenkarte: `{id, runId, kind, title, hook, createdAt, durationSeconds?, topicC
 Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` ist der nächste Termin laut Zeitplan (`null` bei
 abgeschaltetem Hauptschalter); `usage` = laufender Monat, Prozent bezogen auf das Limit (`null` ohne Limit).
 
+### Nutzdaten Themen
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `interests.list` | – | `{items: Thema[]}`; vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID |
+| `interests.add` | `{name, description?}` | `{item: Thema}`; das neue Thema ist ausgewählt |
+| `interests.update` | `{id, name, description?}` | `{item: Thema}`; nur eigene Themen, vorgegebene → `CONFLICT` |
+| `interests.delete` | `{id}` | `{id}`; nur eigene Themen, vorgegebene → `CONFLICT` |
+| `interests.toggle` | `{id, selected}` | `{item: Thema}`; gilt für Kacheln und eigene Themen |
+
+Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zeichen, Beschreibung höchstens 300; der
+Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
+Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prüft die Ersteinrichtung, nicht `interests.toggle`.
+
 ## Ereignisse
 
 `run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`

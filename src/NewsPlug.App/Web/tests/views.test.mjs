@@ -32,6 +32,7 @@ globalThis.document = { createElement: (tag) => new FakeElement(tag), createText
 
 const { overviewView } = await import("../wwwroot/js/views/overview.js");
 const { episodesView } = await import("../wwwroot/js/views/episodes.js");
+const { interestsView } = await import("../wwwroot/js/views/interests.js");
 const { renderHeader } = await import("../wwwroot/js/views/header.js");
 const { createPlayerCache } = await import("../wwwroot/js/player.js");
 
@@ -132,4 +133,76 @@ test("Kopfzeile: Knopf bleibt derselbe und ist bei aktivem Lauf gesperrt", () =>
   assert.equal(actionsNode.querySelector("button"), button);
   assert.equal(button.disabled, true);
   assert.match(statusNode.textContent, /Lauf: Vertone/);
+});
+
+const interestItems = [
+  { id: 1, name: "MCP-Server", description: "Model Context Protocol", predefined: true, selected: true, weight: 1.15 },
+  { id: 2, name: "Neue Modelle", description: null, predefined: true, selected: false, weight: 1 },
+  { id: 3, name: "Barrierefreiheit", description: "Screenreader", predefined: false, selected: false, weight: 0.5 },
+];
+const interestCtx = () => {
+  const calls = [];
+  const record = (name) => (...args) => { calls.push([name, ...args]); };
+  const actions = {
+    loadInterests: record("load"), closeInterestForm: record("close"), openInterestForm: record("open"),
+    toggleInterest: (item, selected) => { calls.push(["toggle", item.id, selected]); return Promise.resolve(); },
+    saveInterest: record("save"), deleteInterest: record("delete"),
+  };
+  return { calls, ctx: { actions } };
+};
+const interestState = (extra = {}) => ({ route: { tab: "interests", params: [] }, interests: ready({ items: interestItems }), interestForm: null, ...extra });
+
+test("Themen: Kacheln mit Zustand, Gewicht und Umschalten", () => {
+  const { calls, ctx: c } = interestCtx();
+  const node = interestsView.render(interestState(), c);
+  assert.match(node.textContent, /1 von 3 ausgewählt/);
+  assert.match(node.textContent, /Gewicht 1,15/);
+  const toggles = node.querySelectorAll("button[role=switch]");
+  assert.equal(toggles.length, 3);
+  assert.deepEqual(toggles.map((t) => t.attributes["aria-checked"]), ["true", "false", "false"]);
+  toggles[1].click();
+  toggles[0].click();
+  assert.deepEqual(calls, [["toggle", 2, true], ["toggle", 1, false]]);
+});
+
+test("Themen: eigene Themen mit Bearbeiten und Löschen, leerer Zustand", () => {
+  const { calls, ctx: c } = interestCtx();
+  const node = interestsView.render(interestState(), c);
+  node.querySelector("button[aria-label=\"Barrierefreiheit bearbeiten\"]");
+  const own = node.querySelectorAll("li");
+  assert.equal(own.length, 1);
+  assert.match(own[0].textContent, /Barrierefreiheit/);
+  assert.match(own[0].textContent, /Aus/);
+  const [edit, remove] = own[0].querySelectorAll("button").slice(-2);
+  edit.click();
+  remove.click();
+  assert.deepEqual(calls, [["open", 3], ["delete", interestItems[2]]]);
+
+  const empty = interestsView.render(interestState({ interests: ready({ items: [interestItems[0]] }) }), c);
+  assert.match(empty.textContent, /Noch keine eigenen Themen/);
+});
+
+test("Themen: Formular zeigt Entwurf und Fehler und sendet die Eingaben", () => {
+  const { calls, ctx: c } = interestCtx();
+  const form = { id: null, draft: { name: "MCP-Server", description: "x" }, busy: false, error: "Es gibt schon ein Thema „MCP-Server“." };
+  const node = interestsView.render(interestState({ interestForm: form }), c);
+  assert.match(node.textContent, /Eigenes Thema anlegen/);
+  assert.match(node.textContent, /Es gibt schon ein Thema/);
+  const input = node.querySelector("input");
+  assert.equal(input.attributes.value, "MCP-Server");
+  input.value = "Neu";
+  node.querySelector("textarea").value = "x";
+  const formNode = node.querySelector("form");
+  let prevented = false;
+  formNode.listeners.submit[0]({ preventDefault: () => { prevented = true; } });
+  assert.ok(prevented);
+  assert.deepEqual(calls, [["save", { id: null, name: "Neu", description: "x" }]]);
+});
+
+test("Themen: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
+  const { ctx: c } = interestCtx();
+  assert.match(interestsView.render({ interests: { status: "loading", data: null } }, c).textContent, /Lade Themen/);
+  const failed = interestsView.render({ interests: { status: "error", data: null, error: { message: "kaputt" } } }, c);
+  assert.match(failed.textContent, /Themen nicht verfügbar: kaputt/);
+  assert.deepEqual(interestsView.keys(), ["interests", "interestForm"]);
 });
