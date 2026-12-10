@@ -33,7 +33,7 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
 | Einstellungen | `settings.get`, `settings.save` (Validierung wie data-model), `secrets.status`, `secrets.set` `{service, value}` (Wert geht nur in diese Richtung), `secrets.clear`, `claude.profiles` (Standard + MCACC-Profile), `claude.check`, `speech.voices`, `speech.preview` `{text}`, `pronunciations.*`, `outputFolder.pick` |
 | Ersteinrichtung | `onboarding.state`, `onboarding.complete` |
-| Shell | `shell.openExternal` `{url}` (nur `http(s)`), `app.version`, `update.check` |
+| Shell | `shell.openExternal` `{url}` (nur `http(s)`), `app.version`, `update.get`, `update.check`, `update.install` (siehe Updates) |
 
 ### Nutzdaten Status, Lauf und Folgen
 
@@ -87,4 +87,16 @@ Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prü
 (`message` = Ursache bei Abbruch oder Pause), `episode.created`, `brief.updated`
 `{projectId}`, `usage.warning` `{service, percent}`, `navigate` `{route}` (z. B. nach Klick auf eine
 Benachrichtigung), `status.changed` `{enabled}` (Hauptschalter im Tray umgeschaltet), `player.play` `{episode: Folgenkarte}`
-(Tray „Letzte Folge abspielen“).
+(Tray „Letzte Folge abspielen“), `update.changed` `{UpdateState}` (Suche, Download-Fortschritt oder Ergebnis; auch vom
+Tray „Nach Updates suchen“ ausgelöst).
+
+### Updates
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `update.get` | – | `UpdateState` |
+| `update.check` | – | `UpdateState` nach der Suche in den GitHub Releases; Netzfehler stehen als `status: "Error"` im Zustand |
+| `update.install` | – | lädt das gefundene Update und startet die App neu (bei Erfolg endet der Prozess ohne Antwort); ohne gefundenes Update `CONFLICT` |
+
+`UpdateState`: `{status, currentVersion, availableVersion?, notes?, progress, error?, checkedAt?}`; `status` ist einer von
+`Idle`, `NotInstalled` (läuft nicht aus dem Installer), `Checking`, `UpToDate`, `Available`, `Downloading`, `Ready`, `Error`.
