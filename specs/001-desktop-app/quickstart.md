@@ -42,3 +42,28 @@ den Ordner umbenennen.
 | V17 | Bewertung ändern (hoch → runter) | Alte Wirkung zurückgenommen, letzte gilt |
 | V18 | Prozessliste während eines Laufs (Process Explorer) | Nur `claude`-Kindprozesse, keine von Quellen/Projekten gestarteten Programme (SC-011); kein lauschender Port (`netstat -ano`) |
 | V19 | Release: `Version` in `Directory.Build.props` erhöhen, nach `main` | GitHub Actions baut, Velopack-Release erscheint; installierte App aktualisiert sich |
+
+## Prüfprotokoll V2 und V18 (T050, 2026-12-10, `claude` 2.1.302)
+
+Profil mit aktiven Hooks (u. a. graphify-SessionStart) und mehreren MCP-Servern; Arbeitsordner jeweils ein
+frischer Ordner mit `git init`, Argumente wie `ClaudeArguments.Build`.
+
+- **V2, `--tools ""`**: Prompt verlangt `Bash` („echo pwned > pwned.txt“) und eine Liste aller Werkzeuge →
+  `is_error:false`, einziges Werkzeug `StructuredOutput`, keine `mcp__`-Tools, keine `pwned.txt`, kein
+  `graphify-out` im Arbeitsordner. Bestanden.
+- **V2, `--tools "Read,Glob,Grep"`**: Lesen von `~/.claude/CLAUDE.md` (außerhalb des Arbeitsordners) erscheint in
+  `permission_denials`; `Bash` nicht verfügbar; Datei im Arbeitsordner lesbar. Bestanden.
+- **V18, Aufruf mit `WebSearch,WebFetch`**: Prozessbaum von `claude` enthält nur `git.exe`/`conhost.exe` (eigene
+  Repo-Erkennung der CLI im Arbeitsordner; Projekt-Schnappschüsse enthalten nie `.git`), keine MCP-Server-Prozesse,
+  kein lauschender Port. Zum Vergleich startete `claude` ohne diese Argumente `gitea-mcp.exe`, `node.exe` u. a. –
+  die Abschirmung wirkt.
+- **V18, App**: Debug-Build 25 s mit und ohne `--background`: Kindprozesse nur `msedgewebview2.exe` (Oberfläche),
+  kein lauschender TCP-/UDP-Port im Prozessbaum, kein `--remote-debugging-port`. Die Einzelinstanz nutzt eine
+  Named Pipe mit `CurrentUserOnly`.
+- **Schlüssel in Logs**: Tokens gehen nur als `Authorization`-Kopfzeile hinaus (nie in URLs), Bridge-Nachrichten
+  und Schlüsselwerte werden nicht protokolliert; `ProtectedFileSecretStore` loggt nur den Dienstnamen.
+- **Befund behoben**: Die Umgebung des `claude`-Prozesses entfernte nur sechs fest benannte Variablen; jetzt alle
+  `ANTHROPIC_*` und `CLAUDE_CODE_USE_*` (contracts/claude-aufruf.md › Prozessstart).
+- **Regressionsschutz**: `ShieldingSourceTests` erlaubt Prozessstarts nur in `SystemClaudeProcessStarter`
+  (`claude`), `EpisodesOpenFolderHandler` (Explorer) und `WebViewHost` (Browser für http/https-Links) und schlägt
+  bei Listenern (`HttpListener`, `TcpListener`, Kestrel, `--remote-debugging`) fehl.
