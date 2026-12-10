@@ -152,7 +152,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 ### Implementation for User Story 5
 
-- [ ] T045 [US5] Tipps Ende-zu-Ende: Validierung und Statuslogik in `src/NewsPlug.Core/Tips/TipService.cs` (data-model.md › Tipp.url, Tipp.status), Übernahme offener Tipps in `MERGE` (`findings.fetch_path` TIP, zusammenführen gleicher Themen), Ablehnung mit Grund aus `ANALYZE`, Kennzeichen in der Folge; Bridge-Handler `tips.*` und `js/views/tips.js`; Tests
+- [x] T045 [US5] Tipps Ende-zu-Ende: Validierung und Statuslogik in `src/NewsPlug.Core/Tips/TipService.cs` (data-model.md › Tipp.url, Tipp.status), Übernahme offener Tipps in `MERGE` (`findings.fetch_path` TIP, zusammenführen gleicher Themen), Ablehnung mit Grund aus `ANALYZE`, Kennzeichen in der Folge; Bridge-Handler `tips.*` und `js/views/tips.js`; Tests
 
 **Checkpoint**: Ein Tipp erscheint im nächsten Lauf oder wird mit Grund abgelehnt
 
