@@ -189,6 +189,14 @@ const router = createRouter(window, (route) => {
 });
 
 bridge.on("navigate", (payload) => payload?.route && router.navigate(payload.route));
+// Hauptschalter im Tray umgeschaltet.
+bridge.on("status.changed", () => actions.loadStatus());
+// Tray „Letzte Folge abspielen“: Übersicht zeigt die Folge mit demselben Player.
+bridge.on("player.play", (payload) => {
+  if (!payload?.episode) return;
+  router.navigate(buildRoute("overview"));
+  players.play(payload.episode);
+});
 bridge.on("brief.updated", () => {
   if (store.get().route?.tab === "projects") actions.loadProjects();
 });

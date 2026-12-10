@@ -138,7 +138,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 - [ ] T042 [P] [US4] Bereich „Quellen“: Bridge-Handler `sources.*` und `js/views/sources.js` (gruppiert nach data-model.md › Quelle.type, an/aus, hinzufügen mit Validierung je Typ, letzter Abruf/Fehler/Abrufweg)
 - [ ] T043 [US4] Bereich „Einstellungen“ mit Reitern aus contracts/ui-contract.md: Bridge-Handler `settings.*`, `secrets.*` (Wert nur Richtung Host), `pronunciations.*`, `speech.preview` und `js/views/settings.js`, `css/forms.css`; Validierung über `SettingsValidator`
-- [ ] T044 [US4] Tray und Lebenszyklus vervollständigen: Kontextmenü aus contracts/ui-contract.md, Icon-Zustände, Tooltip, Hauptschalter, `AutostartService` (HKCU Run, `--background`), Beenden mit Rückfrage bei aktivem Lauf, Kommandozeile `--run-now`, Übersicht-Kacheln vollständig in `js/views/overview.js`
+- [x] T044 [US4] Tray und Lebenszyklus vervollständigen: Kontextmenü aus contracts/ui-contract.md, Icon-Zustände, Tooltip, Hauptschalter, `AutostartService` (HKCU Run, `--background`), Beenden mit Rückfrage bei aktivem Lauf, Kommandozeile `--run-now`, Übersicht-Kacheln vollständig in `js/views/overview.js`
 
 **Checkpoint**: Alles, was Läufe steuert, ist in der App pflegbar
 
