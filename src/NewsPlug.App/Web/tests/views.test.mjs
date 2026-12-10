@@ -58,6 +58,19 @@ test("Übersicht mit Kacheln und letzter Folge samt Player", () => {
   assert.ok(links(node).includes("#/episodes/9"));
 });
 
+test("Übersicht zeigt Monatsverbrauch und offene Tipps", () => {
+  const status = { enabled: true, nextRunAt: null, activeRun: null, lastRun: null, latestEpisode: null, openTips: 2,
+    usage: { month: "2026-12", claudeCalls: 14, claudeCostUsd: 1.5, elevenlabsPercent: 82, xPercent: null } };
+  const node = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(status) }, ctx());
+  assert.match(node.textContent, /Monatsverbrauch/);
+  assert.match(node.textContent, /14 Aufrufe/);
+  assert.match(node.textContent, /ElevenLabs 82\s%/);
+  assert.match(node.textContent, /X kein Limit/);
+  assert.match(node.textContent, /Offene Tipps2/);
+  assert.ok(links(node).includes("#/usage"));
+  assert.ok(links(node).includes("#/tips"));
+});
+
 test("Übersicht ohne Folge bietet „jetzt erzeugen“ an", () => {
   const status = { enabled: true, nextRunAt: null, activeRun: null, lastRun: null, latestEpisode: null };
   const node = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(status) }, ctx());
@@ -172,6 +185,63 @@ test("Kopfzeile: Knopf bleibt derselbe und ist bei aktivem Lauf gesperrt", () =>
   assert.equal(actionsNode.querySelector("button"), button);
   assert.equal(button.disabled, true);
   assert.match(statusNode.textContent, /Lauf: Vertone/);
+});
+
+const { sourcesView } = await import("../wwwroot/js/views/sources.js");
+
+test("Quellen gruppiert nach Typ mit Abruf, Fehler, Abrufweg; Schalten, Löschen, Hinzufügen mit Prüfung", async () => {
+  const calls = [];
+  const c = {
+    actions: {
+      loadSources() {},
+      toggleSource: (id, enabled) => calls.push(["toggle", id, enabled]),
+      deleteSource: (id, name) => calls.push(["delete", id, name]),
+      addSource: async (input) => { calls.push(["add", input]); return "Diese Quelle gibt es schon."; },
+    },
+  };
+  const items = [
+    { id: 1, type: "X_ACCOUNT", value: "simonw", label: null, isShowcaseSource: false, enabled: true, lastFetchedAt: "2026-12-08T05:00:00Z",
+      lastError: "Websuche ohne Treffer", fetchPath: "WEB_SEARCH", lastFetchPath: "X_API" },
+    { id: 2, type: "HN_SHOW", value: "30", label: "Show HN", isShowcaseSource: true, enabled: false, lastFetchedAt: null, lastError: null,
+      fetchPath: "DIRECT", lastFetchPath: null },
+  ];
+  const node = sourcesView.render({ sources: ready({ items }) }, c);
+
+  const groups = node.querySelectorAll("section").filter((s) => s.attributes["data-type"]);
+  assert.deepEqual(groups.map((g) => g.attributes["data-type"]), ["HN_SHOW", "X_ACCOUNT"]);
+  const x = groups[1].textContent;
+  assert.match(x, /@simonw/);
+  assert.match(x, /Websuche ohne Treffer/);
+  assert.match(x, /X-API \(zuletzt\), sonst Websuche/);
+  assert.match(groups[0].textContent, /Noch nie abgerufen/);
+  assert.match(groups[0].textContent, /Showcase/);
+
+  groups[0].querySelector("button[data-action=toggle]").click();
+  groups[1].querySelector("button[data-action=delete]").click();
+  assert.deepEqual(calls, [["toggle", 2, true], ["delete", 1, "@simonw"]]);
+
+  const select = node.querySelector("select");
+  const value = node.querySelector("input[id=source-value]");
+  const message = node.querySelector("p[role=alert]");
+  select.value = "FEED";
+  value.value = "kein link";
+  node.querySelector("button[data-action=add]").click();
+  assert.match(message.textContent, /http/);
+  assert.equal(calls.length, 2);
+
+  value.value = " https://a.example/feed ";
+  node.querySelector("input[id=source-label]").value = "";
+  node.querySelector("button[data-action=add]").click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(calls[2], ["add", { type: "FEED", value: "https://a.example/feed", label: null }]);
+  assert.equal(message.textContent, "Diese Quelle gibt es schon.");
+});
+
+test("Quellen: Laden, Fehler und leerer Zustand", () => {
+  const c = { actions: { loadSources() {} } };
+  assert.match(sourcesView.render({ sources: { status: "loading", data: null, error: null } }, c).textContent, /Lade Quellen/);
+  assert.match(sourcesView.render({ sources: { status: "error", data: null, error: { message: "weg" } } }, c).textContent, /Quellen nicht verfügbar: weg/);
+  assert.match(sourcesView.render({ sources: ready({ items: [] }) }, c).textContent, /Noch keine Quelle/);
 });
 
 test("Projekte: Steckbrief, Zustand, Notizen und Aktionen", () => {

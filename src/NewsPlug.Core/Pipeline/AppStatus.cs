@@ -1,4 +1,5 @@
 using NewsPlug.Core.Episodes;
+using NewsPlug.Core.Usage;
 
 namespace NewsPlug.Core.Pipeline;
 
@@ -22,4 +23,10 @@ public sealed record AppStatus
 
     /// <summary>Neueste Folge oder null.</summary>
     public EpisodeSummary? LatestEpisode { get; init; }
+
+    /// <summary>Monatsverbrauch oder null, wenn er nicht ermittelt werden kann.</summary>
+    public MonthUsageInfo? Usage { get; init; }
+
+    /// <summary>Anzahl offener Tipps.</summary>
+    public int OpenTips { get; init; }
 }

@@ -4,6 +4,7 @@ using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Tests.Storage;
+using NewsPlug.Core.Usage;
 
 namespace NewsPlug.Core.Tests.Pipeline;
 
@@ -90,11 +91,43 @@ public sealed class AppStatusServiceTests : TempDatabase
         Assert.Equal("Neu", status.LatestEpisode!.Title);
     }
 
-    private AppStatusService Service(Func<AppSettings, DateTimeOffset?>? nextRun = null)
+    [Fact]
+    public void Offene_Tipps_und_Monatsverbrauch_fuer_die_Uebersicht()
+    {
+        var tips = new TipRepository(Database);
+        tips.Add(new Tip { Url = "https://a.example", CreatedAt = T0 });
+        var taken = tips.Add(new Tip { Url = "https://b.example", CreatedAt = T0 });
+        tips.MarkRejected(taken, "alt");
+        var usage = new MonthUsageInfo { Month = "2026-03", ClaudeCalls = 4, ClaudeCostUsd = 1.5, ElevenlabsPercent = 82 };
+
+        var status = Service(usage: _ => usage, tips: tips).Get();
+
+        Assert.Equal(1, status.OpenTips);
+        Assert.Same(usage, status.Usage);
+    }
+
+    [Fact]
+    public void Monatsverbrauch_in_Prozent_des_Limits()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(T0);
+        var repository = new UsageLedgerRepository(Database);
+        var policy = new LimitPolicy(new LimitSettings { XUsdPerMonth = 5 });
+        var ledger = new UsageLedger(repository, new ClaudeCallRepository(Database), policy, time);
+        var reservation = ledger.Reserve(UsageService.XApi, 1)!;
+        ledger.Book(reservation, 1);
+
+        var info = MonthUsageInfo.Create(ledger, policy);
+
+        Assert.Equal(20, info.XPercent);
+        Assert.Equal(0, info.ClaudeCalls);
+    }
+
+    private AppStatusService Service(
+        Func<AppSettings, DateTimeOffset?>? nextRun = null, Func<AppSettings, MonthUsageInfo?>? usage = null, TipRepository? tips = null)
     {
         var paths = new AppPaths(Path.Combine(Path.GetDirectoryName(Database.Path)!, "app"));
         var archive = new EpisodeArchive(
             new EpisodeRepository(Database), new EpisodeTopicRepository(Database), new RatingRepository(Database), Runs, paths);
-        return new AppStatusService(_settings, Runs, new EpisodeRepository(Database), archive, _progress, nextRun);
+        return new AppStatusService(_settings, Runs, new EpisodeRepository(Database), archive, _progress, nextRun, usage, tips);
     }
 }
