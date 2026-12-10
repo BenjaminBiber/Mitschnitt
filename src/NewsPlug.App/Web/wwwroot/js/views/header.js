@@ -33,6 +33,6 @@ export function renderHeader(state, ctx, { statusNode, actionsNode }) {
     actionsNode.replaceChildren(button);
   }
   button.disabled = !status || !canStartRun(status, state.starting);
-  button.title = status?.activeRun ? "Es läuft bereits ein Lauf" : "";
+  button.title = status?.activeRun ? "Es läuft bereits ein Lauf" : status?.onboardingCompleted === false ? "Erst die Ersteinrichtung abschließen" : "";
   button.replaceChildren(icon("play_arrow"), state.starting ? "Lauf startet …" : "Folge jetzt erzeugen");
 }

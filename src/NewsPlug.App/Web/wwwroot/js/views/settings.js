@@ -406,7 +406,7 @@ function claudeFields(ctx, draft, invalidPaths, state) {
 
 function profileNames(data) {
   const items = Array.isArray(data) ? data : data?.items ?? data?.profiles ?? [];
-  return items.map((item) => (typeof item === "string" ? item : item?.name)).filter((name) => typeof name === "string" && name.length > 0);
+  return items.map((item) => (typeof item === "string" ? item : item?.key ?? item?.name)).filter((name) => typeof name === "string" && name.length > 0);
 }
 
 function speechFields(ctx, draft, invalidPaths) {
