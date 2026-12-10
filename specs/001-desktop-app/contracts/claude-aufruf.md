@@ -31,8 +31,9 @@ ClaudeOutcome  { Kind (Ok | SchemaError | Auth | NotInstalled | UsageLimit | Tim
   `%APPDATA%\npm`. Nicht gefunden → `NotInstalled`.
 - Arbeitsordner: `ClaudeRequest.WorkingDirectory` (frisch angelegt unter `%AppData%\NewsPlug\work\<run>\<step>\<item>`;
   wird nach `DONE` gelöscht, bei Fehlern 7 Tage aufbewahrt).
-- Umgebung: geerbte Umgebung **ohne** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`,
-  `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`; `CLAUDE_CONFIG_DIR`
+- Umgebung: geerbte Umgebung **ohne** alle `ANTHROPIC_*` (u. a. `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+  `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`), alle `CLAUDE_CODE_USE_*` (Bedrock, Vertex, Foundry und
+  künftige Anbieter) und `AWS_BEARER_TOKEN_BEDROCK`; `CLAUDE_CONFIG_DIR`
   = `<profilordner>` bei MCACC-Profil (`~/.mcacc/profiles/<name>/claude`), sonst entfernt.
 - stdin: der Prompt (UTF-8), danach schließen. stdout/stderr vollständig asynchron lesen.
 
