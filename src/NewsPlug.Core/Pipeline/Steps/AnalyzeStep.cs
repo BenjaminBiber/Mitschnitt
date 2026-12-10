@@ -186,8 +186,7 @@ public sealed class AnalyzeStep : IRunStep
             _candidates.SetStatus(candidate.Id, CandidateStatus.Rejected, reason);
             foreach (var finding in _findings.ListByCandidate(candidate.Id))
             {
-                if (finding.ExternalId.StartsWith("tip:", StringComparison.Ordinal)
-                    && long.TryParse(finding.ExternalId["tip:".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var tipId))
+                if (MergeStep.TryParseTipExternalId(finding.ExternalId, out var tipId))
                 {
                     _tips.MarkRejected(tipId, reason);
                 }

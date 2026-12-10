@@ -14,6 +14,7 @@ using NewsPlug.Core.Claude;
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Interests;
+using NewsPlug.Core.Tips;
 using NewsPlug.Core.Onboarding;
 using NewsPlug.Core.Projects;
 using NewsPlug.Core.Pipeline;
@@ -160,6 +161,10 @@ public static class Program
         builder.Services.AddSingleton<EpisodeArchive>();
         builder.Services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
         builder.Services.AddSingleton<TipRepository>();
+        builder.Services.AddSingleton(sp => new TipService(sp.GetRequiredService<TipRepository>(), sp.GetRequiredService<FindingRepository>()));
+        builder.Services.AddSingleton<IBridgeHandler, TipsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, TipsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, TipsDeleteHandler>();
         builder.Services.AddSingleton<UsageLedgerRepository>();
         builder.Services.AddSingleton<InterestCatalog>();
         builder.Services.AddSingleton(sp => CreateStatusService(sp));
