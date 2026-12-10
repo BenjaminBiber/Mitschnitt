@@ -8,13 +8,22 @@ hinter `IClaudeRunner` (Core). Entscheidungen: [research.md › R1–R3](../rese
 ```text
 IClaudeRunner.RunAsync(ClaudeRequest, CancellationToken) → ClaudeOutcome
 
-ClaudeRequest  { Step, ItemKey, Model, Tools (None | Web | ReadOnlyFiles),
+ClaudeRequest  { RunId?, Step, ItemKey, Model, Tools (None | Web | ReadOnlyFiles),
                  SystemPrompt?, Prompt, JsonSchema, WorkingDirectory, Timeout, Effort? }
 ClaudeOutcome  { Kind (Ok | SchemaError | Auth | NotInstalled | UsageLimit | Timeout | Error),
                  StructuredJson?, RawResult?, Usage { InputTokens, OutputTokens, CacheRead,
                  CacheCreation, WebSearches, WebFetches, ReportedCostUsd, DurationMs, NumTurns },
                  Message? }
 ```
+
+- `RunId` ordnet die Buchung in `claude_calls` einem Lauf zu (`null` bei der Vorprüfung).
+- Jeder Aufruf außer `NotInstalled` wird in `claude_calls` gebucht (es lief kein Prozess); `DurationMs`
+  ist `duration_ms` der Antwort, sonst die gemessene Zeit (z. B. bei `Timeout`).
+- Abbruch durch den Aufrufer beendet den Prozessbaum und wirft `OperationCanceledException`, ohne Buchung.
+- Der Prozessstart liegt hinter `IClaudeProcessStarter`; Tests ersetzen ihn durch einen Fake.
+- `SchemaValidator` prüft die Teilmenge `type`, `enum`, `const`, `properties`, `required`,
+  `additionalProperties`, `items`, `minItems`/`maxItems`, `minLength`/`maxLength`, `minimum`/`maximum`;
+  Schemas unter `Prompts/Schemas/` nutzen nur diese Schlüsselwörter.
 
 ## Prozessstart
 
@@ -79,6 +88,7 @@ Verboten (Test sichert ab): `--dangerously-skip-permissions`, `--allow-dangerous
 
 ## Vorprüfung (vor jedem Lauf, Ersteinrichtung „Prüfen“)
 
-1. `claude --version` → Version ins Lauf-Protokoll (Mindestversion 2.1).
-2. Probeaufruf `--model haiku --tools ""` mit Schema `{"ok": boolean}` → `Ok` erwartet; sonst Lauf
-   `BLOCKED` mit Klassifikation.
+1. `claude --version` (Zeitgrenze 30 s) → Version ins Lauf-Protokoll (Mindestversion 2.1). Keine Version →
+   `NotInstalled`; ältere Version → `Error` ohne Probeaufruf.
+2. Probeaufruf `--model haiku --tools ""` mit Schema `{"ok": boolean}` (Schritt `preflight`, Zeitgrenze
+   2 min) → `Ok` erwartet; sonst Lauf `BLOCKED` mit Klassifikation.
