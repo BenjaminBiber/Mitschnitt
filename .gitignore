@@ -1,0 +1,10 @@
+.claude/settings.local.json
+graphify-out/
+bin/
+obj/
+artifacts/
+publish/
+Releases/
+*.user
+.vs/
+.idea/

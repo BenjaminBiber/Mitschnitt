@@ -1,0 +1,176 @@
+# Data Model: NewsPlug (Phase 1)
+
+Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in `newsplug.db`
+(Migrationen `Storage/Migrations/NNNN_name.sql`, Tabelle `schema_version`), Skalare in
+`settings.json` ([contracts/settings.schema.json](contracts/settings.schema.json)), Schlüssel in
+`secrets.dat` (DPAPI). Zeitstempel als UTC-ISO-8601-Text, IDs als `INTEGER PRIMARY KEY`.
+
+## Tabellen
+
+### `sources` – Quelle
+| Feld | Typ | Regeln |
+|---|---|---|
+| id | int | |
+| type | text | `HN_STORIES`, `HN_SHOW`, `GITHUB_SEARCH`, `YOUTUBE_CHANNEL`, `FEED`, `PAGE_WATCH`, `REDDIT`, `X_ACCOUNT`, `X_SEARCH` |
+| value | text | Subreddit-Name, Kanal-ID, Feed-URL, Account ohne `@`, Suchanfrage, Mindestpunkte |
+| label | text? | Anzeigename |
+| is_showcase_source | bool | GitHub-Suche, Show HN, X-Suche „built with“ – Fundstücke vorab als Showcase-Kandidat markiert |
+| enabled | bool | |
+| cursor | text? | JSON je Typ (z. B. `{"since":…,"seen":[…]}`, `{"userId":…,"sinceId":…}`) |
+| last_fetched_at, last_error | text? | |
+- Eindeutig: (`type`, `value`). Seed siehe research.md › R14.
+
+### `findings` – Fundstück
+| Feld | Typ | Regeln |
+|---|---|---|
+| id | int | |
+| source_id | int? | null bei Tipps |
+| external_id | text | eindeutig je Quelle |
+| url, title, text | text | `text` ≤ 4.000 Zeichen |
+| author | text? | |
+| published_at | text? | ohne Datum: nie „zu alt“ |
+| engagement | int? | Punkte, Sterne, Likes+Reposts |
+| fetch_path | text | `DIRECT`, `WEB_SEARCH`, `X_API`, `REDDIT_API`, `TIP` |
+| image_url | text? | |
+| candidate_id | int? | |
+| first_seen_at | text | Löschung nach 90 Tagen (außer an Folgen gebundene) |
+
+### `candidates` – Kandidat
+| Feld | Typ | Regeln |
+|---|---|---|
+| id | int | |
+| topic_key | text | eindeutig; Update: `key#u<runId>` |
+| run_id | int | Lauf, in dem er entstand |
+| kind | text | `TOOL`, `MODEL`, `RESEARCH`, `ANNOUNCEMENT`, `SHOWCASE`, `OTHER` |
+| origin | text | `AUTO`, `TIP` |
+| score | int? | 0–100 aus Vorsortieren |
+| interest_ids | text | JSON-Liste |
+| update_of_candidate_id | int? | |
+| status | text | `NEW` → `SCORED` / `REJECTED` → `SELECTED` / `DROPPED` → `COVERED` |
+| reject_reason | text? | |
+
+### `tips` – Tipp
+| Feld | Typ | Regeln |
+|---|---|---|
+| id, url, note? | | URL absolut `http(s)`, sonst abgelehnt |
+| status | text | `OPEN` → `TAKEN` (mit `episode_id`) / `REJECTED` (mit `reason`); `OPEN` löschbar |
+| created_at | text | |
+
+### `interests` – Interessenthema
+| Feld | Typ | Regeln |
+|---|---|---|
+| id, name, description? | | Name eindeutig |
+| predefined | bool | Seed-Kacheln |
+| selected | bool | Ersteinrichtung: mind. 3 |
+| weight | real | 0,2–2,0, Start 1,0 |
+
+### `ratings` – Bewertung
+| Feld | Typ | Regeln |
+|---|---|---|
+| episode_topic_id | int | eindeutig (letzte gilt) |
+| value | text | `UP`, `DOWN` |
+| applied_delta | text | JSON je Interesse, um Änderungen zurückzunehmen |
+| rated_at | text | |
+
+### `projects` – Projekt
+| Feld | Typ | Regeln |
+|---|---|---|
+| id, name | | |
+| path | text | absoluter lokaler Ordner, eindeutig |
+| enabled | bool | |
+| brief | text? | JSON `{purpose, stack, structure, openIssues[≤8]}`, ≤ 6.000 Zeichen |
+| notes | text? | vom Nutzer, bleibt bei Aktualisierung |
+| brief_status | text | `PENDING`, `READY`, `STALE` (Ordner fehlt/unlesbar), `FAILED` |
+| brief_updated_at, snapshot_hash | text? | Aktualisierung wöchentlich oder bei Hash-Änderung auf Wunsch |
+- Entfernen löscht Steckbrief und Notizen; bestehende Vorschläge in Folgen bleiben (Spec US3/5).
+
+### `runs` – Lauf
+| Feld | Typ | Regeln |
+|---|---|---|
+| id | int | |
+| trigger | text | `SCHEDULED`, `CATCH_UP`, `MANUAL` |
+| scheduled_for | text? | Termin, zu dem er gehört |
+| collect_since | text | Ende des vorigen Laufs bzw. Aktualitätsfenster |
+| status | text | `RUNNING`, `PAUSED` (Abo-Limit/Netz), `SUCCEEDED`, `PARTIAL`, `NOTHING`, `FAILED`, `BLOCKED` (Claude nicht nutzbar) |
+| started_at, finished_at | text | |
+| claude_cli_version, claude_profile | text | SC-012 |
+| notes | text | JSON-Liste Hinweise (ausgefallene Quellen, Ersatzstimme, …) |
+- Höchstens ein Lauf mit `RUNNING`/`PAUSED` (partieller Unique-Index).
+
+### `run_steps` – Checkpoint
+| Feld | Typ | Regeln |
+|---|---|---|
+| run_id, step, item_key | | eindeutig; `item_key` `""` für ganze Schritte, sonst z. B. `source:12`, `topic:3`, `chunk:2` |
+| status | text | `PENDING` → `RUNNING` → `DONE` / `SKIPPED` / `FAILED`; `RUNNING` → `PAUSED` → `RUNNING` |
+| output | text? | JSON-Ergebnis (Wiederverwendung bei Fortsetzung) |
+| error | text? | verständliche Ursache |
+| attempts | int | |
+| started_at, finished_at | text? | |
+
+### `claude_calls` – Claude-Verbrauch
+`run_id?`, `step`, `item_key`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`,
+`cache_creation_tokens`, `web_searches`, `web_fetches`, `reported_cost_usd`, `duration_ms`,
+`num_turns`, `outcome` (`OK`, `SCHEMA_ERROR`, `AUTH`, `USAGE_LIMIT`, `TIMEOUT`, `ERROR`), `at`.
+
+### `usage_ledger` – kostenpflichtige Dienste
+`service` (`ELEVENLABS`, `X_API`), `month` (`YYYY-MM`, Ortszeit), `amount` (Credits bzw. USD),
+`kind` (`RESERVED`, `BOOKED`, `RELEASED`), `run_id?`, `detail`, `at`. Monatsverbrauch =
+Summe `BOOKED` + offene `RESERVED`. Warnung bei ≥ 80 % einmal je Monat und Dienst.
+
+### `episodes` – Folge
+| Feld | Typ | Regeln |
+|---|---|---|
+| id, run_id | int | eine Folge je Lauf |
+| kind | text | `FULL`, `SHORT` (≤ 2 Themen), `NOTHING` (Flaute, keine Audio) |
+| title, hook | text | |
+| script | text | JSON `{dialogue:[{speaker:"A"|"B", text}], closing:[{text}]?}` |
+| audio_file | text? | relativer Pfad unter `media/` |
+| audio_voice | text? | `ELEVENLABS`, `WINDOWS`, null (nur Text) |
+| duration_seconds | int? | |
+| export_path, export_status | text? | `EXPORTED`, `FAILED` (Grund in `notes`) |
+| created_at | text | |
+
+### `episode_topics` – Themenbeitrag
+`episode_id`, `candidate_id`, `position`, `is_main`, `is_showcase`, `is_update` (mit
+`update_of_episode_id`), `is_tip`, `title`, `summary` (3–6 Sätze), `facts` (JSON `[{text, sourceUrl}]`,
+mind. 1, sonst Thema verworfen), `open_questions` (JSON), `links` (JSON `[{type, url, label}]`, ≤ 4,
+Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON, alle Fundstellen),
+`image_url?`, `suggestion?` (JSON `{projectId, projectName, area, idea, benefit}`).
+
+### `pronunciations` – Aussprache
+`term` (eindeutig, Groß-/Kleinschreibung beachtet), `spoken`, `enabled`.
+
+## Zustandsübergänge
+
+```text
+Lauf:     RUNNING ──► SUCCEEDED | PARTIAL | NOTHING | FAILED
+             ▲  │
+             │  ▼
+           PAUSED (Abo-Limit, kein Netz; Wiederaufnahme automatisch)
+          BLOCKED (vor Start: Claude fehlt/nicht angemeldet; kein Lauf-Inhalt)
+
+Kandidat: NEW ─prefilter─► SCORED ─select─► SELECTED ─analyze ok─► COVERED (nach Abschluss)
+           │                 │                 └─analyze usable:false─► DROPPED
+           └─► REJECTED      └─► (nicht gewählt, bleibt SCORED, verfällt mit Fundstücken)
+
+Tipp:     OPEN ─► TAKEN | REJECTED          Projekt-Steckbrief: PENDING ─► READY ⇄ STALE | FAILED
+```
+
+`PARTIAL` = Folge entstanden, aber mit Hinweisen (Quelle ausgefallen, Ersatzstimme, Export
+fehlgeschlagen, Themen verworfen). `NOTHING` = Flaute-Eintrag. `FAILED` = keine Folge (alle Quellen
+aus, Schritt endgültig fehlgeschlagen).
+
+## Einstellungen (`settings.json`, Schema-Version 1)
+
+`enabled` (Hauptschalter), `autostart`, `schedule {days[], time "06:00", leadMinutes 60}`,
+`freshnessDays 7`, `maxTopics 6`, `showcaseSlots 2`, `minScore 60`, `maxDialogueSeconds 360`,
+`maxClosingSeconds 60`, `maxEpisodeChars 6200`, `models {prefilter "haiku", webSearch "sonnet",
+analyze "sonnet", suggest "sonnet", brief "sonnet", script "opus"}` (Auswahl selbst ist regelbasiert,
+das große Modell schreibt das Skript), `claude {profile
+"standard"|Profilname, executablePath?}`, `speech {provider "elevenlabs"|"windows", voiceA, voiceB,
+style "lively"|"natural"|"neutral", windowsVoiceA?, windowsVoiceB?}`, `outputFolder`,
+`limits {elevenLabsCreditsPerMonth 56000, xUsdPerMonth 10, warnAtPercent 80}`,
+`xApi {maxPostsPerSource 50, maxPostsPerRun 200}`, `onboardingCompleted`.
+
+Validierung: mind. ein Wochentag; `time` HH:mm; `leadMinutes` 0–240; `showcaseSlots ≤ maxTopics`;
+`maxTopics` 1–10; Limits ≥ 0; `outputFolder` existiert oder ist leer (dann kein Export).
