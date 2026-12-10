@@ -82,6 +82,16 @@ export function canStartRun(status, starting = false) {
   return !starting && !status?.activeRun && status?.onboardingCompleted !== false;
 }
 
+/**
+ * „Lauf erneut anstoßen“ (run.retry) für einen Lauf im Zustand runStatus: ein pausierter Lauf versucht es sofort wieder,
+ * nach Abbruch oder Blockade startet ein neuer Lauf – dann nur, solange kein anderer Lauf aktiv ist.
+ */
+export function canRetryRun(runStatus, activeRun = null, starting = false) {
+  if (starting) return false;
+  if (runStatus === "PAUSED") return true;
+  return isProblemRunStatus(runStatus) && !activeRun;
+}
+
 /** Übernimmt ein Ereignis run.progress in den Status. */
 export function applyProgress(status, event) {
   if (!event || typeof event.runId !== "number") return status;

@@ -2,7 +2,7 @@
 import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js";
 import { buildRoute } from "../router.js";
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../format.js";
-import { headerStatus, isProblemRunStatus, progressText, runStatusLabel, stepLabel, stepStatusLabel } from "../run-status.js";
+import { canRetryRun, headerStatus, isProblemRunStatus, progressText, runStatusLabel, stepLabel, stepStatusLabel } from "../run-status.js";
 import { episodeBadges, topicCountLabel } from "../episode-format.js";
 
 const TRIGGER_LABELS = { SCHEDULED: "Termin", CATCH_UP: "Nachgeholt", MANUAL: "Von Hand" };
@@ -36,21 +36,29 @@ function renderTiles(loadable, ctx) {
 
   const latest = status.latestEpisode;
   return el("div", { class: "overview" },
-    el("div", { class: "tiles" }, nextTile(status), lastRunTile(status), usageTile(status.usage), tipsTile(status.openTips)),
+    el("div", { class: "tiles" }, nextTile(status, ctx), lastRunTile(status, ctx), usageTile(status.usage), tipsTile(status.openTips)),
     latest ? latestEpisode(latest, ctx)
       : emptyState("Noch keine Folge – jetzt erzeugen", status.activeRun ? null : { label: "Folge jetzt erzeugen", run: ctx.actions.startRun }));
 }
 
-function nextTile(status) {
+function nextTile(status, ctx) {
   let value;
-  if (status.activeRun) value = progressText(status.activeRun);
+  if (status.activeRun?.status === "PAUSED") value = `Pausiert${status.activeRun.message ? `: ${status.activeRun.message}` : ""}`;
+  else if (status.activeRun) value = progressText(status.activeRun);
   else if (!status.enabled) value = "Abgeschaltet";
   else value = status.nextRunAt ? formatDateTime(status.nextRunAt) : "Kein Termin";
   const label = status.activeRun ? "Aktueller Lauf" : "Nächster Termin";
-  return el("section", { class: "tile" }, el("span", { class: "tile__label" }, label), el("span", { class: "tile__value tile__value--small" }, value));
+  return el("section", { class: "tile" }, el("span", { class: "tile__label" }, label), el("span", { class: "tile__value tile__value--small" }, value),
+    canRetryRun(status.activeRun?.status) ? retryButton(ctx) : null);
 }
 
-function lastRunTile(status) {
+/** Knopf „Lauf erneut anstoßen“ (run.retry). */
+function retryButton(ctx) {
+  return el("button", { class: "button", type: "button", "data-action": "retry-run", onclick: () => ctx.actions.retryRun() },
+    icon("replay"), " Lauf erneut anstoßen");
+}
+
+function lastRunTile(status, ctx) {
   const last = status.lastRun;
   if (!last) {
     return el("section", { class: "tile" }, el("span", { class: "tile__label" }, "Letzter Lauf"), el("span", { class: "tile__value tile__value--small" }, "Noch keiner"));
@@ -61,7 +69,8 @@ function lastRunTile(status) {
     el("span", { class: "tile__value tile__value--small" }, runStatusLabel(last.status)),
     el("span", { class: "muted" }, formatDateTime(last.finishedAt ?? last.startedAt)),
     last.message ? el("span", { class: problem ? "tile__error" : "muted" }, last.message) : null,
-    el("a", { href: buildRoute("overview", "run", last.id) }, "Lauf ansehen"));
+    el("a", { href: buildRoute("overview", "run", last.id) }, "Lauf ansehen"),
+    canRetryRun(last.status, status.activeRun) ? retryButton(ctx) : null);
 }
 
 function usageTile(usage) {
@@ -116,6 +125,7 @@ function renderRun(loadable, id, ctx) {
       run.finishedAt ? el("span", {}, `Ende ${formatDateTime(run.finishedAt)}`) : null,
       run.claudeProfile ? el("span", {}, `Claude-Profil ${run.claudeProfile}`) : null),
     view.kind === "error" ? el("p", { class: "tile__error", role: "alert" }, view.text) : null,
+    canRetryRun(run.status) ? retryButton(ctx) : null,
     run.episodeId ? el("a", { href: buildRoute("episodes", run.episodeId) }, icon("podcasts"), " Zur Folge") : null,
     notesSection(run.notes),
     stepsSection(run.steps),

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFinished, applyProgress, canStartRun, headerStatus, progressText, runStatusLabel, stepLabel } from "../wwwroot/js/run-status.js";
+import { applyFinished, applyProgress, canRetryRun, canStartRun, headerStatus, progressText, runStatusLabel, stepLabel } from "../wwwroot/js/run-status.js";
 
 const plain = (text) => text.replace(/[  ]/g, " ");
 const tz = { timeZone: "Europe/Berlin" };
@@ -47,6 +47,17 @@ test("Start nur ohne aktiven Lauf und ohne laufenden Start", () => {
   assert.equal(canStartRun(base, true), false);
   assert.equal(canStartRun({ ...base, activeRun: { runId: 1, status: "PAUSED" } }), false);
   assert.equal(canStartRun({ ...base, onboardingCompleted: false }), false);
+});
+
+test("Erneut anstoßen bei Pause sofort, nach Abbruch oder Blockade nur ohne aktiven Lauf", () => {
+  assert.equal(canRetryRun("PAUSED"), true);
+  assert.equal(canRetryRun("FAILED"), true);
+  assert.equal(canRetryRun("BLOCKED", null), true);
+  assert.equal(canRetryRun("FAILED", { runId: 2, status: "RUNNING" }), false);
+  assert.equal(canRetryRun("FAILED", null, true), false);
+  assert.equal(canRetryRun("SUCCEEDED"), false);
+  assert.equal(canRetryRun("RUNNING"), false);
+  assert.equal(canRetryRun(undefined), false);
 });
 
 test("run.progress setzt den aktiven Lauf und behält den Schritt bei einer Pause", () => {
