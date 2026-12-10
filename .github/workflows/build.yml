@@ -1,0 +1,34 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Restore
+        run: dotnet restore NewsPlug.slnx
+
+      - name: Build
+        run: dotnet build NewsPlug.slnx -c Release --no-restore
+
+      - name: dotnet test
+        run: dotnet test NewsPlug.slnx -c Release --no-build
+
+      - name: node --test
+        run: node --test "src/NewsPlug.App/Web/tests/*.test.mjs"

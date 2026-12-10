@@ -13,3 +13,5 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Repository-Grundgerüst: Solution, zentrale Paketversionen, Build-Einstellungen, `.editorconfig`.
 - Repo-Dokumente: `CLAUDE.md`, `README.md`, `LICENSE` (MIT), `SECURITY.md`, `CHANGELOG.md`,
   `THIRD-PARTY-NOTICES.md`.
+- CI: `build.yml` (Build, `dotnet test`, `node --test`) und `release.yml` (Velopack-Release, sobald `<Version>`
+  auf `main` steigt).
