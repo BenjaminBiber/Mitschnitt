@@ -40,3 +40,12 @@ test("Player-Cache liefert je Folge denselben Player und vergisst gelöschte", (
   assert.deepEqual(paused, [1, 1]);
   assert.equal(cache.size, 1);
 });
+
+test("Abspielen nutzt den Player der Folge, ohne Audio nichts", () => {
+  const played = [];
+  const cache = createPlayerCache((episode) => ({ querySelector: () => ({ play: () => { played.push(episode.id); return Promise.resolve(); } }) }));
+  assert.equal(cache.play({ id: 3, audioUrl: "https://media.newsplug.invalid/3.mp3" }), true);
+  assert.equal(cache.play({ id: 4, audioUrl: null }), false);
+  assert.deepEqual(played, [3]);
+  assert.equal(cache.size, 1);
+});
