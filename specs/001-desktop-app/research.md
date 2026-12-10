@@ -119,8 +119,12 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
     optionaler Token (DPAPI); Wert = Sterne.
   - YouTube: öffentlicher Kanal-Feed `https://www.youtube.com/feeds/videos.xml?channel_id=<id>`
     (kein API-Schlüssel); Titel + Beschreibung.
-  - Feeds: RSS/Atom über `System.ServiceModel.Syndication`; Cursor `{since, seen[200]}`.
-  - Seitenbeobachtung (z. B. `anthropic.com/news`): Links desselben Hosts, erster Abruf = Grundlinie.
+  - Feeds: RSS 2.0/Atom über einen eigenen `XDocument`-Leser (`FeedReader`, ohne zusätzliches Paket; liest auch
+    den YouTube-Feed); Cursor `{since, seen[200]}`.
+  - Seitenbeobachtung (z. B. `anthropic.com/news`): Links desselben Hosts, erster Abruf = Grundlinie;
+    Cursor `{seen:[…]}` = alle Links der zuletzt gelesenen Seite.
+  - Cursor HN `{since:<created_at_i>}`, GitHub `{since:"yyyy-MM-dd"}` (Tag des letzten Abrufs); ohne Cursor
+    7 Tage zurück.
   - Vorschaubild: `og:image`/`twitter:image` aus dem HTML-Kopf der Hauptquelle; gespeichert wird
     nur die URL, das Bild lädt die Oberfläche direkt von der Quelle.
 - **Rationale**: Bewährte Endpunkte aus Biber-News; YouTube per RSS spart einen Schlüssel.
