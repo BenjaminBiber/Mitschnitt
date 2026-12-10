@@ -110,3 +110,8 @@ a.button { text-decoration: none; }
 .meter--full::-webkit-progress-value { background: var(--error); }
 .tile--warn { border-color: var(--warn); }
 .tile--full { border-color: var(--error); }
+.input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.brief { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+.brief dt { color: var(--text-muted); font-weight: 600; }
+.brief dd { margin: 0; }
+.brief ul { margin: 0; padding-left: 18px; }
