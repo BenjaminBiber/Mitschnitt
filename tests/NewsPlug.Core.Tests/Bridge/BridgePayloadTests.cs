@@ -31,5 +31,39 @@ public sealed class BridgePayloadTests
         Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.RequireId(null)).Code);
     }
 
+    [Theory]
+    [InlineData("{\"name\":\"KI\"}", "KI")]
+    [InlineData("{\"name\":null}", null)]
+    [InlineData("{}", null)]
+    public void Optionaler_Text(string json, string? expected)
+    {
+        Assert.Equal(expected, BridgePayload.OptionalString(Parse(json), "name"));
+        Assert.Null(BridgePayload.OptionalString(null, "name"));
+    }
+
+    [Fact]
+    public void Optionaler_Text_muss_Text_sein()
+    {
+        var error = Assert.Throws<BridgeException>(() => BridgePayload.OptionalString(Parse("{\"name\":5}"), "name"));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
+
+    [Fact]
+    public void Liest_Wahrheitswert()
+    {
+        Assert.True(BridgePayload.RequireBool(Parse("{\"selected\":true}"), "selected"));
+        Assert.False(BridgePayload.RequireBool(Parse("{\"selected\":false}"), "selected"));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"selected\":1}")]
+    [InlineData("{\"selected\":\"true\"}")]
+    public void Ungueltiger_Wahrheitswert_ist_VALIDATION(string json)
+    {
+        var error = Assert.Throws<BridgeException>(() => BridgePayload.RequireBool(Parse(json), "selected"));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
+
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();
 }
