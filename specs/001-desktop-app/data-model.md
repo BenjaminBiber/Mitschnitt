@@ -19,6 +19,9 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 | cursor | text? | JSON je Typ (z. B. `{"since":…,"seen":[…]}`, `{"userId":…,"sinceId":…}`) |
 | last_fetched_at, last_error | text? | |
 - Eindeutig: (`type`, `value`). Seed siehe research.md › R14.
+- Startwerte (Quellen, `interests`, `pronunciations`) legt `DatabaseSeeder` beim ersten Start genau einmal an;
+  der Vermerk steht in `seed_state (name, applied_at)` (vom Seeder angelegt, kein Teil der Migrationen), sodass
+  Löschungen des Nutzers nie rückgängig gemacht werden.
 
 ### `findings` – Fundstück
 | Feld | Typ | Regeln |
