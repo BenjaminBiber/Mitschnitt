@@ -107,7 +107,9 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   `/users/<id>/tweets` mit `since_id`; Suche: `/tweets/search/recent`), höchstens 50 Posts je Quelle
   und 200 je Lauf. Vor jedem Abruf reserviert `UsageLedger` die Kosten (0,005 $ je Post, 0,010 $ je
   Nutzerabfrage); reicht das Monatslimit nicht, entfällt der Abruf mit Hinweis. HTTP 402 → Guthaben
-  leer, X-API für den Rest des Monats aus. t.co-Links werden aufgelöst.
+  leer, X-API für den Rest des Monats aus (umgesetzt, indem der Rest des Monatslimits im `UsageLedger`
+  gebucht wird). t.co-Links werden über `entities.urls` bzw. die Weiterleitung aufgelöst. Schlüssel im
+  `ISecretStore`: `x` (Bearer-Token), `reddit-client-id`, `reddit-client-secret`.
 - **Rationale**: Preise und Endpunkte aus der Biber-News-Prüfung (Research R3 alt, 2026-12-07).
 
 ## R7 – Direkt abgefragte Quellen
