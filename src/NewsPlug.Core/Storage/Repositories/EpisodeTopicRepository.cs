@@ -19,6 +19,16 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
         ("$title", topic.Title), ("$summary", topic.Summary), ("$facts", topic.Facts), ("$questions", topic.OpenQuestions),
         ("$links", topic.Links), ("$sources", topic.SourceUrls), ("$image", topic.ImageUrl), ("$suggestion", topic.Suggestion));
 
+    /// <summary>Speichert das Ergebnis der Analyse eines Themenbeitrags.</summary>
+    public bool SetAnalysis(long id, string summary, string facts, string openQuestions, string links, string sourceUrls, string? imageUrl) => Execute(
+        "UPDATE episode_topics SET summary = $summary, facts = $facts, open_questions = $questions, links = $links, source_urls = $sources, " +
+        "image_url = $image WHERE id = $id;",
+        ("$summary", summary), ("$facts", facts), ("$questions", openQuestions), ("$links", links), ("$sources", sourceUrls),
+        ("$image", imageUrl), ("$id", id)) == 1;
+
+    /// <summary>Entfernt einen Themenbeitrag aus seiner Folge (verworfenes Thema).</summary>
+    public bool Delete(long id) => Execute("DELETE FROM episode_topics WHERE id = $id;", ("$id", id)) == 1;
+
     /// <summary>Liest einen Themenbeitrag oder null.</summary>
     public EpisodeTopic? Get(long id) => QuerySingle($"SELECT {Columns} FROM episode_topics WHERE id = $id;", Map, ("$id", id));
 
