@@ -30,6 +30,11 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
     public IReadOnlyList<EpisodeTopic> ListByCandidate(long candidateId) =>
         Query($"SELECT {Columns} FROM episode_topics WHERE candidate_id = $candidate ORDER BY id;", Map, ("$candidate", candidateId));
 
+    /// <summary>Zahl der Themenbeiträge je Folge; Folgen ohne Beitrag fehlen.</summary>
+    public IReadOnlyDictionary<long, int> CountByEpisode() =>
+        Query("SELECT episode_id, COUNT(*) AS count FROM episode_topics GROUP BY episode_id;", r => (Id: r.Long("episode_id"), Count: r.Int("count")))
+            .ToDictionary(r => r.Id, r => r.Count);
+
     private static EpisodeTopic Map(SqliteDataReader reader) => new()
     {
         Id = reader.Long("id"),

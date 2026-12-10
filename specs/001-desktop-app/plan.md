@@ -106,7 +106,9 @@ src/
 │   ├── Selection/                  # TopicKey (Dubletten), CandidateMerger, InterestWeights, Ranker, ShowcaseSlots, FreshnessFilter
 │   ├── Projects/                   # ProjectSnapshotBuilder (Allowlist, Secret-Filter, Größenlimits), BriefService
 │   ├── Pipeline/                   # RunOrchestrator, IRunStep + Schritte (s. contracts/pipeline-schritte.md),
-│   │                               # RunCheckpointStore, RunLock, ProgressReporter
+│   │                               # RunCheckpointStore, RunLock, ProgressReporter, RunLauncher (Start auf Wunsch),
+│   │                               # RunDetails/AppStatusService (Lesemodelle für runs.get, status.get)
+│   ├── Episodes/                   # EpisodeArchive (Liste, Detail, Löschen, Ablageort), MediaUrl (media.newsplug.invalid)
 │   ├── Speech/                     # ISpeechSynthesizer, ElevenLabsDialogSynthesizer, PronunciationLexicon,
 │   │                               # CharacterBudget, ScriptChunker, Mp3Concatenator (NAudio.Core)
 │   ├── Scheduling/                 # ScheduleCalculator (Termine, Vorlauf, Nachholen), SchedulerState
@@ -126,10 +128,11 @@ src/
     │   ├── wwwroot/                # → https://app.newsplug.invalid/
     │   │   ├── index.html
     │   │   ├── css/                # base.css layout.css cards.css player.css forms.css
-    │   │   ├── js/                 # main.js bridge.js router.js views/*.js format.js player.js state.js
+    │   │   ├── js/                 # app.js bridge.js router.js views/*.js format.js player.js state.js ui.js
+    │   │   │                       # run-status.js episode-format.js (reine Logik, mit node --test)
     │   │   ├── fonts/              # MaterialIcons-Regular.woff2 (+ LICENSE)
     │   │   └── img/
-    │   └── tests/                  # node --test: format, router, state, bridge
+    │   └── tests/                  # node --test: format, router, state, bridge, run-status, episode-format, player, views
     ├── Platform/                   # DpapiSecretStore, WindowsSpeechSynthesizer, MediaFoundationAudioEncoder,
     │                               # AutostartService, PowerEvents
     ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService

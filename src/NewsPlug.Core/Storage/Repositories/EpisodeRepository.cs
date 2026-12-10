@@ -35,6 +35,9 @@ public sealed class EpisodeRepository(Database database) : RepositoryBase(databa
         "UPDATE episodes SET export_path = $path, export_status = $status, notes = $notes WHERE id = $id;",
         ("$path", exportPath), ("$status", status), ("$notes", notes), ("$id", id)) == 1;
 
+    /// <summary>Löscht eine Folge samt Themenbeiträgen und Bewertungen; Tipps verlieren nur den Verweis.</summary>
+    public bool Delete(long id) => Execute("DELETE FROM episodes WHERE id = $id;", ("$id", id)) == 1;
+
     private static Episode Map(SqliteDataReader reader) => new()
     {
         Id = reader.Long("id"),

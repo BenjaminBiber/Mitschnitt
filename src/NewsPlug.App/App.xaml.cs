@@ -6,6 +6,8 @@ using NewsPlug.App.Shell;
 using NewsPlug.App.Tray;
 using NewsPlug.App.Web;
 using NewsPlug.Core.Hosting;
+using NewsPlug.Core.Pipeline;
+using NewsPlug.Core.Storage.Repositories;
 
 namespace NewsPlug.App;
 
@@ -41,6 +43,7 @@ public partial class App : Application
         _tray.ExitRequested += (_, _) => ExitFromTray();
         _tray.Show();
         _services.GetRequiredService<TrayNotifier>().NavigateRequested += (_, route) => NavigateFromNotification(route);
+        _services.GetRequiredService<RunEventForwarder>().Start();
 
         _ = Task.Run(() => _instance.ListenAsync(
             command => Dispatcher.BeginInvoke(() => HandleCommand(command)),
@@ -72,8 +75,11 @@ public partial class App : Application
                 ShowMainWindow();
                 break;
             case InstanceCommand.RunNow:
-                // Den Lauf startet die Pipeline (T032); bis dahin nur protokollieren.
-                _logger.LogWarning("Lauf auf Wunsch angefordert, die Pipeline ist noch nicht verfügbar.");
+                if (!_services.GetRequiredService<RunLauncher>().TryStart(RunTrigger.Manual))
+                {
+                    _logger.LogInformation("Lauf auf Wunsch nicht gestartet, es ist bereits einer aktiv.");
+                }
+
                 break;
         }
     }
