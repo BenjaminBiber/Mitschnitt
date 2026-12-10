@@ -34,6 +34,7 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 | image_url | text? | |
 | candidate_id | int? | |
 | first_seen_at | text | Löschung nach 90 Tagen (außer an Folgen gebundene) |
+- Eindeutig: (`ifnull(source_id, 0)`, `external_id`) – Tipps ohne Quelle teilen sich einen Namensraum.
 
 ### `candidates` – Kandidat
 | Feld | Typ | Regeln |
@@ -128,6 +129,7 @@ Summe `BOOKED` + offene `RESERVED`. Warnung bei ≥ 80 % einmal je Monat und Die
 | audio_voice | text? | `ELEVENLABS`, `WINDOWS`, null (nur Text) |
 | duration_seconds | int? | |
 | export_path, export_status | text? | `EXPORTED`, `FAILED` (Grund in `notes`) |
+| notes | text? | Hinweise zur Folge, z. B. Exportfehler |
 | created_at | text | |
 
 ### `episode_topics` – Themenbeitrag

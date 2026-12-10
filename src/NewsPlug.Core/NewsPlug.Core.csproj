@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Prompts\**\*.md;Prompts\**\*.json" />
     <EmbeddedResource Include="Storage\Migrations\*.sql" />
   </ItemGroup>
