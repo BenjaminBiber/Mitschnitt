@@ -117,7 +117,9 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 `service` (`ELEVENLABS`, `X_API`), `month` (`YYYY-MM`, Ortszeit), `amount` (Credits bzw. USD),
 `kind` (`RESERVED`, `BOOKED`, `RELEASED`), `run_id?`, `detail`, `at`. Monatsverbrauch =
 Summe `BOOKED` + offene `RESERVED`; eine Vormerkung wird durch eine `RELEASED`-Zeile mit gleichem Betrag
-geschlossen (Summe `BOOKED` + `RESERVED` − `RELEASED`). Warnung bei ≥ 80 % einmal je Monat und Dienst.
+geschlossen (Summe `BOOKED` + `RESERVED` − `RELEASED`). Warnung bei ≥ 80 % einmal je Monat und Dienst: fällig ist sie bei der
+`BOOKED`-Zeile, mit der der Verbrauch die Schwelle im Monat erstmals erreicht; Vormerkungen allein lösen keine Warnung aus.
+Das Limit wird beim Vormerken durchgesetzt (`Core/Usage/UsageLedger`).
 
 ### `episodes` – Folge
 | Feld | Typ | Regeln |
