@@ -17,6 +17,9 @@ public sealed class SettingsStore
         Converters = { new JsonStringEnumConverter() },
     };
 
+    // Für Eingaben von außen: null in Feldern ohne „?“ (z. B. "schedule": null) ist ein Fehler statt eines späteren Absturzes.
+    private static readonly JsonSerializerOptions _strictJsonOptions = new(_jsonOptions) { RespectNullableAnnotations = true };
+
     private readonly string _path;
 
     /// <summary>Erzeugt den Speicher für die angegebene Datei.</summary>
@@ -76,6 +79,23 @@ public sealed class SettingsStore
         {
             File.Move(tempPath, _path);
         }
+    }
+
+    /// <summary>Einstellungen als JSON-Objekt im Format von <c>settings.json</c> (Enums als Text), z. B. für die Bridge.</summary>
+    public static JsonObject ToJson(AppSettings settings)
+    {
+        return JsonSerializer.SerializeToNode(settings, _jsonOptions)!.AsObject();
+    }
+
+    /// <summary>
+    /// Liest Einstellungen oder einen Teil davon (z. B. <see cref="SpeechSettings"/>) im Format von <c>settings.json</c>;
+    /// fehlende Felder bekommen ihre Defaults.
+    /// </summary>
+    /// <exception cref="JsonException">Ein Feld hat den falschen Typ oder einen unbekannten Wert.</exception>
+    public static T FromJson<T>(JsonElement json)
+        where T : class
+    {
+        return json.Deserialize<T>(_strictJsonOptions) ?? throw new JsonException("Einstellungen fehlen.");
     }
 
     private static AppSettings Read(string path)

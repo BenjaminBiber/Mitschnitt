@@ -117,4 +117,22 @@ public sealed class SettingsValidatorTests
 
         Assert.Equal(8, _validator.Validate(settings).Count);
     }
+
+    [Fact]
+    public void Jeder_Schritt_braucht_ein_Modell()
+    {
+        var settings = new AppSettings { Models = new ModelSettings { Script = " " } };
+
+        Assert.Contains(_validator.Validate(settings), e => e.Contains("Modell"));
+    }
+
+    [Fact]
+    public void ElevenLabs_braucht_beide_Stimmen_Windows_nicht()
+    {
+        var elevenLabs = new AppSettings { Speech = new SpeechSettings { VoiceB = "" } };
+        var windows = new AppSettings { Speech = new SpeechSettings { Provider = SpeechProvider.Windows, VoiceB = "" } };
+
+        Assert.Contains(_validator.Validate(elevenLabs), e => e.Contains("Stimmen"));
+        Assert.Empty(_validator.Validate(windows));
+    }
 }

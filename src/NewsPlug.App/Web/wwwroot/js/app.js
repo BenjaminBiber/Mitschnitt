@@ -9,13 +9,16 @@ import { createPlayerCache } from "./player.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
+import { settingsView } from "./views/settings.js";
 
-const VIEWS = { overview: overviewView, episodes: episodesView };
+const VIEWS = { overview: overviewView, episodes: episodesView, settings: settingsView };
 const NOTICE_MS = 6000;
 
 const bridge = createBridge(webviewTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
+  settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
+  preview: null, previewText: null, claudeCheck: null, claudeProfiles: null, folderPick: null, updateCheck: null,
 });
 
 const tabsNav = document.getElementById("tabs");
