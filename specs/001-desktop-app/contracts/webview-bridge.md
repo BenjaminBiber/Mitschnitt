@@ -27,7 +27,7 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.newsplug.invalid/…`), `episodes.delete`, `episodes.openFolder` |
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |
-| Quellen | `sources.list`, `sources.add`, `sources.update`, `sources.delete`, `sources.toggle` |
+| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}` |
 | Themen | `interests.list`, `interests.add`, `interests.update`, `interests.delete`, `interests.toggle` |
 | Projekte | `projects.list`, `projects.pickFolder` (nativer Ordnerdialog), `projects.add`, `projects.remove`, `projects.refreshBrief`, `projects.saveNotes` |
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
