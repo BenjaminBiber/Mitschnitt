@@ -17,6 +17,7 @@ using NewsPlug.Core.Projects;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Scheduling;
 using NewsPlug.Core.Settings;
+using NewsPlug.Core.Sources;
 using NewsPlug.Core.Storage;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Storage.Seed;
@@ -125,12 +126,18 @@ public static class Program
         builder.Services.AddSingleton<RunOrchestrator>();
         builder.Services.AddSingleton<RunLauncher>();
         builder.Services.AddSingleton<RunDetails>();
+        builder.Services.AddSingleton<SourceRepository>();
+        builder.Services.AddSingleton<FindingRepository>();
+        builder.Services.AddSingleton<SourceCatalog>();
         builder.Services.AddSingleton<EpisodeArchive>();
         builder.Services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
         builder.Services.AddSingleton<TipRepository>();
         builder.Services.AddSingleton<UsageLedgerRepository>();
         builder.Services.AddSingleton<InterestCatalog>();
         builder.Services.AddSingleton(sp => CreateStatusService(sp));
+        builder.Services.AddSingleton(sp => new LimitPolicy(sp.GetRequiredService<SettingsStore>().Load().Limits));
+        builder.Services.AddSingleton<UsageLedger>();
+        builder.Services.AddSingleton<UsageMonthReader>();
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
         builder.Services.AddSingleton<IBridgeHandler, StatusGetHandler>();
@@ -140,6 +147,12 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, UsageMonthHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();
         builder.Services.AddSingleton<ProjectRepository>();
         // Ohne registrierte IBriefRefreshQueue meldet „Jetzt aktualisieren“ UNAVAILABLE.
         builder.Services.AddSingleton(sp => new ProjectCatalog(sp.GetRequiredService<ProjectRepository>(), sp.GetService<IBriefRefreshQueue>()));
@@ -165,6 +178,7 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, UpdateInstallHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
+        builder.Services.AddSingleton<UsageEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
         builder.Services.AddSingleton<TrayIconService>();
         builder.Services.AddSingleton<TrayController>();
