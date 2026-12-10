@@ -31,5 +31,16 @@ public sealed class BridgePayloadTests
         Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.RequireId(null)).Code);
     }
 
+    [Fact]
+    public void Liest_optionalen_Text()
+    {
+        Assert.Equal("C:\\P", BridgePayload.OptionalString(Parse("{\"path\":\"C:\\\\P\"}"), "path"));
+        Assert.Null(BridgePayload.OptionalString(Parse("{\"path\":null}"), "path"));
+        Assert.Null(BridgePayload.OptionalString(Parse("{}"), "path"));
+        Assert.Null(BridgePayload.OptionalString(null, "path"));
+        Assert.Equal(BridgeErrorCodes.Validation,
+            Assert.Throws<BridgeException>(() => BridgePayload.OptionalString(Parse("{\"path\":1}"), "path")).Code);
+    }
+
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();
 }

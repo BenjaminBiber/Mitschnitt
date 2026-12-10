@@ -34,6 +34,7 @@ const { overviewView } = await import("../wwwroot/js/views/overview.js");
 const { episodesView } = await import("../wwwroot/js/views/episodes.js");
 const { renderHeader } = await import("../wwwroot/js/views/header.js");
 const { createPlayerCache } = await import("../wwwroot/js/player.js");
+const { projectsView } = await import("../wwwroot/js/views/projects.js");
 
 const ready = (data) => ({ status: "ready", data, error: null });
 const episode = {
@@ -119,4 +120,27 @@ test("Kopfzeile: Knopf bleibt derselbe und ist bei aktivem Lauf gesperrt", () =>
   assert.equal(actionsNode.querySelector("button"), button);
   assert.equal(button.disabled, true);
   assert.match(statusNode.textContent, /Lauf: Vertone/);
+});
+
+test("Projekte: Steckbrief, Zustand, Notizen und Aktionen", () => {
+  const calls = [];
+  const actions = {
+    addProject: () => calls.push("add"), loadProjects() {}, saveProjectNotes: (id, notes) => calls.push(["notes", id, notes]),
+    refreshBrief: (id) => calls.push(["refresh", id]), removeProject: (id, name) => calls.push(["remove", id, name]),
+  };
+  const project = {
+    id: 4, name: "NewsPlug", path: "C:\Code\NewsPlug", enabled: true, notes: "Meine Notiz", briefStatus: "READY",
+    briefUpdatedAt: "2026-12-08T05:00:00Z", brief: { purpose: "Podcast-App", stack: "C#, WPF", structure: "Core und App", openIssues: ["Tests"] },
+  };
+  const node = projectsView.render({ route: { tab: "projects", params: [] }, projects: ready({ items: [project] }) }, { actions });
+  const text = node.textContent;
+  for (const expected of ["NewsPlug", "Steckbrief aktuell", "Podcast-App", "C#, WPF", "Baustellen", "Tests", "Jetzt aktualisieren", "Entfernen"]) {
+    assert.ok(text.includes(expected), expected);
+  }
+  assert.equal(node.querySelector("textarea").value, "Meine Notiz");
+  for (const button of node.querySelectorAll("button")) button.click();
+  assert.deepEqual(calls, ["add", ["notes", 4, "Meine Notiz"], ["refresh", 4], ["remove", 4, "NewsPlug"]]);
+
+  const empty = projectsView.render({ route: { tab: "projects", params: [] }, projects: ready({ items: [] }) }, { actions });
+  assert.match(empty.textContent, /Noch kein Projekt/);
 });
