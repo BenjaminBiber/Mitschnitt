@@ -112,6 +112,8 @@ src/
 │   ├── Scheduling/                 # ScheduleCalculator (Termine, Vorlauf, Nachholen), SchedulerState
 │   ├── Usage/                      # UsageLedger, LimitPolicy, ClaudeUsageRecord
 │   ├── Delivery/                   # EpisodeExporter (Ausgabeordner, Dateiname, ID3-Felder)
+│   ├── Bridge/                     # BridgeDispatcher, IBridgeHandler, BridgeException/-ErrorCodes, BridgeOrigins (Herkunft, Hosts)
+│   ├── Hosting/                    # AppPaths (%AppData%\NewsPlug), CommandLineOptions, SingleInstance (Mutex + Named Pipe)
 │   └── Abstractions/               # ISecretStore, INotifier, IAudioEncoder
 │
 └── NewsPlug.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName NewsPlug
@@ -120,7 +122,7 @@ src/
     ├── app.manifest                # PerMonitorV2
     ├── Tray/                       # TrayIconService, TrayMenu, TrayNotifier (INotifier)
     ├── Shell/                      # MainWindow.xaml (eine WebView2), WindowStateService
-    ├── Web/                        # WebViewHost, BridgeDispatcher, Bridge-Handler je Bereich
+    ├── Web/                        # WebViewHost (Virtual Hosts, Herkunftsprüfung), Handlers/ (Bridge-Handler je Bereich)
     │   ├── wwwroot/                # → https://app.newsplug.invalid/
     │   │   ├── index.html
     │   │   ├── css/                # base.css layout.css cards.css player.css forms.css
@@ -129,7 +131,7 @@ src/
     │   │   └── img/
     │   └── tests/                  # node --test: format, router, state, bridge
     ├── Platform/                   # DpapiSecretStore, WindowsSpeechSynthesizer, MediaFoundationAudioEncoder,
-    │                               # AutostartService, SingleInstance, PowerEvents
+    │                               # AutostartService, PowerEvents
     ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService
     ├── Updates/                    # UpdateService (Velopack + GithubSource)
     └── Assets/                     # tray.ico, app.ico
