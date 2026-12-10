@@ -32,6 +32,26 @@ public sealed class BridgePayloadTests
     }
 
     [Fact]
+    public void Liest_optionalen_Monat()
+    {
+        Assert.Equal("2026-03", BridgePayload.OptionalMonth(Parse("{\"month\":\"2026-03\"}")));
+        Assert.Null(BridgePayload.OptionalMonth(null));
+        Assert.Null(BridgePayload.OptionalMonth(Parse("{}")));
+        Assert.Null(BridgePayload.OptionalMonth(Parse("{\"month\":null}")));
+    }
+
+    [Theory]
+    [InlineData("{\"month\":\"2026-13\"}")]
+    [InlineData("{\"month\":\"2026-3\"}")]
+    [InlineData("{\"month\":\"März\"}")]
+    [InlineData("{\"month\":202603}")]
+    public void Ungueltiger_Monat_ist_VALIDATION(string json)
+    {
+        var error = Assert.Throws<BridgeException>(() => BridgePayload.OptionalMonth(Parse(json)));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
+
+    [Fact]
     public void Optionale_Felder_lesen_Text_und_Wahrheitswert()
     {
         var payload = Parse("{\"value\":\"a\",\"label\":null,\"on\":true,\"off\":false}");

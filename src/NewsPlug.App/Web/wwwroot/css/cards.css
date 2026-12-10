@@ -96,6 +96,20 @@ a.button { text-decoration: none; }
 .table th { color: var(--text-muted); font-weight: 600; }
 .table__row--error td { color: var(--error); }
 
+.month-picker { display: flex; align-items: center; gap: 12px; }
+.month-picker__label { min-width: 140px; text-align: center; }
+.button--disabled { opacity: 0.5; cursor: default; pointer-events: none; }
+.usage { display: flex; flex-direction: column; gap: 16px; max-width: 960px; }
+.usage-run + .usage-run { margin-top: 8px; }
+.usage-run h4 { gap: 12px; }
+.table tfoot th { color: inherit; border-bottom: none; }
+.meter { width: 100%; height: 10px; appearance: none; border: none; border-radius: 5px; background: var(--surface-muted); overflow: hidden; }
+.meter::-webkit-progress-bar { background: var(--surface-muted); }
+.meter--ok::-webkit-progress-value { background: var(--ok); }
+.meter--warn::-webkit-progress-value { background: var(--warn); }
+.meter--full::-webkit-progress-value { background: var(--error); }
+.tile--warn { border-color: var(--warn); }
+.tile--full { border-color: var(--error); }
 .input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .brief { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
 .brief dt { color: var(--text-muted); font-weight: 600; }

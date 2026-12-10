@@ -32,6 +32,7 @@ globalThis.document = { createElement: (tag) => new FakeElement(tag), createText
 
 const { overviewView } = await import("../wwwroot/js/views/overview.js");
 const { episodesView } = await import("../wwwroot/js/views/episodes.js");
+const { usageView } = await import("../wwwroot/js/views/usage.js");
 const { interestsView } = await import("../wwwroot/js/views/interests.js");
 const { renderHeader } = await import("../wwwroot/js/views/header.js");
 const { createPlayerCache } = await import("../wwwroot/js/player.js");
@@ -116,6 +117,56 @@ test("Folgen-Detail mit Thema, Belegen, Links, Skript und ohne unsichere Links",
   assert.equal(node.querySelector("img"), null);
   assert.ok(links(node).every((href) => href.startsWith("#/") || href.startsWith("https://")));
   assert.ok(node.querySelector("audio"));
+});
+
+const usage = {
+  month: "2026-03", currentMonth: "2026-03",
+  claude: {
+    calls: 3, inputTokens: 160, outputTokens: 40, webSearches: 3, reportedCostUsd: 0.75, durationMs: 3000,
+    runs: [
+      { runId: 7, status: "SUCCEEDED", startedAt: "2026-03-05T05:00:00Z", calls: 2, inputTokens: 150, outputTokens: 30, webSearches: 2, reportedCostUsd: 0.75, durationMs: 2000,
+        steps: [{ step: "PREFILTER", calls: 1, inputTokens: 50, outputTokens: 10, webSearches: 0, reportedCostUsd: null, durationMs: 500 },
+          { step: "ANALYZE", calls: 1, inputTokens: 100, outputTokens: 20, webSearches: 2, reportedCostUsd: 0.75, durationMs: 1500 }] },
+      { runId: null, status: null, startedAt: null, calls: 1, inputTokens: 10, outputTokens: 10, webSearches: 1, reportedCostUsd: null, durationMs: 1000,
+        steps: [{ step: "BRIEF", calls: 1, inputTokens: 10, outputTokens: 10, webSearches: 1, reportedCostUsd: null, durationMs: 1000 }] },
+    ],
+  },
+  services: [
+    { service: "ELEVENLABS", unit: "CREDITS", used: 46000, limit: 56000, percent: 82.14, warnAtPercent: 80, warningReached: true },
+    { service: "X_API", unit: "USD", used: 2.5, limit: 10, percent: 25, warnAtPercent: 80, warningReached: false },
+  ],
+};
+
+test("Verbrauch: Dienste gegen Limit, Claude je Lauf und Schritt", () => {
+  const node = usageView.render({ route: { tab: "usage", params: [] }, usage: ready(usage) }, ctx());
+  const text = node.textContent.replace(/[  ]/g, " ");
+  for (const expected of ["März 2026", "ElevenLabs", "82 %", "Warnschwelle 80 % erreicht", "X (API)", "25 %", "Lauf 7", "erfolgreich", "Bewerte vor", "Analysiere",
+    "Außerhalb eines Laufs", "3 Aufrufe", "Summe"]) {
+    assert.ok(text.includes(expected), expected);
+  }
+  assert.equal(node.querySelectorAll("progress").length, 2);
+  assert.equal(node.querySelector("section[data-service=X_API]").querySelector("progress").attributes.class, "meter meter--ok");
+  assert.ok(links(node).includes("#/overview/run/7"));
+  assert.ok(links(node).includes("#/usage/2026-02"));
+  assert.equal(node.querySelector("span[aria-disabled=true]").tagName, "span");
+});
+
+test("Verbrauch: früherer Monat führt vor und zurück, leere Monate und Fehler", () => {
+  const february = { ...usage, month: "2026-02", claude: { ...usage.claude, calls: 0, runs: [] } };
+  const node = usageView.render({ route: { tab: "usage", params: ["2026-02"] }, usage: ready(february) }, ctx());
+  assert.ok(links(node).includes("#/usage/2026-01"));
+  assert.ok(links(node).includes("#/usage/2026-03"));
+  assert.match(node.textContent, /keine Claude-Aufrufe/);
+  assert.equal(usageView.render({ route: { tab: "usage", params: [] }, usage: { status: "loading", data: null } }, ctx()).querySelector("p").textContent, "Lade Verbrauch …");
+  const failed = usageView.render({ route: { tab: "usage", params: [] }, usage: { status: "error", data: null, error: { message: "kaputt" } } }, ctx());
+  assert.match(failed.textContent, /Verbrauch nicht verfügbar: kaputt/);
+});
+
+test("Verbrauch lädt beim Betreten den gewählten Monat", () => {
+  const loaded = [];
+  usageView.enter({ actions: { loadUsage: (month) => loaded.push(month) } }, { tab: "usage", params: ["2026-02"] });
+  usageView.enter({ actions: { loadUsage: (month) => loaded.push(month) } }, { tab: "usage", params: [] });
+  assert.deepEqual(loaded, ["2026-02", null]);
 });
 
 test("Kopfzeile: Knopf bleibt derselbe und ist bei aktivem Lauf gesperrt", () => {
