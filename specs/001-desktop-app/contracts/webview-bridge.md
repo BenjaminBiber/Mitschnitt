@@ -35,8 +35,27 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Ersteinrichtung | `onboarding.state`, `onboarding.complete` |
 | Shell | `shell.openExternal` `{url}` (nur `http(s)`), `app.version`, `update.check` |
 
+### Nutzdaten Status, Lauf und Folgen
+
+Zustände und Arten wie in data-model.md (`RUNNING`, `FULL`, …); Zeitpunkte als ISO-8601.
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `status.get` | – | `{enabled, onboardingCompleted, nextRunAt?, activeRun?: {runId, status, step?, item?, stepStatus?, message?}, lastRun?: {id, status, startedAt, finishedAt?, message?, episodeId?}, latestEpisode?: Folgenkarte}` |
+| `run.start` | – | `{started: true}`; `CONFLICT`, solange ein Lauf `RUNNING`/`PAUSED` ist oder gerade startet |
+| `runs.get` | `{id}` | `{id, trigger, status, scheduledFor?, startedAt, finishedAt?, claudeProfile?, notes[], steps: [{step, itemKey, status, error?, attempts, startedAt?, finishedAt?}], usage: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}], episodeId?}` |
+| `episodes.list` | – | `{items: Folgenkarte[]}`, neueste zuerst |
+| `episodes.get` | `{id}` | `{episode: Folgenkarte, script: {dialogue, closing?}, topics: [{id, position, title, summary, isMain, isShowcase, isUpdate, updateOfEpisodeId?, isTip, imageUrl?, facts, openQuestions, links, sourceUrls, suggestion?, rating?}], notes[], exportPath?, exportStatus?}` |
+| `episodes.delete` | `{id}` | `{id}`; löscht Folge und Audio im Archiv, nie die Kopie im Ausgabeordner (FR-036) |
+| `episodes.openFolder` | `{id}` | `{path}`; Explorer zeigt die Kopie im Ausgabeordner, sonst die Audio im Archiv, sonst den Medienordner |
+
+Folgenkarte: `{id, runId, kind, title, hook, createdAt, durationSeconds?, topicCount, isNothing, usesFallbackVoice, audioUrl?}`.
+Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` bleibt `null`, bis der Zeitplan
+(`ScheduleCalculator`) angebunden ist.
+
 ## Ereignisse
 
-`run.progress`, `run.finished` `{runId, status, episodeId?}`, `episode.created`, `brief.updated`
+`run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`
+(`message` = Ursache bei Abbruch oder Pause), `episode.created`, `brief.updated`
 `{projectId}`, `usage.warning` `{service, percent}`, `navigate` `{route}` (z. B. nach Klick auf eine
 Benachrichtigung).
