@@ -343,15 +343,22 @@ const { settingsView } = await import("../wwwroot/js/views/settings.js");
 
 const updateData = { status: "Available", currentVersion: "0.1.0", availableVersion: "0.2.0", notes: "- Auto-Update", progress: 0, error: null, checkedAt: null };
 
+const ABOUT_ROUTE = { tab: "settings", params: ["about"] };
+
 function updateCtx() {
   const calls = [];
-  return { calls, ctx: { actions: { loadUpdate: () => calls.push("load"), checkUpdate: () => calls.push("check"), installUpdate: () => calls.push("install") } } };
+  let state = { route: ABOUT_ROUTE };
+  const store = { get: () => state, set: (patch) => { state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) }; } };
+  const bridge = { request: () => new Promise(() => {}) };
+  return { calls, ctx: { store, bridge, actions: { loadUpdate: () => calls.push("load"), checkUpdate: () => calls.push("check"), installUpdate: () => calls.push("install") } } };
 }
+
+const aboutState = (update) => ({ route: ABOUT_ROUTE, update });
 
 test("Über/Updates: zeigt Version, gefundenes Update und löst Suche und Installation aus", () => {
   const { calls, ctx: c } = updateCtx();
-  settingsView.enter(c);
-  const node = settingsView.render({ update: ready(updateData) }, c);
+  settingsView.enter(c, ABOUT_ROUTE);
+  const node = settingsView.render(aboutState(ready(updateData)), c);
   assert.equal(node.querySelector("strong").textContent, "0.1.0");
   assert.match(node.textContent, /Version 0\.2\.0 ist verfügbar/);
   assert.match(node.textContent, /Auto-Update/);
@@ -362,16 +369,16 @@ test("Über/Updates: zeigt Version, gefundenes Update und löst Suche und Instal
 
 test("Über/Updates: ohne Update gibt es keinen Installieren-Knopf, die Suche ist gesperrt, solange sie läuft", () => {
   const { ctx: c } = updateCtx();
-  const upToDate = settingsView.render({ update: ready({ ...updateData, status: "UpToDate", availableVersion: null }) }, c);
+  const upToDate = settingsView.render(aboutState(ready({ ...updateData, status: "UpToDate", availableVersion: null })), c);
   assert.equal(upToDate.querySelectorAll("button").length, 1);
-  const checking = settingsView.render({ update: ready({ ...updateData, status: "Checking" }) }, c);
+  const checking = settingsView.render(aboutState(ready({ ...updateData, status: "Checking" })), c);
   assert.equal(checking.querySelector("button").attributes.disabled, "");
 });
 
 test("Über/Updates: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
   const { ctx: c } = updateCtx();
-  assert.match(settingsView.render({ update: { status: "loading", data: null } }, c).textContent, /Lade Update-Stand/);
-  const failed = settingsView.render({ update: { status: "error", data: null, error: { message: "kaputt" } } }, c);
+  assert.match(settingsView.render(aboutState({ status: "loading", data: null }), c).textContent, /Lade Update-Stand/);
+  const failed = settingsView.render(aboutState({ status: "error", data: null, error: { message: "kaputt" } }), c);
   assert.match(failed.textContent, /Update-Stand nicht verfügbar: kaputt/);
-  assert.deepEqual(settingsView.keys(), ["update"]);
+  assert.deepEqual(settingsView.keys(ABOUT_ROUTE), ["update", "settingsMessage"]);
 });

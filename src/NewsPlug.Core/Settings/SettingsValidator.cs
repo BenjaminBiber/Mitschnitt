@@ -61,6 +61,18 @@ public sealed partial class SettingsValidator
         Range(errors, settings.XApi.MaxPostsPerSource, 5, 100, "Die Posts je Quelle");
         Range(errors, settings.XApi.MaxPostsPerRun, 5, 1000, "Die Posts je Lauf");
 
+        var models = settings.Models;
+        if (new[] { models.Prefilter, models.WebSearch, models.Analyze, models.Suggest, models.Brief, models.Script }.Any(string.IsNullOrWhiteSpace))
+        {
+            errors.Add("Für jeden Schritt muss ein Modell angegeben sein.");
+        }
+
+        if (settings.Speech.Provider == SpeechProvider.Elevenlabs
+            && (string.IsNullOrWhiteSpace(settings.Speech.VoiceA) || string.IsNullOrWhiteSpace(settings.Speech.VoiceB)))
+        {
+            errors.Add("Für ElevenLabs müssen beide Stimmen angegeben sein.");
+        }
+
         if (!string.IsNullOrWhiteSpace(settings.OutputFolder) && !_directoryExists(settings.OutputFolder))
         {
             errors.Add("Der Ausgabeordner existiert nicht.");
