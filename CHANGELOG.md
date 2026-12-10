@@ -7,6 +7,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-10
+
+Erste vollständige Version: README mit Funktionen, Installation, `claude`-Profil und Datenschutz; Quickstart-Durchlauf V1–V19 dokumentiert.
+
 ### Added
 
 - Spec-Kit, Constitution und Spezifikation `001-desktop-app`.

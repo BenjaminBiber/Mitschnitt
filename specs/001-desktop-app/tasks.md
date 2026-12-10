@@ -178,7 +178,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 - [x] T048 [P] `UpdateService` (Velopack, GitHub Releases `BenjaminBiber/NewsPlug`) in `src/NewsPlug.App/Updates/` und Reiter „Über/Updates“
 - [x] T049 [P] Aufräumen in `src/NewsPlug.Core/Storage/RetentionService.cs`: Fundstücke nach 90 Tagen (außer an Folgen gebundene), Claude-Arbeitsordner nach Erfolg sofort, nach Fehlern nach 7 Tagen; Tests
 - [x] T050 Sicherheits- und Abschirmungsprüfung nach quickstart.md V2 und V18 (keine Hooks/MCP, keine Kindprozesse außer `claude`, kein lauschender Port, keine Schlüssel in Logs); Befunde beheben
-- [ ] T051 README fertigstellen (Funktionen, Screenshots, Installation, Einrichtung des `claude`-Profils, Datenschutz, Entwicklung, Lizenz) und vollständigen Quickstart-Durchlauf V1–V19 dokumentieren; Version auf 1.0.0 setzen
+- [x] T051 README fertigstellen (Funktionen, Screenshots, Installation, Einrichtung des `claude`-Profils, Datenschutz, Entwicklung, Lizenz) und vollständigen Quickstart-Durchlauf V1–V19 dokumentieren; Version auf 1.0.0 setzen
 
 ---
 
