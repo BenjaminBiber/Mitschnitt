@@ -91,6 +91,28 @@ test("Lauf-Detail mit Schritten, Hinweisen und Verbrauch", () => {
   assert.deepEqual(overviewView.keys({ params: ["run", "3"] }), ["run"]);
 });
 
+test("Abgebrochener oder pausierter Lauf lässt sich erneut anstoßen", () => {
+  const retried = [];
+  const c = { ...ctx(), actions: { ...ctx().actions, retryRun: () => retried.push(true) } };
+  const run = { id: 3, trigger: "MANUAL", status: "FAILED", startedAt: "2026-12-08T05:00:00Z", finishedAt: null, notes: [], steps: [], usage: [] };
+  const detail = overviewView.render({ route: { tab: "overview", params: ["run", "3"] }, run: ready(run) }, c);
+  detail.querySelector("button[data-action=retry-run]").click();
+  assert.equal(retried.length, 1);
+
+  const failed = { enabled: true, activeRun: null, latestEpisode: episode, lastRun: { id: 3, status: "BLOCKED", startedAt: "2026-12-08T05:00:00Z" } };
+  const tiles = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(failed) }, c);
+  assert.match(tiles.textContent, /Lauf erneut anstoßen/);
+
+  const paused = { ...failed, activeRun: { runId: 4, status: "PAUSED", message: "Kein Netz" }, lastRun: { id: 3, status: "SUCCEEDED" } };
+  const pausedTiles = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(paused) }, c);
+  assert.match(pausedTiles.textContent, /Pausiert: Kein Netz/);
+  pausedTiles.querySelector("button[data-action=retry-run]").click();
+  assert.equal(retried.length, 2);
+
+  const succeeded = { ...failed, lastRun: { id: 3, status: "SUCCEEDED" } };
+  assert.doesNotMatch(overviewView.render({ route: { tab: "overview", params: [] }, status: ready(succeeded) }, c).textContent, /erneut anstoßen/);
+});
+
 test("Folgenliste als Karten und leerer Zustand", () => {
   const node = episodesView.render({ route: { tab: "episodes", params: [] }, episodes: ready({ items: [episode] }) }, ctx());
   assert.deepEqual(links(node), ["#/episodes/9"]);

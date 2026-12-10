@@ -168,13 +168,19 @@ public static class Program
         builder.Services.AddSingleton<UsageLedgerRepository>();
         builder.Services.AddSingleton<InterestCatalog>();
         builder.Services.AddSingleton(sp => CreateStatusService(sp));
-        builder.Services.AddSingleton(sp => new LimitPolicy(sp.GetRequiredService<SettingsStore>().Load().Limits));
+        builder.Services.AddSingleton(sp =>
+        {
+            var settings = sp.GetRequiredService<SettingsStore>();
+            return new LimitPolicy(() => settings.Load().Limits);
+        });
         builder.Services.AddSingleton<UsageLedger>();
+        builder.Services.AddSingleton<UsageWarningNotifier>();
         builder.Services.AddSingleton<UsageMonthReader>();
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
         builder.Services.AddSingleton<IBridgeHandler, StatusGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, RunStartHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, RunRetryHandler>();
         builder.Services.AddSingleton<IBridgeHandler, RunsGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesListHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();

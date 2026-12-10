@@ -163,7 +163,8 @@ public sealed class ScriptStep : IRunStep
             case ClaudeOutcomeKind.UsageLimit:
                 throw new RunPauseException(RunPauseReason.UsageLimit, "Nutzungslimit des Claude-Abos erreicht – der Lauf wird automatisch fortgesetzt.");
             case ClaudeOutcomeKind.Auth or ClaudeOutcomeKind.NotInstalled:
-                throw new RunBlockedException(string.IsNullOrWhiteSpace(outcome.Message) ? $"Claude nicht nutzbar ({outcome.Kind})." : outcome.Message);
+                throw new RunBlockedException(string.IsNullOrWhiteSpace(outcome.Message) ? $"Claude nicht nutzbar ({outcome.Kind})." : outcome.Message,
+                    outcome.Kind == ClaudeOutcomeKind.Auth);
         }
 
         return outcome.Kind == ClaudeOutcomeKind.Ok && outcome.StructuredJson is not null ? Parse(outcome.StructuredJson) : null;

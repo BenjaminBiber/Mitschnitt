@@ -28,7 +28,8 @@ Hinweis in `runs.notes`. `Nothing` markiert die Schritte bis vor `FINALIZE` als 
 „Flaute: kein Thema gewählt“), der Lauf endet mit `NOTHING`. Ohne Hinweise endet ein Lauf mit
 `SUCCEEDED`, mit Hinweisen mit `PARTIAL`. Elemente (`item_key`) mit `DONE`/`SKIPPED` werden bei
 Fortsetzung nicht wiederholt, ein fehlgeschlagenes Element entscheidet der Schritt. Abo-Limit oder
-kein Netz halten Lauf und laufende Checkpoints an (`PAUSED`, neuer Versuch nach 30 bzw. 10 min); ist
+kein Netz halten Lauf und laufende Checkpoints an (`PAUSED`, neuer Versuch nach 30 bzw. 10 min, ohne Netz sofort bei
+Wiederverbindung, jederzeit über `run.retry`); ist
 seit 3 h kein Netz, endet der Lauf mit `FAILED` und Hinweis, der Termin gilt als verpasst. Claude nicht
 nutzbar → `BLOCKED`. Ein Abbruch (App-Ende) lässt den Lauf aktiv; beim nächsten Start wird er fortgesetzt.
 

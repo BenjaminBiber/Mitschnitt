@@ -86,7 +86,7 @@ public sealed class CollectWebStep : IRunStep
             case ClaudeOutcomeKind.UsageLimit:
                 throw new RunPauseException(RunPauseReason.UsageLimit, "Nutzungslimit des Claude-Abos erreicht – der Lauf wird automatisch fortgesetzt.");
             case ClaudeOutcomeKind.Auth or ClaudeOutcomeKind.NotInstalled:
-                throw new RunBlockedException(reason);
+                throw new RunBlockedException(reason, outcome.Kind == ClaudeOutcomeKind.Auth);
         }
 
         if (!result.Failed)
