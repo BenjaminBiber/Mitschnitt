@@ -9,6 +9,7 @@ using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Storage.Repositories;
+using NewsPlug.Core.Updates;
 
 namespace NewsPlug.App;
 
@@ -44,7 +45,9 @@ public partial class App : Application
         _tray.OpenRequested += (_, _) => ShowMainWindow();
         _tray.ExitRequested += (_, _) => ExitFromTray();
         _tray.PlayLatestRequested += (_, _) => ShowMainWindow();
-        _tray.UpdateCheckRequested += (_, _) => NavigateFromNotification("#/settings");
+        _tray.UpdateCheckRequested += (_, _) => CheckForUpdatesFromTray();
+        _services.GetRequiredService<UpdateCoordinator>().Changed += (_, state) =>
+            Dispatcher.BeginInvoke(() => _services.GetRequiredService<WebViewHost>().PostEvent("update.changed", state));
         _tray.Show();
         _trayController = _services.GetRequiredService<TrayController>();
         _trayController.Start();
@@ -100,6 +103,13 @@ public partial class App : Application
         {
             _services.GetRequiredService<WebViewHost>().PostEvent("navigate", new { route });
         }
+    }
+
+    /// <summary>Tray „Nach Updates suchen“: Reiter Über/Updates öffnen und die Suche starten; das Ergebnis kommt als Ereignis.</summary>
+    private void CheckForUpdatesFromTray()
+    {
+        NavigateFromNotification("#/settings/updates");
+        _ = _services.GetRequiredService<UpdateCoordinator>().CheckAsync(CancellationToken.None);
     }
 
     private void ApplyAutostart()
