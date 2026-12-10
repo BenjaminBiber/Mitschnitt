@@ -14,7 +14,9 @@ using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Interests;
 using NewsPlug.Core.Projects;
 using NewsPlug.Core.Pipeline;
+using NewsPlug.Core.Scheduling;
 using NewsPlug.Core.Settings;
+using NewsPlug.Core.Sources;
 using NewsPlug.Core.Storage;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Storage.Seed;
@@ -122,10 +124,15 @@ public static class Program
         builder.Services.AddSingleton<RunOrchestrator>();
         builder.Services.AddSingleton<RunLauncher>();
         builder.Services.AddSingleton<RunDetails>();
+        builder.Services.AddSingleton<SourceRepository>();
+        builder.Services.AddSingleton<FindingRepository>();
+        builder.Services.AddSingleton<SourceCatalog>();
         builder.Services.AddSingleton<EpisodeArchive>();
-        builder.Services.AddSingleton<InterestCatalog>();
-        builder.Services.AddSingleton<AppStatusService>();
+        builder.Services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
+        builder.Services.AddSingleton<TipRepository>();
         builder.Services.AddSingleton<UsageLedgerRepository>();
+        builder.Services.AddSingleton<InterestCatalog>();
+        builder.Services.AddSingleton(sp => CreateStatusService(sp));
         builder.Services.AddSingleton(sp => new LimitPolicy(sp.GetRequiredService<SettingsStore>().Load().Limits));
         builder.Services.AddSingleton<UsageLedger>();
         builder.Services.AddSingleton<UsageMonthReader>();
@@ -139,6 +146,11 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
         builder.Services.AddSingleton<IBridgeHandler, UsageMonthHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();
         builder.Services.AddSingleton<ProjectRepository>();
         // Ohne registrierte IBriefRefreshQueue meldet „Jetzt aktualisieren“ UNAVAILABLE.
         builder.Services.AddSingleton(sp => new ProjectCatalog(sp.GetRequiredService<ProjectRepository>(), sp.GetService<IBriefRefreshQueue>()));
@@ -158,11 +170,35 @@ public static class Program
         builder.Services.AddSingleton<UsageEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
         builder.Services.AddSingleton<TrayIconService>();
+        builder.Services.AddSingleton<TrayController>();
+        builder.Services.AddSingleton<IRunKeyStore, RegistryRunKeyStore>();
+        builder.Services.AddSingleton(sp => new AutostartService(sp.GetRequiredService<IRunKeyStore>(), Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "NewsPlug.exe")));
         builder.Services.AddSingleton<TrayNotifier>();
         builder.Services.AddSingleton<INotifier>(sp => sp.GetRequiredService<TrayNotifier>());
         builder.Services.AddSingleton<ISecretStore, DpapiSecretStore>();
         builder.Services.AddSingleton<IPowerEvents, PowerEvents>();
         return builder.Build();
+    }
+
+    private static AppStatusService CreateStatusService(IServiceProvider services)
+    {
+        var calculator = services.GetRequiredService<ScheduleCalculator>();
+        var ledgerRepository = services.GetRequiredService<UsageLedgerRepository>();
+        var claudeCalls = services.GetRequiredService<ClaudeCallRepository>();
+        var time = services.GetRequiredService<TimeProvider>();
+        return new AppStatusService(
+            services.GetRequiredService<SettingsStore>(),
+            services.GetRequiredService<RunRepository>(),
+            services.GetRequiredService<EpisodeRepository>(),
+            services.GetRequiredService<EpisodeArchive>(),
+            services.GetRequiredService<ProgressReporter>(),
+            settings => calculator.NextOccurrence(settings.Schedule, time.GetUtcNow()),
+            settings =>
+            {
+                var policy = new LimitPolicy(settings.Limits);
+                return MonthUsageInfo.Create(new UsageLedger(ledgerRepository, claudeCalls, policy, time), policy);
+            },
+            services.GetRequiredService<TipRepository>());
     }
 
     private static Database OpenDatabase(AppPaths paths)
