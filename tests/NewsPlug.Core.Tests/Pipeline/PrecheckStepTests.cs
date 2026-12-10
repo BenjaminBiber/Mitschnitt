@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Claude;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Pipeline.Steps;
@@ -13,6 +14,7 @@ public sealed class PrecheckStepTests : TempDatabase
     private readonly FakeTimeProvider _time = new(T0);
     private readonly SettingsStore _settings = new(Path.Combine(Path.GetTempPath(), "newsplug-tests", Guid.NewGuid().ToString("N"), "settings.json"));
     private readonly FakeCheck _claude = new();
+    private readonly FakeNetwork _network = new();
     private readonly ProgressReporter _progress = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -25,7 +27,7 @@ public sealed class PrecheckStepTests : TempDatabase
     {
         var next = new DummyStep(PipelineSteps.CollectDirect);
         var orchestrator = new RunOrchestrator(
-            [new PrecheckStep(_settings, _claude), next], Runs, Checkpoints, new RunLock(Runs), _progress, time: _time);
+            [new PrecheckStep(_settings, _claude, _network), next], Runs, Checkpoints, new RunLock(Runs), _progress, time: _time);
         var result = await orchestrator.StartAsync(new RunRequest { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-3) }, Token)
             .WaitAsync(TimeSpan.FromSeconds(10), Token);
         return (result, next);
@@ -94,6 +96,48 @@ public sealed class PrecheckStepTests : TempDatabase
         Assert.Equal(2, _claude.Calls);
         Assert.Equal(RunStatus.Succeeded, result.FinalStatus);
         Assert.Equal(1, next.Executions);
+    }
+
+    [Fact]
+    public async Task Ausgeschalteter_Hauptschalter_blockiert_ohne_Claude_Pruefung()
+    {
+        _settings.Save(new AppSettings { OnboardingCompleted = true, Enabled = false });
+
+        var (result, next) = await RunAsync();
+
+        Assert.Equal(RunStatus.Blocked, result.FinalStatus);
+        Assert.Equal(0, next.Executions);
+        Assert.Equal(0, _claude.Calls);
+        Assert.Contains(PrecheckStep.SwitchedOff, RunNotes.Read(Runs.Get(result.RunId!.Value)!.Notes));
+    }
+
+    [Fact]
+    public async Task Ohne_Netz_wird_der_Lauf_angehalten_und_spaeter_fortgesetzt()
+    {
+        _settings.Save(new AppSettings { OnboardingCompleted = true });
+        _network.IsAvailable = false;
+        var pauses = new List<string?>();
+        _progress.Changed += (_, p) =>
+        {
+            if (p.RunStatus == RunStatus.Paused)
+            {
+                pauses.Add(p.Message);
+                _network.IsAvailable = true;
+                _time.Advance(TimeSpan.FromMinutes(10));
+            }
+        };
+
+        var (result, next) = await RunAsync();
+
+        Assert.Equal([PrecheckStep.NoNetwork], pauses);
+        Assert.Equal(1, _claude.Calls);
+        Assert.Equal(RunStatus.Succeeded, result.FinalStatus);
+        Assert.Equal(1, next.Executions);
+    }
+
+    private sealed class FakeNetwork : INetworkStatus
+    {
+        public bool IsAvailable { get; set; } = true;
     }
 
     private sealed class FakeCheck : IClaudeCheck
