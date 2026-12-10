@@ -104,6 +104,13 @@ export function createPlayerCache(factory = createPlayer) {
       if (!players.has(key)) players.set(key, factory(episode));
       return players.get(key);
     },
+    /** Spielt die Folge ab, z. B. nach „Letzte Folge abspielen“ im Tray; ohne Audio passiert nichts. */
+    play(episode) {
+      if (!episode?.audioUrl) return false;
+      const audio = this.get(episode).querySelector?.("audio");
+      audio?.play()?.catch?.(() => {});
+      return Boolean(audio);
+    },
     forget(id) {
       for (const [key, player] of players) {
         if (key.startsWith(`${id}|`)) {

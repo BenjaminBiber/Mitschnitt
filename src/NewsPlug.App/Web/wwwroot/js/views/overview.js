@@ -1,7 +1,7 @@
-// Übersicht (Grundfassung): Kacheln nächster Termin, letzter Lauf, letzte Folge mit Player; Detail eines Laufs unter #/overview/run/<id>.
+// Übersicht: Kacheln nächster Termin, letzter Lauf, Monatsverbrauch, offene Tipps, letzte Folge mit Player; Detail eines Laufs unter #/overview/run/<id>.
 import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js";
 import { buildRoute } from "../router.js";
-import { formatDateTime, formatDuration, formatElapsed, formatNumber, formatUsd } from "../format.js";
+import { formatDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../format.js";
 import { headerStatus, isProblemRunStatus, progressText, runStatusLabel, stepLabel, stepStatusLabel } from "../run-status.js";
 import { episodeBadges, topicCountLabel } from "../episode-format.js";
 
@@ -36,7 +36,7 @@ function renderTiles(loadable, ctx) {
 
   const latest = status.latestEpisode;
   return el("div", { class: "overview" },
-    el("div", { class: "tiles" }, nextTile(status), lastRunTile(status)),
+    el("div", { class: "tiles" }, nextTile(status), lastRunTile(status), usageTile(status.usage), tipsTile(status.openTips)),
     latest ? latestEpisode(latest, ctx)
       : emptyState("Noch keine Folge – jetzt erzeugen", status.activeRun ? null : { label: "Folge jetzt erzeugen", run: ctx.actions.startRun }));
 }
@@ -62,6 +62,24 @@ function lastRunTile(status) {
     el("span", { class: "muted" }, formatDateTime(last.finishedAt ?? last.startedAt)),
     last.message ? el("span", { class: problem ? "tile__error" : "muted" }, last.message) : null,
     el("a", { href: buildRoute("overview", "run", last.id) }, "Lauf ansehen"));
+}
+
+function usageTile(usage) {
+  const tile = (...children) => el("section", { class: "tile" }, el("span", { class: "tile__label" }, "Monatsverbrauch"), ...children);
+  if (!usage) return tile(el("span", { class: "tile__value tile__value--small" }, "–"));
+  const percent = (value) => (value === null || value === undefined ? "kein Limit" : formatPercent(value / 100));
+  return tile(
+    el("span", { class: "tile__value tile__value--small" }, `Claude ${formatUsd(usage.claudeCostUsd)}`),
+    el("span", { class: "muted" }, `${formatNumber(usage.claudeCalls)} Aufrufe`),
+    el("span", { class: "muted" }, `ElevenLabs ${percent(usage.elevenlabsPercent)} · X ${percent(usage.xPercent)}`),
+    el("a", { href: buildRoute("usage") }, "Verbrauch ansehen"));
+}
+
+function tipsTile(openTips) {
+  return el("section", { class: "tile" },
+    el("span", { class: "tile__label" }, "Offene Tipps"),
+    el("span", { class: "tile__value" }, formatNumber(openTips ?? 0)),
+    el("a", { href: buildRoute("tips") }, "Tipps ansehen"));
 }
 
 function latestEpisode(episode, ctx) {

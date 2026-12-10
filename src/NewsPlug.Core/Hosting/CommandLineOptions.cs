@@ -3,6 +3,9 @@ namespace NewsPlug.Core.Hosting;
 /// <summary>Kommandozeile nach contracts/ui-contract.md › Kommandozeile.</summary>
 public sealed record CommandLineOptions(bool Background, bool RunNow)
 {
+    /// <summary>Start ohne Fenster, z. B. aus dem Autostart.</summary>
+    public const string BackgroundSwitch = "--background";
+
     /// <summary>
     /// Befehl an eine bereits laufende Instanz; <c>null</c> bei <c>--background</c>, damit ein doppelter
     /// Autostart kein Fenster öffnet.
@@ -19,7 +22,7 @@ public sealed record CommandLineOptions(bool Background, bool RunNow)
         var runNow = false;
         foreach (var arg in args)
         {
-            if (string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(arg, BackgroundSwitch, StringComparison.OrdinalIgnoreCase))
             {
                 background = true;
             }

@@ -1,6 +1,7 @@
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Storage.Repositories;
+using NewsPlug.Core.Usage;
 
 namespace NewsPlug.Core.Pipeline;
 
@@ -15,8 +16,11 @@ public sealed class AppStatusService(
     EpisodeRepository episodes,
     EpisodeArchive archive,
     ProgressReporter progress,
-    Func<AppSettings, DateTimeOffset?>? nextRun = null)
+    Func<AppSettings, DateTimeOffset?>? nextRun = null,
+    Func<AppSettings, MonthUsageInfo?>? usage = null,
+    TipRepository? tips = null)
 {
+    private readonly Func<AppSettings, MonthUsageInfo?> _usage = usage ?? (_ => null);
     private readonly SettingsStore _settings = settings ?? throw new ArgumentNullException(nameof(settings));
     private readonly RunRepository _runs = runs ?? throw new ArgumentNullException(nameof(runs));
     private readonly EpisodeRepository _episodes = episodes ?? throw new ArgumentNullException(nameof(episodes));
@@ -46,6 +50,8 @@ public sealed class AppStatusService(
                 EpisodeId = _episodes.GetByRun(latest.Id)?.Id,
             },
             LatestEpisode = _archive.Latest(),
+            Usage = _usage(current),
+            OpenTips = tips?.ListOpen().Count ?? 0,
         };
     }
 
