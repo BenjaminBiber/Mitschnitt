@@ -44,6 +44,7 @@ public partial class App : Application
         _tray.Show();
         _services.GetRequiredService<TrayNotifier>().NavigateRequested += (_, route) => NavigateFromNotification(route);
         _services.GetRequiredService<RunEventForwarder>().Start();
+        _services.GetRequiredService<UsageEventForwarder>().Start();
 
         _ = Task.Run(() => _instance.ListenAsync(
             command => Dispatcher.BeginInvoke(() => HandleCommand(command)),

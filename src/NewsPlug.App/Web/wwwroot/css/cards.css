@@ -95,3 +95,18 @@ a.button { text-decoration: none; }
 .table th, .table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .table th { color: var(--text-muted); font-weight: 600; }
 .table__row--error td { color: var(--error); }
+
+.month-picker { display: flex; align-items: center; gap: 12px; }
+.month-picker__label { min-width: 140px; text-align: center; }
+.button--disabled { opacity: 0.5; cursor: default; pointer-events: none; }
+.usage { display: flex; flex-direction: column; gap: 16px; max-width: 960px; }
+.usage-run + .usage-run { margin-top: 8px; }
+.usage-run h4 { gap: 12px; }
+.table tfoot th { color: inherit; border-bottom: none; }
+.meter { width: 100%; height: 10px; appearance: none; border: none; border-radius: 5px; background: var(--surface-muted); overflow: hidden; }
+.meter::-webkit-progress-bar { background: var(--surface-muted); }
+.meter--ok::-webkit-progress-value { background: var(--ok); }
+.meter--warn::-webkit-progress-value { background: var(--warn); }
+.meter--full::-webkit-progress-value { background: var(--error); }
+.tile--warn { border-color: var(--warn); }
+.tile--full { border-color: var(--error); }

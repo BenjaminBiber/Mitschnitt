@@ -9,6 +9,12 @@ namespace NewsPlug.Core.Usage;
 /// </summary>
 public sealed class UsageLedger(UsageLedgerRepository ledger, ClaudeCallRepository claudeCalls, LimitPolicy policy, TimeProvider time)
 {
+    /// <summary>
+    /// Wird bei der Buchung ausgelöst, mit der die Warnschwelle im Monat erstmals erreicht wird (höchstens einmal je Monat und Dienst).
+    /// Der Aufruf kommt auf dem Thread des Buchenden.
+    /// </summary>
+    public event EventHandler<UsageStatus>? WarningDue;
+
     /// <summary>Monat <c>YYYY-MM</c> in Ortszeit für den aktuellen Zeitpunkt.</summary>
     public string CurrentMonth() => time.GetLocalNow().ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
@@ -44,7 +50,13 @@ public sealed class UsageLedger(UsageLedgerRepository ledger, ClaudeCallReposito
         ArgumentOutOfRangeException.ThrowIfNegative(actualAmount);
         ledger.Add(Entry(reservation.Service, reservation.Month, reservation.Amount, UsageEntryKind.Released, reservation.RunId, detail));
         ledger.Add(Entry(reservation.Service, reservation.Month, actualAmount, UsageEntryKind.Booked, reservation.RunId, detail));
-        return Status(reservation.Service, reservation.Month);
+        var status = Status(reservation.Service, reservation.Month);
+        if (status.WarningDue)
+        {
+            WarningDue?.Invoke(this, status);
+        }
+
+        return status;
     }
 
     /// <summary>Gibt eine Vormerkung ohne Verbrauch frei, z. B. wenn der Aufruf scheiterte.</summary>
@@ -58,8 +70,7 @@ public sealed class UsageLedger(UsageLedgerRepository ledger, ClaudeCallReposito
     public ClaudeMonthSummary ClaudeMonth(string? month = null)
     {
         month ??= CurrentMonth();
-        var first = DateTime.ParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture);
-        var calls = claudeCalls.ListBetween(LocalStart(first), LocalStart(first.AddMonths(1)));
+        var calls = ClaudeCalls(month);
         return new ClaudeMonthSummary(
             month,
             calls.Count,
@@ -69,6 +80,13 @@ public sealed class UsageLedger(UsageLedgerRepository ledger, ClaudeCallReposito
             calls.Sum(c => c.CacheCreationTokens),
             calls.Sum(c => c.ReportedCostUsd ?? 0),
             calls.Sum(c => c.DurationMs));
+    }
+
+    /// <summary>Einzelne Claude-Aufrufe eines Monats (Ortszeit, Standard: aktueller Monat) in zeitlicher Reihenfolge.</summary>
+    public IReadOnlyList<ClaudeCallRecord> ClaudeCalls(string? month = null)
+    {
+        var first = DateTime.ParseExact(month ?? CurrentMonth(), "yyyy-MM", CultureInfo.InvariantCulture);
+        return claudeCalls.ListBetween(LocalStart(first), LocalStart(first.AddMonths(1)));
     }
 
     private DateTimeOffset LocalStart(DateTime localDate)
