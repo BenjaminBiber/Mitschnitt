@@ -508,3 +508,30 @@ test("Über/Updates: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
   assert.match(failed.textContent, /Update-Stand nicht verfügbar: kaputt/);
   assert.deepEqual(settingsView.keys(ABOUT_ROUTE), ["update", "settingsMessage"]);
 });
+
+const { tipsView } = await import("../wwwroot/js/views/tips.js");
+
+test("Tipps: Zustand, Grund, Folgenlink und Löschen nur für offene", () => {
+  const deleted = [];
+  const c = { actions: { loadTips() {}, addTip() {}, deleteTip: (item) => deleted.push(item.id) } };
+  const items = [
+    { id: 3, url: "https://example.com/neu", note: "schau", status: "OPEN", createdAt: "2026-12-08T05:00:00Z" },
+    { id: 2, url: "https://example.com/gut", status: "TAKEN", episodeId: 9, createdAt: "2026-12-07T05:00:00Z" },
+    { id: 1, url: "https://example.com/weg", status: "REJECTED", reason: "keine belegte Aussage.", createdAt: "2026-12-06T05:00:00Z" },
+  ];
+  const node = tipsView.render({ tips: ready({ items }), tipForm: null }, c);
+  assert.match(node.textContent, /Offen/);
+  assert.match(node.textContent, /Übernommen/);
+  assert.match(node.textContent, /Grund: keine belegte Aussage\./);
+  assert.ok(links(node).includes("#/episodes/9"));
+  const removeButtons = node.querySelectorAll("button").filter((b) => /Löschen/.test(b.textContent));
+  assert.equal(removeButtons.length, 1);
+  removeButtons[0].click();
+  assert.deepEqual(deleted, [3]);
+
+  const failed = tipsView.render({ tips: ready({ items: [] }), tipForm: { draft: { url: "x", note: "" }, error: "Die Adresse muss mit http:// oder https:// beginnen und vollständig sein." } }, c);
+  assert.match(failed.textContent, /Noch keine Tipps/);
+  assert.match(failed.textContent, /http:\/\/ oder https:\/\//);
+  assert.match(tipsView.render({ tips: { status: "loading", data: null } }, c).textContent, /Lade Tipps/);
+  assert.deepEqual(tipsView.keys(), ["tips", "tipForm"]);
+});

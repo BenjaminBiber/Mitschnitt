@@ -33,6 +33,15 @@ public sealed class MergeStep(
     /// <summary><c>external_id</c> des Fundstücks zu einem Tipp.</summary>
     public static string TipExternalId(long tipId) => $"tip:{tipId}";
 
+    /// <summary>Liest die Tipp-ID aus einer <c>external_id</c> der Form <c>tip:&lt;id&gt;</c>.</summary>
+    public static bool TryParseTipExternalId(string externalId, out long tipId)
+    {
+        tipId = 0;
+        return externalId is not null
+            && externalId.StartsWith("tip:", StringComparison.Ordinal)
+            && long.TryParse(externalId["tip:".Length..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out tipId);
+    }
+
     /// <inheritdoc />
     public Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)
     {
