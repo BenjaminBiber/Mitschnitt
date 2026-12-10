@@ -46,6 +46,7 @@ test("Start nur ohne aktiven Lauf und ohne laufenden Start", () => {
   assert.equal(canStartRun(base), true);
   assert.equal(canStartRun(base, true), false);
   assert.equal(canStartRun({ ...base, activeRun: { runId: 1, status: "PAUSED" } }), false);
+  assert.equal(canStartRun({ ...base, onboardingCompleted: false }), false);
 });
 
 test("run.progress setzt den aktiven Lauf und behält den Schritt bei einer Pause", () => {

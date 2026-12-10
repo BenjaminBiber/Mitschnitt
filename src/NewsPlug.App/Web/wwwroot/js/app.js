@@ -11,6 +11,8 @@ import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
 import { interestsView } from "./views/interests.js";
+import { onboardingView } from "./views/onboarding.js";
+import { completePayload, initialWizard } from "./onboarding-format.js";
 
 const VIEWS = { overview: overviewView, episodes: episodesView, interests: interestsView };
 const NOTICE_MS = 6000;
@@ -19,6 +21,7 @@ const bridge = createBridge(webviewTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   interests: idle(), interestForm: null,
+  onboarding: null, onboardingState: idle(), claudeProfiles: idle(), voices: idle(),
 });
 
 const tabsNav = document.getElementById("tabs");
@@ -105,6 +108,55 @@ const actions = {
     }
   },
 
+  async loadOnboarding() {
+    actions.closeInterestForm();
+    actions.loadInterests();
+    loadInto(store, "claudeProfiles", () => bridge.request("claude.profiles"));
+    loadInto(store, "voices", () => bridge.request("speech.voices"));
+    const data = await loadInto(store, "onboardingState", () => bridge.request("onboarding.state"));
+    if (data && !store.get().onboarding) store.set({ onboarding: initialWizard(data) });
+  },
+
+  setWizard: (patch) => store.get().onboarding && store.set((s) => ({ onboarding: { ...s.onboarding, ...patch } })),
+
+  async checkClaude() {
+    const wizard = store.get().onboarding;
+    if (!wizard || wizard.checking) return;
+    const profile = wizard.profile;
+    actions.setWizard({ checking: true, check: null, error: null });
+    try {
+      const check = await bridge.request("claude.check", { profile });
+      actions.setWizard({ checking: false, check });
+    } catch (error) {
+      actions.setWizard({ checking: false, check: { ok: false, profile, message: `Prüfung nicht möglich: ${error.message}` } });
+    }
+  },
+
+  async pickOutputFolder() {
+    try {
+      const { path } = await bridge.request("outputFolder.pick");
+      if (path) actions.setWizard({ outputFolder: path, error: null });
+    } catch (error) {
+      actions.setWizard({ error: `Ordnerdialog nicht geöffnet: ${error.message}` });
+    }
+  },
+
+  async completeOnboarding() {
+    const wizard = store.get().onboarding;
+    if (!wizard || wizard.busy) return;
+    actions.setWizard({ busy: true, error: null });
+    try {
+      const data = await bridge.request("onboarding.complete", completePayload(wizard, drafts.elevenLabsKey));
+      drafts.elevenLabsKey = "";
+      store.set({ onboarding: null, onboardingState: { status: "ready", data, error: null } });
+      notify("idle", "Einrichtung abgeschlossen – du kannst jetzt die erste Folge erzeugen.");
+      await actions.loadStatus();
+    } catch (error) {
+      actions.setWizard({ busy: false, error: error.message });
+      if (error.code === "VALIDATION") actions.loadInterests();
+    }
+  },
+
   async deleteInterest(item) {
     if (!window.confirm(`Thema „${item.name}“ löschen?`)) return;
     try {
@@ -126,7 +178,9 @@ const draftOf = (id) => {
 const replaceInterest = (item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
 
 const players = createPlayerCache();
-const ctx = { bridge, store, actions, players };
+// Eingaben, die beim Tippen nicht neu zeichnen sollen (Schlüssel der Ersteinrichtung); er geht nur Richtung Host.
+const drafts = { elevenLabsKey: "" };
+const ctx = { bridge, store, actions, players, drafts };
 
 for (const tab of TABS) {
   tabsNav.append(el("a", { class: "tab", href: buildRoute(tab.id), "data-tab": tab.id }, icon(tab.icon), el("span", {}, tab.label)));
@@ -153,11 +207,30 @@ bridge.on("run.finished", (payload) => {
 });
 
 let rendered = { key: null, deps: [] };
+let onboarding = false;
 
 function render(state) {
   const route = state.route;
   if (!route) return;
   renderHeader(state, ctx, header);
+
+  // Bis die Ersteinrichtung abgeschlossen ist, zeigt die App nur den Assistenten.
+  const needsOnboarding = state.status.data?.onboardingCompleted === false;
+  if (needsOnboarding !== onboarding) {
+    onboarding = needsOnboarding;
+    tabsNav.hidden = needsOnboarding;
+    rendered = { key: null, deps: [] };
+    if (needsOnboarding) onboardingView.enter(ctx);
+    else VIEWS[route.tab]?.enter(ctx, route);
+  }
+  if (needsOnboarding) {
+    const deps = onboardingView.keys().map((name) => state[name]);
+    if (rendered.key === "onboarding" && deps.every((dep, i) => dep === rendered.deps[i])) return;
+    rendered = { key: "onboarding", deps };
+    main.replaceChildren(el("h1", { class: "view__title" }, "Ersteinrichtung"), onboardingView.render(state, ctx));
+    return;
+  }
+
   for (const link of tabsNav.querySelectorAll(".tab")) {
     const active = link.dataset.tab === route.tab;
     link.classList.toggle("tab--active", active);

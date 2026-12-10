@@ -9,10 +9,13 @@ using NewsPlug.App.Web;
 using NewsPlug.App.Web.Handlers;
 using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Bridge;
+using NewsPlug.Core.Claude;
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Interests;
+using NewsPlug.Core.Onboarding;
 using NewsPlug.Core.Pipeline;
+using NewsPlug.Core.Pipeline.Steps;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Storage;
 using NewsPlug.Core.Storage.Repositories;
@@ -114,6 +117,28 @@ public static class Program
         builder.Services.AddSingleton<EpisodeTopicRepository>();
         builder.Services.AddSingleton<RatingRepository>();
         builder.Services.AddSingleton<InterestRepository>();
+        builder.Services.AddSingleton<SourceRepository>();
+        builder.Services.AddSingleton<ProjectRepository>();
+        builder.Services.AddSingleton<ClaudeProfileLocator>();
+        builder.Services.AddSingleton<ClaudeExecutableLocator>();
+        builder.Services.AddSingleton<IClaudeProcessStarter, SystemClaudeProcessStarter>();
+        builder.Services.AddSingleton(sp => new ClaudeCheckService(
+            sp.GetRequiredService<SettingsStore>(),
+            sp.GetRequiredService<ClaudeProfileLocator>(),
+            sp.GetRequiredService<ClaudeExecutableLocator>(),
+            sp.GetRequiredService<IClaudeProcessStarter>(),
+            sp.GetRequiredService<ClaudeCallRepository>(),
+            Path.Combine(paths.Work, "claude-check"),
+            sp.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton<IClaudeCheck>(sp => sp.GetRequiredService<ClaudeCheckService>());
+        builder.Services.AddSingleton(sp => new OnboardingService(
+            sp.GetRequiredService<SettingsStore>(),
+            sp.GetRequiredService<InterestRepository>(),
+            sp.GetRequiredService<SourceRepository>(),
+            sp.GetRequiredService<ProjectRepository>(),
+            sp.GetRequiredService<ISecretStore>(),
+            sp.GetRequiredService<ClaudeCheckService>().Resolve));
+        builder.Services.AddSingleton<IRunStep, PrecheckStep>();
         builder.Services.AddSingleton<RunCheckpointStore>();
         builder.Services.AddSingleton<RunLock>();
         builder.Services.AddSingleton<ProgressReporter>();
@@ -137,6 +162,12 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, OnboardingStateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, OnboardingCompleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ClaudeProfilesHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ClaudeCheckHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SpeechVoicesHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, OutputFolderPickHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();

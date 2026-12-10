@@ -67,6 +67,21 @@ Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zei
 Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
 Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prüft die Ersteinrichtung, nicht `interests.toggle`.
 
+### Nutzdaten Ersteinrichtung, Claude, Stimmen, Ausgabeordner
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `onboarding.state` | – | Stand `{completed, minInterests, selectedInterests, claudeProfile, sources: [{type, total, enabled, labels[]}], projects, speechProvider, elevenLabsConfigured, outputFolder?}` |
+| `onboarding.complete` | `{claudeProfile, speechProvider: elevenlabs\|windows, elevenLabsKey?, outputFolder?}` | Stand wie `onboarding.state` mit `completed: true`; weniger als 3 ausgewählte Themen, unbekanntes Konto, ElevenLabs ohne Schlüssel oder fehlender Ordner → `VALIDATION` |
+| `claude.profiles` | – | `{items: [{key, label, isStandard}], selected}`; `key` ist der Wert für `settings.claude.profile` (`standard` oder MCACC-Profilname) |
+| `claude.check` | `{profile?}` (ohne: Konto aus den Einstellungen) | `{ok, status, profile, version?, message, hint?, detail?}`; `status` = Klassifikation (`Ok`, `Auth`, `NotInstalled`, `UsageLimit`, `Timeout`, `SchemaError`, `Error`), `hint` = Anleitung für den Nutzer; dauert bis gut 2 min |
+| `speech.voices` | – | `{windows: [{id, name, language}], elevenLabsConfigured}`; nur deutsche Windows-Stimmen |
+| `outputFolder.pick` | – | `{path}`; `null` bei Abbruch des Ordnerdialogs |
+
+Der ElevenLabs-Schlüssel aus `onboarding.complete` geht nur Richtung Host in den Schlüsselspeicher, nie zurück. Solange
+`onboardingCompleted` `false` ist, zeigt die Oberfläche nur den Assistenten und `run.start` antwortet mit `CONFLICT`;
+ein Lauf aus Zeitplan, Tray oder `--run-now` endet in `PRECHECK` mit `BLOCKED`.
+
 ## Ereignisse
 
 `run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`

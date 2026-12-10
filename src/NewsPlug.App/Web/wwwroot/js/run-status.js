@@ -77,9 +77,9 @@ export function headerStatus(status, { timeZone } = {}) {
   return { kind: "idle", text: "Kein Termin geplant" };
 }
 
-/** „Folge jetzt erzeugen“ ist möglich, solange kein Lauf aktiv ist und kein Start läuft. */
+/** „Folge jetzt erzeugen“ ist möglich, sobald die Ersteinrichtung fertig ist, solange kein Lauf aktiv ist und kein Start läuft. */
 export function canStartRun(status, starting = false) {
-  return !starting && !status?.activeRun;
+  return !starting && !status?.activeRun && status?.onboardingCompleted !== false;
 }
 
 /** Übernimmt ein Ereignis run.progress in den Status. */

@@ -1,0 +1,38 @@
+/* Ersteinrichtung: Schrittleiste, Inhalt, Prüfergebnis, Navigation. */
+
+.tabs[hidden] { display: none; }
+
+.onboarding { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
+.onboarding__steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.onboarding__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.onboarding__step--current { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.onboarding__step--done .material-icons { color: var(--ok); }
+
+.onboarding__content { display: flex; flex-direction: column; gap: 12px; }
+.onboarding__content h2 { margin: 0; font-size: 18px; }
+.onboarding__content p { margin: 0; }
+
+.onboarding__choices { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: none; }
+.onboarding__choice { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+
+.onboarding__check { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.onboarding__check p { margin: 4px 0 0; }
+.onboarding__check--ok { border-color: var(--ok); }
+.onboarding__check--ok > .material-icons { color: var(--ok); }
+.onboarding__check--error { border-color: var(--error); background: #fef2f2; }
+.onboarding__check--error > .material-icons { color: var(--error); }
+
+.onboarding__sources { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+.onboarding__nav { display: flex; align-items: center; gap: 12px; }
+.onboarding__reason { flex: 1; margin: 0; text-align: right; }

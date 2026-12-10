@@ -6,7 +6,7 @@ ausgeführt; Teilmengen werden je `item_key` gespeichert. Modelle = Voreinstellu
 
 | # | Schritt | Modell / Tools | Eingabe | Ausgabe / Wirkung | Fehlerverhalten |
 |---|---|---|---|---|---|
-| 0 | `PRECHECK` | haiku / – | Einstellungen | Claude-Vorprüfung ([claude-aufruf.md](claude-aufruf.md)), Netz erreichbar, Onboarding fertig, Hauptschalter an | Claude fehlt → Lauf `BLOCKED`; kein Netz → `PAUSED` (Wiederholung alle 10 min, nach 3 h wie verpasst) |
+| 0 | `PRECHECK` | haiku / – | Einstellungen | Claude-Vorprüfung ([claude-aufruf.md](claude-aufruf.md)), Netz erreichbar, Onboarding fertig, Hauptschalter an | Onboarding nicht fertig oder Claude fehlt/nicht angemeldet → Lauf `BLOCKED` (Ursache mit Anleitung in `runs.notes`); Abo-Limit → `PAUSED`; kein Netz → `PAUSED` (Wiederholung alle 10 min, nach 3 h wie verpasst) |
 | 1 | `COLLECT_DIRECT` | – | aktive Quellen HN, GitHub, YouTube, Feed, Page-Watch, Reddit-API | `findings` (je Quelle `item_key=source:<id>`), Cursor | Quelle fehlgeschlagen → Hinweis, weiter |
 | 2 | `COLLECT_WEB` | sonnet / Web | je Reddit- (ohne API-Zugang) und X-Quelle ein Aufruf; Fenster `collect_since` | `findings` mit `fetch_path=WEB_SEARCH`; nur passende Hosts und Daten im Fenster | Aufruf fehlgeschlagen → Quelle gilt als leer |
 | 3 | `COLLECT_X_API` | – | X-Quellen ohne Treffer aus 2 | `findings` mit `fetch_path=X_API`; Buchung im `usage_ledger` | Limit/402 → übersprungen mit Hinweis |

@@ -34,6 +34,7 @@ const { overviewView } = await import("../wwwroot/js/views/overview.js");
 const { episodesView } = await import("../wwwroot/js/views/episodes.js");
 const { interestsView } = await import("../wwwroot/js/views/interests.js");
 const { renderHeader } = await import("../wwwroot/js/views/header.js");
+const { onboardingView } = await import("../wwwroot/js/views/onboarding.js");
 const { createPlayerCache } = await import("../wwwroot/js/player.js");
 
 const ready = (data) => ({ status: "ready", data, error: null });
@@ -192,4 +193,106 @@ test("Themen: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
   const failed = interestsView.render({ interests: { status: "error", data: null, error: { message: "kaputt" } } }, c);
   assert.match(failed.textContent, /Themen nicht verfügbar: kaputt/);
   assert.deepEqual(interestsView.keys(), ["interests", "interestForm"]);
+});
+
+const onboardingData = {
+  completed: false, minInterests: 3, selectedInterests: 1, claudeProfile: "standard", projects: 0, speechProvider: "elevenlabs",
+  elevenLabsConfigured: false, outputFolder: null, sources: [{ type: "HN_STORIES", total: 1, enabled: 1, labels: ["Hacker News"] }],
+};
+const wizardOf = (extra = {}) => ({ step: 0, profile: "standard", check: null, checking: false, speechProvider: "windows", outputFolder: null, busy: false, error: null, ...extra });
+const onboardingState = (wizard, extra = {}) => ({
+  onboarding: wizard, onboardingState: ready(onboardingData), interests: ready({ items: interestItems }), interestForm: null,
+  claudeProfiles: ready({ items: [{ key: "standard", label: "Standard-Anmeldung", isStandard: true }, { key: "privat", label: "privat", isStandard: false }], selected: "standard" }),
+  voices: ready({ windows: [{ id: "v1", name: "Microsoft Katja", language: "de-DE" }], elevenLabsConfigured: false }),
+  ...extra,
+});
+const onboardingCtx = () => {
+  const calls = [];
+  const record = (name) => (...args) => { calls.push([name, ...args]); };
+  const actions = {
+    ...interestCtx().ctx.actions, loadOnboarding: record("load"), setWizard: record("set"), checkClaude: record("check"),
+    pickOutputFolder: record("pick"), completeOnboarding: record("complete"),
+  };
+  return { calls, ctx: { actions, drafts: { elevenLabsKey: "" } } };
+};
+const button = (node, action) => node.querySelector(`button[data-action=${action}]`);
+
+test("Ersteinrichtung: Claude-Konto wählen, prüfen und Fehler mit Anleitung", () => {
+  const { calls, ctx: c } = onboardingCtx();
+  let node = onboardingView.render(onboardingState(wizardOf()), c);
+  assert.match(node.textContent, /Schritt 1 von 6 · Claude-Konto/);
+  assert.match(node.textContent, /Standard-Anmeldung/);
+  assert.equal(button(node, "onboarding-next").attributes.disabled, "");
+  assert.equal(button(node, "onboarding-back").attributes.disabled, "");
+  assert.match(node.textContent, /Bitte das gewählte Konto prüfen/);
+  node.querySelectorAll("input")[1].listeners.change[0]();
+  button(node, "claude-check").click();
+  assert.deepEqual(calls, [["set", { profile: "privat", error: null }], ["check"]]);
+
+  const failed = { ok: false, status: "Auth", profile: "standard", message: "Claude ist mit der Standard-Anmeldung nicht angemeldet.", hint: "„/login“ ausführen.", detail: "401" };
+  node = onboardingView.render(onboardingState(wizardOf({ check: failed })), c);
+  assert.equal(node.querySelector("div[data-check=error]").attributes.role, "alert");
+  assert.match(node.textContent, /nicht angemeldet.*„\/login“ ausführen.*Meldung: 401/);
+  assert.equal(button(node, "onboarding-next").attributes.disabled, "");
+
+  node = onboardingView.render(onboardingState(wizardOf({ check: { ...failed, ok: true, status: "Ok", message: "Claude 2.1.302 antwortet.", hint: null } })), c);
+  assert.ok(node.querySelector("div[data-check=ok]"));
+  assert.equal(button(node, "onboarding-next").attributes.disabled, undefined);
+  button(node, "onboarding-next").click();
+  assert.deepEqual(calls.at(-1), ["set", { step: 1, error: null }]);
+});
+
+test("Ersteinrichtung: Themen erst ab drei ausgewählten weiter", () => {
+  const { ctx: c } = onboardingCtx();
+  let node = onboardingView.render(onboardingState(wizardOf({ step: 1 })), c);
+  assert.match(node.textContent, /ausgewählt sind 1/);
+  assert.match(node.textContent, /Noch 2 Themen auswählen/);
+  assert.equal(node.querySelectorAll("button[role=switch]").length, 3);
+  assert.equal(button(node, "onboarding-next").attributes.disabled, "");
+
+  const all = interestItems.map((item) => ({ ...item, selected: true }));
+  node = onboardingView.render(onboardingState(wizardOf({ step: 1 }), { interests: ready({ items: all }) }), c);
+  assert.equal(button(node, "onboarding-next").attributes.disabled, undefined);
+});
+
+test("Ersteinrichtung: Quellen, Projekte und Stimmen", () => {
+  const { ctx: c } = onboardingCtx();
+  assert.match(onboardingView.render(onboardingState(wizardOf({ step: 2 })), c).textContent, /Hacker News – 1 aktiv/);
+  assert.match(onboardingView.render(onboardingState(wizardOf({ step: 3 })), c).textContent, /Projekte \(optional\)/);
+
+  let node = onboardingView.render(onboardingState(wizardOf({ step: 4 })), c);
+  assert.match(node.textContent, /Microsoft Katja/);
+  assert.equal(node.querySelector("input[type=password]"), null);
+
+  node = onboardingView.render(onboardingState(wizardOf({ step: 4, speechProvider: "elevenlabs" })), c);
+  const next = button(node, "onboarding-next");
+  assert.equal(next.attributes.disabled, "");
+  const key = node.querySelector("input[type=password]");
+  key.listeners.input[0]({ target: { value: "sk-1" } });
+  assert.equal(c.drafts.elevenLabsKey, "sk-1");
+  assert.equal(next.disabled, false);
+});
+
+test("Ersteinrichtung: Ausgabeordner wählen und mit Fertig abschließen", () => {
+  const { calls, ctx: c } = onboardingCtx();
+  let node = onboardingView.render(onboardingState(wizardOf({ step: 5 })), c);
+  assert.match(node.textContent, /Kein Ausgabeordner/);
+  button(node, "pick-output").click();
+  node = onboardingView.render(onboardingState(wizardOf({ step: 5, outputFolder: "D:\\Podcasts", error: "Bitte mindestens 3 Themen auswählen." })), c);
+  assert.match(node.textContent, /D:\\Podcasts/);
+  assert.match(node.textContent, /Bitte mindestens 3 Themen/);
+  button(node, "onboarding-complete").click();
+  assert.deepEqual(calls, [["pick"], ["complete"]]);
+});
+
+test("Ersteinrichtung: Laden, Fehler und Kopfzeile ohne Start", () => {
+  const { ctx: c } = onboardingCtx();
+  assert.match(onboardingView.render({ onboardingState: { status: "loading", data: null } }, c).textContent, /Lade Ersteinrichtung/);
+  assert.match(onboardingView.render({ onboardingState: { status: "error", data: null, error: { message: "weg" } } }, c).textContent, /nicht verfügbar: weg/);
+
+  const statusNode = new FakeElement("div");
+  const actionsNode = new FakeElement("div");
+  renderHeader({ status: ready({ enabled: true, onboardingCompleted: false, activeRun: null, lastRun: null }), starting: false, notice: null }, ctx(), { statusNode, actionsNode });
+  assert.equal(actionsNode.querySelector("button").disabled, true);
+  assert.equal(actionsNode.querySelector("button").title, "Erst die Ersteinrichtung abschließen");
 });

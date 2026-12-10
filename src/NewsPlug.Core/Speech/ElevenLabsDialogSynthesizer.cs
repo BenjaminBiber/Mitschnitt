@@ -22,6 +22,9 @@ public sealed class ElevenLabsDialogSynthesizer(
     /// <summary>Modell.</summary>
     public const string ModelId = "eleven_v3";
 
+    /// <summary>Name des Schlüssels im <see cref="Abstractions.ISecretStore"/>.</summary>
+    public const string SecretService = "elevenlabs";
+
     /// <summary>Stability je Sprechweise; null = Standard des Dienstes.</summary>
     public static double? Stability(SpeechStyle style) => style switch
     {
