@@ -20,10 +20,12 @@ import { completePayload, initialWizard } from "./onboarding-format.js";
 import { sourcesView } from "./views/sources.js";
 import { withSource, withoutSource } from "./source-format.js";
 import { settingsView } from "./views/settings.js";
+import { tipsView } from "./views/tips.js";
+import { tipUrlError, withTip, withoutTip } from "./tip-format.js";
 
 const VIEWS = {
   overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView, usage: usageView,
-  settings: settingsView,
+  settings: settingsView, tips: tipsView,
 };
 const NOTICE_MS = 6000;
 
@@ -32,6 +34,7 @@ const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   projects: idle(), projectBusy: false,
   interests: idle(), interestForm: null, sources: idle(),
+  tips: idle(), tipForm: null,
   usage: idle(), update: idle(),
   settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
   preview: null, previewText: null, claudeCheck: null, folderPick: null,
@@ -58,6 +61,7 @@ const actions = {
   loadRun: (id) => loadInto(store, "run", () => bridge.request("runs.get", { id })),
   loadUsage: (month) => loadInto(store, "usage", () => bridge.request("usage.month", month ? { month } : undefined)),
   loadInterests: () => loadInto(store, "interests", () => bridge.request("interests.list")),
+  loadTips: () => loadInto(store, "tips", () => bridge.request("tips.list")),
 
   async startRun() {
     if (store.get().starting) return;
@@ -282,6 +286,37 @@ const actions = {
     } catch (error) {
       actions.setWizard({ busy: false, error: error.message });
       if (error.code === "VALIDATION") actions.loadInterests();
+    }
+  },
+
+  async addTip({ url, note }) {
+    const form = store.get().tipForm ?? {};
+    if (form.busy) return;
+    const draft = { url, note };
+    const invalid = tipUrlError(url);
+    if (invalid) {
+      store.set({ tipForm: { draft, busy: false, error: invalid } });
+      return;
+    }
+    store.set({ tipForm: { draft, busy: true, error: null } });
+    try {
+      const { item } = await bridge.request("tips.add", { url: url.trim(), note: note?.trim() || null });
+      store.set((s) => ({ tipForm: null, tips: { ...s.tips, data: withTip(s.tips.data, item) } }));
+      notify("idle", "Tipp eingereicht – er kommt in den nächsten Lauf.");
+    } catch (error) {
+      store.set({ tipForm: { draft, busy: false, error: error.message } });
+    }
+  },
+
+  async deleteTip(item) {
+    if (!window.confirm(`Tipp „${item.url}“ löschen?`)) return;
+    try {
+      await bridge.request("tips.delete", { id: item.id });
+      store.set((s) => ({ tips: { ...s.tips, data: withoutTip(s.tips.data, item.id) } }));
+      notify("idle", "Tipp gelöscht.");
+    } catch (error) {
+      notify("error", `Löschen fehlgeschlagen: ${error.message}`);
+      actions.loadTips();
     }
   },
 
