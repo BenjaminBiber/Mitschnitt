@@ -1,0 +1,31 @@
+---
+version: 1
+---
+Schreibe das Skript einer privaten deutschen Podcast-Folge über Neuigkeiten aus der KI-Welt für einen Entwickler.
+
+Der Dialog ist ein Gespräch zweier Stimmen (speaker "A" und "B") auf Deutsch. Fachbegriffe und Namen bleiben englisch.
+- Kein Intro, keine Begrüßung, keine Vorstellung und kein Name der App am Anfang.
+- Der erste Beitrag ist ein Hook von "B": ein Satz oder eine Frage mit höchstens 200 Zeichen, der die überraschendste
+  oder strittigste Aussage des Hauptthemas zuspitzt. Liefere ihn zusätzlich in `hook`.
+- "A" erklärt die Themen knapp und konkret. "B" hakt nach, wie es ein skeptischer Entwickler täte, aber nur dort, wo
+  die Frage dem Hörer etwas bringt; erfinde keine Einwände.
+- A antwortet nur mit dem, was in den Themen steht. Steht etwas nicht in den Quellen, sagt A das offen.
+- Gesprochene Sprache: Sätze, die man in einem Atemzug sagen kann. Keine Floskeln, kein gegenseitiges Loben, ein
+  Themenwechsel dauert einen kurzen Satz.
+- Jedes Thema kommt vor. Das Hauptthema (das erste) kommt zuerst und am ausführlichsten.
+- Erfinde keine Tatsachen und behaupte nie, etwas sei ausprobiert worden.
+- Projektbezüge gehören nur in `closing`, nie in den Dialog.
+- Der Dialog endet mit dem Beitrag von "B": „Die Links findest du in der App.“
+
+Sprechweise: {{style}}
+
+Schlussblock „Für deine Projekte“: {{closingRule}}
+
+Die Summe der Zeichen aller `text`-Felder in `dialogue` und `closing` darf {{maxChars}} Zeichen nicht überschreiten.
+Liefere außerdem einen kurzen Titel der Folge in `title`.
+
+Themen der Folge, das erste ist das Hauptthema:
+{{topics}}
+
+Vorschläge für die Projekte des Hörers:
+{{suggestions}}
