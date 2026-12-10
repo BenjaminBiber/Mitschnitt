@@ -1,0 +1,44 @@
+# Quickstart & Validierung: NewsPlug
+
+## Voraussetzungen
+
+- Windows 10 22H2+/11 x64, .NET 10 SDK, Node 22+ (nur für `node --test`), WebView2-Runtime (Evergreen).
+- `claude`-CLI ≥ 2.1, im gewünschten Profil angemeldet: `claude` einmal interaktiv starten
+  (für MCACC-Profile mit gesetztem `CLAUDE_CONFIG_DIR`, z. B. über MCACC „Claude Code starten“).
+- Optional: ElevenLabs-Schlüssel, X-API-Bearer-Token, GitHub-Token, Reddit-App-Zugang.
+
+## Befehle
+
+```powershell
+dotnet build NewsPlug.slnx -c Debug
+dotnet test NewsPlug.slnx
+node --test "src/NewsPlug.App/Web/tests/*.test.mjs"
+dotnet run --project src/NewsPlug.App
+```
+
+Daten einer Entwicklungsinstanz liegen unter `%AppData%\NewsPlug`; zum Zurücksetzen App beenden und
+den Ordner umbenennen.
+
+## Validierungsszenarien
+
+| # | Szenario | Erwartung |
+|---|---|---|
+| V1 | **Vorversuch CLI** (erste Aufgabe): Aufruf nach [contracts/claude-aufruf.md](contracts/claude-aufruf.md) mit Schema `{stadt}`, dann mit `--tools "WebSearch,WebFetch"` „Nenne 3 aktuelle Posts aus r/ClaudeAI mit URL“ | JSON mit `is_error:false`; Feld des strukturierten Ergebnisses notiert (R2); Websuche liefert reddit.com-URLs; Ergebnis in research.md R2 nachgetragen |
+| V2 | Abschirmung: Profil mit aktivem Hook (z. B. graphify) und MCP-Server; Probeaufruf | Kein Hook-Effekt (kein `graphify-out` im Arbeitsordner), keine MCP-Tools in `permission_denials`/Ausgabe; Aufruf mit `Bash` im Prompt verlangt → kein Befehl ausgeführt |
+| V3 | Ersteinrichtung frisch (leeres `%AppData%\NewsPlug`) | Assistent erscheint; ohne angemeldetes Profil „Prüfen“ rot mit Anleitung; nach Anmeldung grün; < 10 min bis fertig (SC-007) |
+| V4 | „Folge jetzt erzeugen“ mit Seed-Quellen, ohne ElevenLabs | Fortschritt in Kopfzeile; Folge mit Windows-Stimme, Hinweis „Ersatzstimme“; Benachrichtigung; MP3 im Ausgabeordner |
+| V5 | Wie V4 mit ElevenLabs | Dialog zweier Stimmen, beginnt mit Hook ohne Begrüßung, ≤ ~6 min + Schlussblock; Credits im Verbrauch gebucht |
+| V6 | Zweiter Klick auf „Folge jetzt erzeugen“ während V4 | Kein zweiter Lauf, Hinweis |
+| V7 | App während `ANALYZE` über Tray beenden, neu starten | Lauf setzt bei `ANALYZE` fort; `COLLECT_*`/`PREFILTER` nicht erneut (keine neuen `claude_calls` dafür) |
+| V8 | Termin auf „heute, vor 2 Stunden“ setzen, App neu starten | Genau ein Nachhol-Lauf (`CATCH_UP`) |
+| V9 | Tipp mit passender URL einreichen, Lauf | Thema in der Folge, Kennzeichen „Tipp“; ungültige URL abgelehnt; unerreichbare URL → Tipp „abgelehnt“ mit Grund |
+| V10 | Projektordner eines eigenen Repos eintragen | Steckbrief in wenigen Minuten; Schnappschuss-Ordner enthält keine `.env*`, `bin/`, `obj/`, `node_modules/`; Git-Status des Repos unverändert |
+| V11 | Tipp zu einem Tool, das zum Projekt passt | Einsatzvorschlag beim Thema und im Schlussblock der Audio |
+| V12 | ElevenLabs-Limit auf 100 Credits | Warnung ab 80 %; Ersatzstimme; Limit nicht überschritten |
+| V13 | X-Limit 0 $, X-Quellen aktiv | Nur Websuche; Hinweis, welche X-Quellen leer blieben; keine X-API-Buchung |
+| V14 | Netzwerk trennen, Lauf starten | Lauf `PAUSED`, setzt nach Wiederverbindung fort |
+| V15 | Hauptschalter aus, Termin erreicht | Kein Lauf; Archiv/Player nutzbar |
+| V16 | Daumen runter auf alle Themen eines Interesses, zwei Läufe | Gewicht sinkt; Bereich seltener |
+| V17 | Bewertung ändern (hoch → runter) | Alte Wirkung zurückgenommen, letzte gilt |
+| V18 | Prozessliste während eines Laufs (Process Explorer) | Nur `claude`-Kindprozesse, keine von Quellen/Projekten gestarteten Programme (SC-011); kein lauschender Port (`netstat -ano`) |
+| V19 | Release: `Version` in `Directory.Build.props` erhöhen, nach `main` | GitHub Actions baut, Velopack-Release erscheint; installierte App aktualisiert sich |

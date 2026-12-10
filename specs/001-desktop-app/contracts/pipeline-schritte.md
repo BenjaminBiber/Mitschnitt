@@ -1,0 +1,41 @@
+# Contract: Pipeline-Schritte
+
+Ausgeführt von `RunOrchestrator`; jeder Schritt ist ein `IRunStep` mit Checkpoint in `run_steps`
+([data-model.md](../data-model.md)). Ein Schritt mit `DONE`/`SKIPPED` wird bei Fortsetzung nicht neu
+ausgeführt; Teilmengen werden je `item_key` gespeichert. Modelle = Voreinstellung aus `settings.models`.
+
+| # | Schritt | Modell / Tools | Eingabe | Ausgabe / Wirkung | Fehlerverhalten |
+|---|---|---|---|---|---|
+| 0 | `PRECHECK` | haiku / – | Einstellungen | Claude-Vorprüfung ([claude-aufruf.md](claude-aufruf.md)), Netz erreichbar, Onboarding fertig, Hauptschalter an | Claude fehlt → Lauf `BLOCKED`; kein Netz → `PAUSED` (Wiederholung alle 10 min, nach 3 h wie verpasst) |
+| 1 | `COLLECT_DIRECT` | – | aktive Quellen HN, GitHub, YouTube, Feed, Page-Watch, Reddit-API | `findings` (je Quelle `item_key=source:<id>`), Cursor | Quelle fehlgeschlagen → Hinweis, weiter |
+| 2 | `COLLECT_WEB` | sonnet / Web | je Reddit- (ohne API-Zugang) und X-Quelle ein Aufruf; Fenster `collect_since` | `findings` mit `fetch_path=WEB_SEARCH`; nur passende Hosts und Daten im Fenster | Aufruf fehlgeschlagen → Quelle gilt als leer |
+| 3 | `COLLECT_X_API` | – | X-Quellen ohne Treffer aus 2 | `findings` mit `fetch_path=X_API`; Buchung im `usage_ledger` | Limit/402 → übersprungen mit Hinweis |
+| 4 | `MERGE` | – | neue `findings`, offene Tipps | `candidates` über `TopicKey`; Updates mit `updateOf` | – |
+| 5 | `PREFILTER` | haiku / – | `NEW`-Kandidaten in Paketen à 60, Interessen mit Gewicht/abgewählt, letzte 30 Bewertungen, behandelte Themen 60 Tage | `score`, `kind`, `interest_ids`, `duplicateOfId`, `updateOfCoveredId`; Status `SCORED`/`REJECTED` (Tipps nie) | Paket 2× wiederholen, dann Paket ohne Score (`SCORED` mit 0) |
+| 6 | `SELECT` | – | `SCORED`-Kandidaten, Zeichenbudget (`CharacterBudget`) | Folge anlegen (`FULL`/`SHORT`/`NOTHING`), Themen `SELECTED` (research R14) | – |
+| 7 | `ANALYZE` | sonnet / Web | je Thema: Fundstellen + Text (`item_key=topic:<id>`), max. 6 Web-Aufrufe, 3 parallel | `summary`, `facts[{text,sourceUrl}]`, `openQuestions`, `links`, `imageUrl?`, `usable` | `usable:false` oder keine belegte Aussage → Thema `DROPPED`; Tipp → `REJECTED` mit Grund |
+| 8 | `SUGGEST` | sonnet / – | analysierte Themen + Steckbriefe (`READY`) | je Thema `{fits, projectId, area, idea, benefit}` | ohne Steckbriefe `SKIPPED` |
+| 9 | `SCRIPT` | opus / – | Themen (Hauptthema zuerst), Vorschläge, Zeichenlimit, Sprechweise | `title`, `hook`, `dialogue[]`, `closing[]?`; Nachbearbeitung: Begrüßung entfernen, Regiehinweise begrenzen, an Sprecherwechseln kürzen | Überlänge/falscher Anfang → 1 Korrekturaufruf; Schemafehler 2× |
+| 10 | `SPEECH` | – | Skript, `PronunciationLexicon`, Budget | Audio je Abschnitt (`item_key=chunk:<n>`), verkettete MP3 in `media/` | Kontingent knapp/ElevenLabs aus → Windows-Stimme; keine Stimme → Folge ohne Audio, Hinweis |
+| 11 | `FINALIZE` | – | Folge | Kandidaten `COVERED`, Tipps `TAKEN`, Export in Ausgabeordner, Benachrichtigung, Limit-Warnungen, Lauf-Status | Export fehlgeschlagen → Hinweis, `PARTIAL` |
+
+**Flaute**: Wählt `SELECT` kein Thema, folgen nur `FINALIZE` (Folge `NOTHING`, Benachrichtigung
+„Diesmal nichts Berichtenswertes“). Alle Quellen ausgefallen und keine Tipps → Lauf `FAILED`.
+
+**Steckbrief-Auftrag** (außerhalb der Läufe, `BriefRefreshHostedService`): beim Eintragen eines
+Projekts, auf Wunsch und wöchentlich; `ProjectSnapshotBuilder` → Aufruf sonnet / ReadOnlyFiles im
+Schnappschuss-Ordner → `{purpose, stack, structure, openIssues[≤8]}`; läuft nie parallel zu einem
+Pipeline-Schritt mit Claude-Aufruf (gemeinsame Warteschlange, ein Claude-Prozess zur Zeit außer
+den 3 parallelen Analysen).
+
+## Schemas (Auszug, vollständig als Embedded Resources)
+
+```text
+prefilter.schema   { items: [{ id, score 0..100, kind, interestIds[], duplicateOfId?, updateOfCoveredId?, reason }] }
+websearch.schema   { findings: [{ url, title, text, publishedAt?, author?, engagement? }] }   (≤ 30)
+analyze.schema     { usable, summary, facts: [{ text, sourceUrl }], openQuestions[], links: [{ type, url, label }] (≤4), imageUrl? }
+suggest.schema     { items: [{ topicId, fits, projectId?, area?, idea?, benefit? }] }
+script.schema      { title, hook, dialogue: [{ speaker: "A"|"B", text }], closing: [{ text }] }
+brief.schema       { purpose, stack[], structure, openIssues[] (≤8) }
+precheck.schema    { ok }
+```
