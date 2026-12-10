@@ -1,0 +1,20 @@
+---
+version: 1
+---
+Analysiere das folgende Thema für einen privaten deutschen KI-Podcast eines Entwicklers anhand der Originalquellen.
+
+Thema: {{title}}{{tip}}
+
+Fundstellen:
+{{sources}}
+
+Lies die Originalquellen nach; nutze dafür höchstens 6 Web-Aufrufe (Websuche und Abruf zusammen).
+Liefere:
+- `summary`: 3–6 Sätze, worum es geht und warum es für Entwickler interessant ist.
+- `facts`: die Kernaussagen, jede mit der `sourceUrl`, die sie belegt. Nimm nur Aussagen auf, die du in
+  einer Quelle gelesen hast; erfinde keine URLs.
+- `openQuestions`: was die Quellen offen lassen.
+- `links`: bis zu 4 Ressourcen (`type` REPO, DEMO, DOCS, ARTICLE, VIDEO oder OTHER, `url`, `label`).
+- `imageUrl`: nur wenn eine Quelle ein passendes Vorschaubild angibt.
+- `usable`: false, wenn sich keine Aussage belegen lässt oder das Thema nichts hergibt; dann reichen leere
+  Listen und eine kurze Begründung in `summary`.
