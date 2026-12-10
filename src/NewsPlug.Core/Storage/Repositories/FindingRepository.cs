@@ -23,6 +23,11 @@ public sealed class FindingRepository(Database database) : RepositoryBase(databa
     /// <summary>Liest ein Fundstück oder null.</summary>
     public Finding? Get(long id) => QuerySingle($"SELECT {Columns} FROM findings WHERE id = $id;", Map, ("$id", id));
 
+    /// <summary>Fundstück nach (Quelle, Kennung) oder null; <paramref name="sourceId"/> null für Tipps.</summary>
+    public Finding? Find(long? sourceId, string externalId) => QuerySingle(
+        $"SELECT {Columns} FROM findings WHERE ifnull(source_id, 0) = ifnull($source, 0) AND external_id = $external;", Map,
+        ("$source", sourceId), ("$external", externalId));
+
     /// <summary>Fundstücke eines Kandidaten.</summary>
     public IReadOnlyList<Finding> ListByCandidate(long candidateId) =>
         Query($"SELECT {Columns} FROM findings WHERE candidate_id = $candidate ORDER BY id;", Map, ("$candidate", candidateId));
