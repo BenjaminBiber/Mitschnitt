@@ -37,6 +37,13 @@ public sealed class CandidateRepository(Database database) : RepositoryBase(data
         "UPDATE candidates SET status = $status, reject_reason = $reason WHERE id = $id;",
         ("$status", status), ("$reason", rejectReason), ("$id", id)) == 1;
 
+    /// <summary>Übernimmt das Ergebnis des Vorsortierens (Punktzahl, Art, Interessen, Update-Verweis, Zustand).</summary>
+    public bool SetPrefilter(long id, int score, CandidateKind kind, string interestIds, long? updateOf, CandidateStatus status, string? rejectReason) => Execute(
+        "UPDATE candidates SET score = $score, kind = $kind, interest_ids = $interests, " +
+        "update_of_candidate_id = coalesce($updateOf, update_of_candidate_id), status = $status, reject_reason = $reason WHERE id = $id;",
+        ("$score", score), ("$kind", kind), ("$interests", interestIds), ("$updateOf", updateOf), ("$status", status),
+        ("$reason", rejectReason), ("$id", id)) == 1;
+
     /// <summary>Setzt die Herkunft.</summary>
     public bool SetOrigin(long id, CandidateOrigin origin) => Execute(
         "UPDATE candidates SET origin = $origin WHERE id = $id;", ("$origin", origin), ("$id", id)) == 1;

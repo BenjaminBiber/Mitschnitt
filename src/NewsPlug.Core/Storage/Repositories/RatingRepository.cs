@@ -24,6 +24,11 @@ public sealed class RatingRepository(Database database) : RepositoryBase(databas
         "JOIN episode_topics t ON t.id = r.episode_topic_id WHERE t.episode_id = $episode ORDER BY t.position;",
         Map, ("$episode", episodeId));
 
+    /// <summary>Titel und Wert der letzten <paramref name="count"/> Bewertungen, neueste zuerst.</summary>
+    public IReadOnlyList<RatedTopic> ListRecent(int count) => Query(
+        "SELECT t.title, r.value FROM ratings r JOIN episode_topics t ON t.id = r.episode_topic_id ORDER BY r.rated_at DESC, r.id DESC LIMIT $count;",
+        r => new RatedTopic(r.Text("title"), r.Enum<RatingValue>("value")), ("$count", count));
+
     /// <summary>Entfernt die Bewertung eines Themenbeitrags.</summary>
     public bool DeleteByEpisodeTopic(long episodeTopicId) =>
         Execute("DELETE FROM ratings WHERE episode_topic_id = $topic;", ("$topic", episodeTopicId)) == 1;
