@@ -31,5 +31,29 @@ public sealed class BridgePayloadTests
         Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.RequireId(null)).Code);
     }
 
+    [Fact]
+    public void Optionale_Felder_lesen_Text_und_Wahrheitswert()
+    {
+        var payload = Parse("{\"value\":\"a\",\"label\":null,\"on\":true,\"off\":false}");
+
+        Assert.Equal("a", BridgePayload.OptionalString(payload, "value"));
+        Assert.Null(BridgePayload.OptionalString(payload, "label"));
+        Assert.Null(BridgePayload.OptionalString(payload, "missing"));
+        Assert.True(BridgePayload.RequireBool(payload, "on"));
+        Assert.False(BridgePayload.OptionalBool(payload, "off"));
+        Assert.Null(BridgePayload.OptionalBool(payload, "missing"));
+    }
+
+    [Fact]
+    public void Falscher_Feldtyp_oder_fehlender_Wahrheitswert_ist_VALIDATION()
+    {
+        var payload = Parse("{\"value\":3,\"on\":\"ja\"}");
+
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.OptionalString(payload, "value")).Code);
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.OptionalBool(payload, "on")).Code);
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.RequireBool(payload, "missing")).Code);
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.OptionalString(null, "value")).Code);
+    }
+
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();
 }

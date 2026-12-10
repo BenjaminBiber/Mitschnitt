@@ -20,4 +20,46 @@ public static class BridgePayload
 
         throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt oder ist keine gültige ID.");
     }
+
+    /// <summary>Text oder null, wenn das Feld fehlt oder null ist.</summary>
+    /// <exception cref="BridgeException">Feld ist weder Text noch null.</exception>
+    public static string? OptionalString(JsonElement? payload, string name)
+    {
+        var field = Optional(payload, name);
+        return field switch
+        {
+            null => null,
+            { ValueKind: JsonValueKind.String } value => value.GetString(),
+            _ => throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ muss Text sein."),
+        };
+    }
+
+    /// <summary>Wahrheitswert oder null, wenn das Feld fehlt oder null ist.</summary>
+    /// <exception cref="BridgeException">Feld ist weder true/false noch null.</exception>
+    public static bool? OptionalBool(JsonElement? payload, string name)
+    {
+        var field = Optional(payload, name);
+        return field switch
+        {
+            null => null,
+            { ValueKind: JsonValueKind.True } => true,
+            { ValueKind: JsonValueKind.False } => false,
+            _ => throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ muss true oder false sein."),
+        };
+    }
+
+    /// <summary>Wahrheitswert, der angegeben sein muss.</summary>
+    /// <exception cref="BridgeException">Feld fehlt oder ist nicht true/false.</exception>
+    public static bool RequireBool(JsonElement? payload, string name) =>
+        OptionalBool(payload, name) ?? throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt.");
+
+    private static JsonElement? Optional(JsonElement? payload, string name)
+    {
+        if (payload is not { ValueKind: JsonValueKind.Object } value)
+        {
+            throw new BridgeException(BridgeErrorCodes.Validation, "Die Anfrage braucht Angaben.");
+        }
+
+        return value.TryGetProperty(name, out var field) && field.ValueKind != JsonValueKind.Null ? field : null;
+    }
 }

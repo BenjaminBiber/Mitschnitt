@@ -44,6 +44,14 @@ public sealed class FindingRepository(Database database) : RepositoryBase(databa
         "(SELECT candidate_id FROM episode_topics WHERE candidate_id IS NOT NULL));",
         ("$cutoff", cutoff));
 
+    /// <summary>Abrufweg des zuletzt gesehenen Fundstücks je Quelle.</summary>
+    public IReadOnlyDictionary<long, FetchPath> LatestFetchPathBySource() =>
+        Query(
+            "SELECT f.source_id, f.fetch_path FROM findings f WHERE f.source_id IS NOT NULL AND f.id = " +
+            "(SELECT g.id FROM findings g WHERE g.source_id = f.source_id ORDER BY g.first_seen_at DESC, g.id DESC LIMIT 1);",
+            r => (Id: r.Long("source_id"), Path: r.Enum<FetchPath>("fetch_path")))
+            .ToDictionary(r => r.Id, r => r.Path);
+
     private static Finding Map(SqliteDataReader reader) => new()
     {
         Id = reader.Long("id"),
