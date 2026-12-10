@@ -171,7 +171,8 @@ public sealed class PrefilterStep : IRunStep
                 case ClaudeOutcomeKind.UsageLimit:
                     throw new RunPauseException(RunPauseReason.UsageLimit, "Nutzungslimit des Claude-Abos erreicht – der Lauf wird automatisch fortgesetzt.");
                 case ClaudeOutcomeKind.Auth or ClaudeOutcomeKind.NotInstalled:
-                    throw new RunBlockedException(string.IsNullOrWhiteSpace(outcome.Message) ? $"Claude nicht nutzbar ({outcome.Kind})." : outcome.Message);
+                    throw new RunBlockedException(string.IsNullOrWhiteSpace(outcome.Message) ? $"Claude nicht nutzbar ({outcome.Kind})." : outcome.Message,
+                        outcome.Kind == ClaudeOutcomeKind.Auth);
                 case ClaudeOutcomeKind.Ok when outcome.StructuredJson is not null:
                     items = ParseItems(outcome.StructuredJson);
                     break;

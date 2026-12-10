@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NewsPlug.Core.Pipeline;
@@ -40,15 +41,31 @@ public sealed class PipelineHostedService : BackgroundService
         return true;
     }
 
+    public override void Dispose()
+    {
+        NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        base.Dispose();
+    }
+
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _stopping = stoppingToken;
+        // Ein ohne Netz pausierter Lauf wartet nicht die vollen 10 Minuten, sobald die Verbindung zurück ist (quickstart V14).
+        NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         return Task.Run(async () =>
         {
             // Erst nach dem fortgesetzten Lauf plant der Zeitplan; so entsteht kein zweiter Lauf daneben.
             await RunAsync(() => _orchestrator.ResumeAsync(stoppingToken)).ConfigureAwait(false);
             _ready.TrySetResult();
         }, CancellationToken.None);
+    }
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+    {
+        if (e.IsAvailable && _orchestrator.RetryNow(RunPauseReason.NoNetwork))
+        {
+            _logger.LogInformation("Netz wieder verfügbar – pausierter Lauf wird fortgesetzt.");
+        }
     }
 
     private async Task RunAsync(Func<Task<RunStartResult>> run)

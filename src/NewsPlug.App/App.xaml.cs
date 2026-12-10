@@ -10,6 +10,7 @@ using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Updates;
+using NewsPlug.Core.Usage;
 
 namespace NewsPlug.App;
 
@@ -55,6 +56,7 @@ public partial class App : Application
         _services.GetRequiredService<TrayNotifier>().NavigateRequested += (_, route) => NavigateFromNotification(route);
         _services.GetRequiredService<RunEventForwarder>().Start();
         _services.GetRequiredService<UsageEventForwarder>().Start();
+        _services.GetRequiredService<UsageWarningNotifier>().Start();
 
         _ = Task.Run(() => _instance.ListenAsync(
             command => Dispatcher.BeginInvoke(() => HandleCommand(command)),

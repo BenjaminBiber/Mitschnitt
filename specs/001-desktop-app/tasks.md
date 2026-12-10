@@ -167,7 +167,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 ### Implementation for User Story 6
 
 - [x] T046 [US6] Bereich „Verbrauch“: Bridge-Handler `usage.month` und `js/views/usage.js` (Claude je Lauf/Schritt aus data-model.md › claude_calls, ElevenLabs/X gegen Limit aus usage_ledger), Ereignis `usage.warning`
-- [ ] T047 [US6] Meldungen und Limits Ende-zu-Ende prüfen und vervollständigen: Benachrichtigungstexte aus contracts/ui-contract.md für alle Anlässe, Warnung 80 %, X nur Websuche bei Limit, Ersatzstimme bei knappem Kontingent, Pause/Fortsetzung bei Abo-Limit und Netzausfall, „Lauf erneut anstoßen“ (`run.retry`); Integrationstests mit Fakes in `tests/NewsPlug.Core.Tests/Pipeline/`
+- [x] T047 [US6] Meldungen und Limits Ende-zu-Ende prüfen und vervollständigen: Benachrichtigungstexte aus contracts/ui-contract.md für alle Anlässe, Warnung 80 %, X nur Websuche bei Limit, Ersatzstimme bei knappem Kontingent, Pause/Fortsetzung bei Abo-Limit und Netzausfall, „Lauf erneut anstoßen“ (`run.retry`); Integrationstests mit Fakes in `tests/NewsPlug.Core.Tests/Pipeline/`
 
 **Checkpoint**: Alle User Stories funktionieren unabhängig
 

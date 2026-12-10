@@ -31,6 +31,7 @@ public sealed class CollectStepsTests : TempDatabase
     private readonly DummyStep _next = new(PipelineSteps.Prefilter);
     private readonly List<string> _xQueries = [];
     private HttpStatusCode _xStatus = HttpStatusCode.OK;
+    private decimal _xLimit = 5;
 
     public CollectStepsTests()
     {
@@ -90,7 +91,7 @@ public sealed class CollectStepsTests : TempDatabase
     private async Task<RunStartResult> RunAsync()
     {
         var ledger = new UsageLedger(new UsageLedgerRepository(Database), new ClaudeCallRepository(Database),
-            new LimitPolicy(new LimitSettings { XUsdPerMonth = 5 }), _time);
+            new LimitPolicy(new LimitSettings { XUsdPerMonth = _xLimit }), _time);
         var reddit = new RedditApiSource(new HttpClient(_redditHttp), _secrets, _time);
         IRunStep[] steps =
         [
@@ -241,6 +242,31 @@ public sealed class CollectStepsTests : TempDatabase
         Assert.Equal(1, _next.Executions);
         Assert.Equal(RunStepStatus.Skipped, Item(result, PipelineSteps.CollectXApi, x)!.Status);
         Assert.Contains(Notes(result), n => n.Contains("HTTP 402", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task X_Limit_0_Dollar_nur_Websuche_mit_Hinweis_je_leerer_X_Quelle_und_ohne_Buchung()
+    {
+        // quickstart.md › V13
+        _secrets.Set(XApiSource.SecretService, "bearer");
+        _xLimit = 0;
+        var hit = AddSource(SourceType.XSearch, "mit");
+        var empty = AddSource(SourceType.XAccount, "leer");
+        _runner.RespondWith(request => request.ItemKey == SourceItems.Key(hit)
+            ? WebHit("https://x.com/jemand/status/7")
+            : FakeClaudeRunner.Ok(NoFindings));
+
+        var result = await RunAsync();
+
+        Assert.Equal(RunStatus.Partial, result.FinalStatus);
+        Assert.Empty(_xQueries);
+        Assert.Equal(RunStepStatus.Done, Item(result, PipelineSteps.CollectWeb, hit)!.Status);
+        Assert.Equal(RunStepStatus.Skipped, Item(result, PipelineSteps.CollectXApi, empty)!.Status);
+        Assert.Null(Item(result, PipelineSteps.CollectXApi, hit));
+        Assert.Equal(["Quelle „leer“: X-API: Monatslimit reicht nicht."], Notes(result));
+        Assert.Empty(new UsageLedgerRepository(Database).List(UsageService.XApi, "2026-03"));
+        Assert.Single(MergedCandidates(result));
+        Assert.Equal(1, _next.Executions);
     }
 
     [Fact]

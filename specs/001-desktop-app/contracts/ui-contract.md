@@ -43,10 +43,14 @@ erzeugen“).
 | Folge fertig | „Neue Folge: <Titel> (6:12)“ | Folge öffnen |
 | Flaute | „Diesmal nichts Berichtenswertes“ | Folge (Hinweis) |
 | Teilweise | „Folge fertig – 1 Quelle ausgefallen, Ersatzstimme genutzt“ | Folge |
-| Fehler | „Lauf abgebrochen: <Schritt> – <Ursache>“ | Lauf |
-| Pausiert | „Claude-Limit erreicht – Lauf pausiert und setzt automatisch fort“ | Lauf |
+| Fehler | „Lauf abgebrochen: <Schritt> – <Ursache>“ (Schritt als Hauptwort, z. B. „Analyse“) | Lauf |
+| Pausiert | „Claude-Limit erreicht – Lauf pausiert und setzt automatisch fort“ bzw. „Kein Netz – Lauf pausiert und setzt nach der Verbindung automatisch fort“; einmal je Pause, nicht bei jedem neuen Versuch | Lauf |
 | Anmeldung | „Claude-Konto <Profil> ist nicht angemeldet“ | Einstellungen › Claude |
-| Limit 80 % | „ElevenLabs: 82 % des Monatslimits verbraucht“ | Verbrauch |
+| Blockiert (sonst) | „Lauf nicht möglich: <Ursache>“ (z. B. Claude fehlt, Hauptschalter aus) | Lauf |
+| Limit 80 % | „ElevenLabs: 82 % des Monatslimits verbraucht“ bzw. „X (API): …“; einmal je Monat und Dienst | Verbrauch |
+
+„Lauf erneut anstoßen“ (`run.retry`): Knopf in der Laufansicht und in den Übersicht-Kacheln bei pausiertem, abgebrochenem
+oder blockiertem Lauf.
 
 ## Kommandozeile
 
