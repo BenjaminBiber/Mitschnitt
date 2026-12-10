@@ -85,7 +85,7 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 | brief | text? | JSON `{purpose, stack, structure, openIssues[≤8]}`, ≤ 6.000 Zeichen |
 | notes | text? | vom Nutzer, bleibt bei Aktualisierung |
 | brief_status | text | `PENDING`, `READY`, `STALE` (Ordner fehlt/unlesbar), `FAILED` |
-| brief_updated_at, snapshot_hash | text? | Aktualisierung wöchentlich oder bei Hash-Änderung auf Wunsch |
+| brief_updated_at, snapshot_hash | text? | letzte Aktualisierung bzw. letzter Versuch (auch bei `STALE`/`FAILED`); fällig wöchentlich, beim Eintragen und auf Wunsch; ohne Hash-Änderung kein neuer Claude-Aufruf. Prompt `Prompts/brief.md`, Schema `Prompts/Schemas/brief.schema.json`; `stack` ist ein Text; zu lange Steckbriefe verlieren `openIssues` von hinten |
 - Entfernen löscht Steckbrief und Notizen; bestehende Vorschläge in Folgen bleiben (Spec US3/5).
 
 ### `runs` – Lauf
