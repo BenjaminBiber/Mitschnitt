@@ -1,8 +1,8 @@
-// Einstieg der Oberfläche: Kopfzeile, Reiter, Router, Bridge und Ansichten. Bereiche ohne Ansicht zeigen einen Platzhalter.
+// Einstieg der Oberfläche: Kopfleiste mit Bereichen, Statuszeile, Router, Bridge und Ansichten. Bereiche ohne Ansicht zeigen einen Platzhalter.
 import { createBridge, webviewTransport } from "./bridge.js";
 import { createRouter, TABS, buildRoute } from "./router.js";
 import { createStore, idle, loadInto } from "./state.js";
-import { el, icon, emptyState, loadingState, errorState } from "./ui.js";
+import { el, emptyState, loadingState, errorState } from "./ui.js";
 import { applyFinished, applyProgress } from "./run-status.js";
 import { withoutEpisode, withTopicRating } from "./episode-format.js";
 import { withInterest, withoutInterest } from "./interest-format.js";
@@ -361,7 +361,7 @@ const drafts = { elevenLabsKey: "" };
 const ctx = { bridge, store, actions, players, drafts };
 
 for (const tab of TABS) {
-  tabsNav.append(el("a", { class: "tab", href: buildRoute(tab.id), "data-tab": tab.id }, icon(tab.icon), el("span", {}, tab.label)));
+  tabsNav.append(el("a", { class: "tab", href: buildRoute(tab.id), "data-tab": tab.id }, el("i"), tab.label));
 }
 
 const router = createRouter(window, (route) => {
@@ -393,7 +393,7 @@ bridge.on("run.finished", (payload) => {
   if (state.status.data) store.set({ status: { ...state.status, data: applyFinished(state.status.data, payload) } });
   // Neue Folge, Hinweise und Schritte nachladen, soweit sichtbar.
   actions.loadStatus();
-  if (state.route?.tab === "episodes" && state.route.params.length === 0) actions.loadEpisodes();
+  if (state.route?.tab === "episodes") actions.loadEpisodes();
   if (state.route?.tab === "overview" && state.run.data?.id === payload?.runId) actions.loadRun(payload.runId);
 });
 
@@ -406,6 +406,13 @@ bridge.on("usage.warning", (payload) => {
 
 let rendered = { key: null, deps: [] };
 let onboarding = false;
+let shownView = null;
+
+/** Meldet der bisherigen Ansicht, dass sie den Platz räumt (z. B. liegt dann keine Folge mehr im Deck). */
+function show(view) {
+  if (shownView !== view) shownView?.leave?.(ctx);
+  shownView = view;
+}
 
 function render(state) {
   const route = state.route;
@@ -425,6 +432,8 @@ function render(state) {
     const deps = onboardingView.keys().map((name) => state[name]);
     if (rendered.key === "onboarding" && deps.every((dep, i) => dep === rendered.deps[i])) return;
     rendered = { key: "onboarding", deps };
+    show(onboardingView);
+    main.classList.remove("view--bare");
     main.replaceChildren(el("h1", { class: "view__title" }, "Ersteinrichtung"), onboardingView.render(state, ctx));
     return;
   }
@@ -446,8 +455,16 @@ function render(state) {
   if (rendered.key === key && deps.length === rendered.deps.length && deps.every((dep, i) => dep === rendered.deps[i])) return;
   rendered = { key, deps };
 
+  show(view ?? null);
+  main.classList.toggle("view--bare", view?.bare === true);
   const tab = TABS.find((t) => t.id === route.tab);
-  main.replaceChildren(el("h1", { class: "view__title" }, tab.label), view ? view.render(state, ctx) : placeholder(version));
+  const content = view ? view.render(state, ctx) : placeholder(version);
+  if (view?.bare) {
+    // Ansichten, die ihre Knoten behalten (Folgen-Archiv), werden nicht neu eingehängt: Bewegung und Scrollstand bleiben.
+    if (main.firstChild !== content || main.childNodes.length !== 1) main.replaceChildren(content);
+  } else {
+    main.replaceChildren(el("h1", { class: "view__title" }, tab.label), content);
+  }
 }
 
 function placeholder(version) {

@@ -16,7 +16,7 @@ public sealed class PrecheckStep(SettingsStore settings, IClaudeCheck claude, IN
     public const string OnboardingMissing = "Ersteinrichtung ist noch nicht abgeschlossen – bitte zuerst den Assistenten beenden.";
 
     /// <summary>Ursache, wenn der Hauptschalter aus ist.</summary>
-    public const string SwitchedOff = "NewsPlug ist ausgeschaltet – Läufe finden erst nach dem Einschalten wieder statt.";
+    public const string SwitchedOff = "Mitschnitt ist ausgeschaltet – Läufe finden erst nach dem Einschalten wieder statt.";
 
     /// <summary>Hinweis bei fehlendem Netz.</summary>
     public const string NoNetwork = "Kein Netz – der Lauf wird automatisch fortgesetzt.";

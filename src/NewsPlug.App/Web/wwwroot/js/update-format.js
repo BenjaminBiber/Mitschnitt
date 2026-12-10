@@ -15,14 +15,14 @@ export function describeUpdate(state) {
     case "Checking":
       return view("muted", "Suche nach Updates …", null, { canCheck: false, busy: true });
     case "UpToDate":
-      return view("accent", "NewsPlug ist auf dem neuesten Stand.", checked, { canCheck: true });
+      return view("accent", "Mitschnitt ist auf dem neuesten Stand.", checked, { canCheck: true });
     case "Available":
       return view("accent", `Version ${state.availableVersion} ist verfügbar.`, checked, { canCheck: true, canInstall: true });
     case "Downloading":
-      return view("muted", `Version ${state.availableVersion} wird geladen …`, `${state.progress ?? 0} % – danach startet NewsPlug neu.`,
+      return view("muted", `Version ${state.availableVersion} wird geladen …`, `${state.progress ?? 0} % – danach startet Mitschnitt neu.`,
         { canCheck: false, busy: true, progress: state.progress ?? 0 });
     case "Ready":
-      return view("accent", "Update geladen – NewsPlug startet neu.", null, { canCheck: false, busy: true, progress: 100 });
+      return view("accent", "Update geladen – Mitschnitt startet neu.", null, { canCheck: false, busy: true, progress: 100 });
     case "Error":
       return view("warn", state.error ?? "Beim Update ist ein Fehler aufgetreten.", null, { canCheck: true, canInstall: Boolean(state.availableVersion) });
     default:

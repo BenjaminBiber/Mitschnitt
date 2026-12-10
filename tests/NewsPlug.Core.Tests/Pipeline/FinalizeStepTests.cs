@@ -13,7 +13,7 @@ namespace NewsPlug.Core.Tests.Pipeline;
 public sealed class FinalizeStepTests : TempDatabase, IDisposable
 {
     private const string Title = "Claude Code: Skills/Agents";
-    private const string ExportName = "NewsPlug 2026-03-01 – Claude Code Skills Agents.mp3";
+    private const string ExportName = "Mitschnitt 2026-03-01 – Claude Code Skills Agents.mp3";
 
     private readonly FakeTimeProvider _time = new(T0);
     private readonly string _root = Path.Combine(Path.GetTempPath(), "newsplug-tests", Guid.NewGuid().ToString("N"));
@@ -131,7 +131,7 @@ public sealed class FinalizeStepTests : TempDatabase, IDisposable
         Assert.Equal(RunStatus.Succeeded, result.FinalStatus);
         Assert.Equal("ältere Folge", File.ReadAllText(Path.Combine(Output, ExportName)));
         Assert.Equal("bleibt", File.ReadAllText(Path.Combine(Output, "fremd.txt")));
-        Assert.True(File.Exists(Path.Combine(Output, "NewsPlug 2026-03-01 – Claude Code Skills Agents (2).mp3")));
+        Assert.True(File.Exists(Path.Combine(Output, "Mitschnitt 2026-03-01 – Claude Code Skills Agents (2).mp3")));
         Assert.Equal(3, Directory.GetFiles(Output).Length);
     }
 

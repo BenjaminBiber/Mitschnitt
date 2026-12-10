@@ -9,7 +9,7 @@ namespace NewsPlug.App.Tray;
 
 /// <summary>
 /// Tray-Icon nach contracts/ui-contract.md › Tray: Linksklick öffnet das Hauptfenster; Kontextmenü „Öffnen“,
-/// „Folge jetzt erzeugen“, „Letzte Folge abspielen“, „NewsPlug aktiv“, „Nach Updates suchen“, „Beenden“;
+/// „Folge jetzt erzeugen“, „Letzte Folge abspielen“, „Mitschnitt aktiv“, „Nach Updates suchen“, „Beenden“;
 /// Tooltip und Icon-Zustand aus <see cref="TrayPresentation"/>.
 /// </summary>
 public sealed class TrayIconService : IDisposable
@@ -29,7 +29,7 @@ public sealed class TrayIconService : IDisposable
     /// <summary>„Letzte Folge abspielen“.</summary>
     public event EventHandler? PlayLatestRequested;
 
-    /// <summary>„NewsPlug aktiv“ umgeschaltet; Argument ist der neue Wert.</summary>
+    /// <summary>„Mitschnitt aktiv“ umgeschaltet; Argument ist der neue Wert.</summary>
     public event EventHandler<bool>? EnabledToggled;
 
     /// <summary>„Nach Updates suchen“.</summary>
@@ -64,7 +64,7 @@ public sealed class TrayIconService : IDisposable
         _runNow = CreateItem("Folge jetzt erzeugen", () => RunNowRequested?.Invoke(this, EventArgs.Empty));
         _playLatest = CreateItem("Letzte Folge abspielen", () => PlayLatestRequested?.Invoke(this, EventArgs.Empty));
         _playLatest.IsEnabled = false;
-        _enabled = new MenuItem { Header = "NewsPlug aktiv", IsCheckable = true, IsChecked = true };
+        _enabled = new MenuItem { Header = "Mitschnitt aktiv", IsCheckable = true, IsChecked = true };
         _enabled.Click += (_, _) => EnabledToggled?.Invoke(this, _enabled.IsChecked);
 
         var menu = new ContextMenu();
@@ -79,7 +79,7 @@ public sealed class TrayIconService : IDisposable
 
         _icon = new TaskbarIcon
         {
-            ToolTipText = "NewsPlug",
+            ToolTipText = "Mitschnitt",
             ContextMenu = menu,
             MenuActivation = PopupActivationMode.RightClick,
             NoLeftClickDelay = true,

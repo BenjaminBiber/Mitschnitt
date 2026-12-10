@@ -12,7 +12,7 @@ import {
 } from "../settings-form.js";
 
 const FORM_TABS = new Set(["general", "schedule", "episode", "claude", "speech", "limits"]);
-const DEFAULT_PREVIEW_TEXT = "Hallo, das ist eine Hörprobe für NewsPlug. Klingt das gut?";
+const DEFAULT_PREVIEW_TEXT = "Hallo, das ist eine Hörprobe für Mitschnitt. Klingt das gut?";
 // Anfragen der Ersteinrichtung; antwortet die App darauf nicht, soll die Ansicht nicht lange warten.
 const QUICK_TIMEOUT_MS = 5000;
 const CLAUDE_CHECK_TIMEOUT_MS = 180000;
@@ -331,8 +331,8 @@ function generalFields(ctx, draft, invalidPaths, state) {
   const pick = state.folderPick;
   return [
     el("h2", {}, "Allgemein"),
-    checkbox(ctx, draft, "enabled", "NewsPlug aktiv", "Hauptschalter: aus heißt keine Läufe nach Zeitplan; Archiv und Player bleiben nutzbar."),
-    checkbox(ctx, draft, "autostart", "Mit Windows starten", "Startet NewsPlug beim Anmelden im Hintergrund."),
+    checkbox(ctx, draft, "enabled", "Mitschnitt aktiv", "Hauptschalter: aus heißt keine Läufe nach Zeitplan; Archiv und Player bleiben nutzbar."),
+    checkbox(ctx, draft, "autostart", "Mit Windows starten", "Startet Mitschnitt beim Anmelden im Hintergrund."),
     field("Ausgabeordner",
       el("div", { class: "field__row" },
         textInput(ctx, draft, "outputFolder", { placeholder: "leer = keine Kopie", invalid: invalidPaths.has("outputFolder") }),
@@ -387,7 +387,7 @@ function claudeFields(ctx, draft, invalidPaths, state) {
 
   return [
     el("h2", {}, "Claude"),
-    el("p", { class: "muted" }, "NewsPlug ruft ausschließlich den lokalen claude-Prozess mit dem gewählten Konto auf – kein API-Schlüssel."),
+    el("p", { class: "muted" }, "Mitschnitt ruft ausschließlich den lokalen claude-Prozess mit dem gewählten Konto auf – kein API-Schlüssel."),
     field("Konto", textInput(ctx, draft, "claude.profile", { list: "claude-profiles", placeholder: "standard" }),
       "„standard“ oder Name eines MCACC-Profils unter ~/.mcacc/profiles."),
     el("datalist", { id: "claude-profiles" }, profiles.map((name) => el("option", { value: name }))),
@@ -432,7 +432,7 @@ function speechFields(ctx, draft, invalidPaths) {
 function limitFields(ctx, draft, invalidPaths) {
   return [
     el("h2", {}, "Limits"),
-    el("p", { class: "muted" }, "Grenzen je Kalendermonat; ab der Warnschwelle meldet sich NewsPlug, am Limit wird nichts mehr verbraucht."),
+    el("p", { class: "muted" }, "Grenzen je Kalendermonat; ab der Warnschwelle meldet sich Mitschnitt, am Limit wird nichts mehr verbraucht."),
     el("div", { class: "field-grid" }, numberFields(ctx, draft, "limits", invalidPaths)),
   ];
 }

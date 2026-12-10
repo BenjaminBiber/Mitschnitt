@@ -42,7 +42,7 @@ export const onboardingView = {
     };
 
     return el("div", { class: "onboarding" },
-      el("p", { class: "muted" }, "Willkommen bei NewsPlug! Ein paar Angaben, dann erzeugt die App zweimal pro Woche deine KI-Folge. Vorher startet kein Lauf."),
+      el("p", { class: "muted" }, "Willkommen bei Mitschnitt! Ein paar Angaben, dann erzeugt die App zweimal pro Woche deine KI-Folge. Vorher startet kein Lauf."),
       el("ol", { class: "onboarding__steps", "aria-label": "Schritte" }, ONBOARDING_STEPS.map((entry, index) =>
         el("li", {
           class: `onboarding__step${index === wizard.step ? " onboarding__step--current" : ""}${index < wizard.step ? " onboarding__step--done" : ""}`,
@@ -79,7 +79,7 @@ function claudeStep(state, ctx, wizard) {
   const result = checkView(wizard.check?.profile === wizard.profile ? wizard.check : null);
   return el("div", { class: "onboarding__content" },
     el("h2", {}, "Claude-Konto wählen und prüfen"),
-    el("p", {}, "NewsPlug nutzt dein Claude-Abo über das lokale Programm claude. Wähle das Konto und prüfe, ob es antwortet."),
+    el("p", {}, "Mitschnitt nutzt dein Claude-Abo über das lokale Programm claude. Wähle das Konto und prüfe, ob es antwortet."),
     state.claudeProfiles?.status === "error"
       ? el("p", { class: "form-error" }, icon("error_outline"), `Konten nicht lesbar: ${state.claudeProfiles.error.message}`)
       : el("fieldset", { class: "onboarding__choices" }, el("legend", { class: "field__label" }, "Konto"),
@@ -121,7 +121,7 @@ function sourcesStep(state, ctx, wizard, data) {
 function projectsStep(state, ctx, wizard, data) {
   return el("div", { class: "onboarding__content" },
     el("h2", {}, "Projekte (optional)"),
-    el("p", {}, "Trägst du eigene Projektordner ein, schlägt jede Folge vor, wo eine Neuigkeit in deinen Projekten hilft. NewsPlug liest dazu nur einen gefilterten Ausschnitt – es baut oder startet nichts."),
+    el("p", {}, "Trägst du eigene Projektordner ein, schlägt jede Folge vor, wo eine Neuigkeit in deinen Projekten hilft. Mitschnitt liest dazu nur einen gefilterten Ausschnitt – es baut oder startet nichts."),
     el("p", { class: "muted" }, data.projects > 0
       ? `Eingetragen: ${data.projects} ${data.projects === 1 ? "Projekt" : "Projekte"}.`
       : "Noch keine Projekte. Du kannst sie nach der Einrichtung im Bereich „Projekte“ hinzufügen oder diesen Schritt überspringen."));

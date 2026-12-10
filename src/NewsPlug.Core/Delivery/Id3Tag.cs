@@ -6,7 +6,7 @@ namespace NewsPlug.Core.Delivery;
 public static class Id3Tag
 {
     /// <summary>Interpret im Tag.</summary>
-    public const string Artist = "NewsPlug";
+    public const string Artist = "Mitschnitt";
 
     /// <summary>MP3 mit neuem Tag; ein vorhandener ID3v2-Tag am Anfang wird ersetzt.</summary>
     public static byte[] WithTitle(byte[] mp3, string title)
