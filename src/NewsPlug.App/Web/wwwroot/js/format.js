@@ -1,0 +1,67 @@
+// Deutsche Formatierung für Datum, Dauer und Zahlen. Zeitzone ist die des Rechners, außer timeZone wird übergeben.
+
+const LOCALE = "de-DE";
+
+function toDate(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** "Di., 10.12.2026" */
+export function formatDate(value, { timeZone } = {}) {
+  const date = toDate(value);
+  if (!date) return "–";
+  return new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone }).format(date);
+}
+
+/** "Di., 10.12.2026, 06:00" */
+export function formatDateTime(value, { timeZone } = {}) {
+  const date = toDate(value);
+  if (!date) return "–";
+  return new Intl.DateTimeFormat(LOCALE, {
+    weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone,
+  }).format(date);
+}
+
+/** Sekunden als "6:12" bzw. "1:02:03". */
+export function formatDuration(seconds) {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return "–";
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** Millisekunden als "850 ms", "12 s" oder "3 min 5 s". */
+export function formatElapsed(ms) {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "–";
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const total = Math.round(ms / 1000);
+  if (total < 60) return `${total} s`;
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return s === 0 ? `${m} min` : `${m} min ${s} s`;
+}
+
+/** "12.345" bzw. "1.234,5" */
+export function formatNumber(value, { decimals = 0 } = {}) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "–";
+  return new Intl.NumberFormat(LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
+}
+
+/** Anteil 0..1 als "82 %". */
+export function formatPercent(ratio, { decimals = 0 } = {}) {
+  if (typeof ratio !== "number" || !Number.isFinite(ratio)) return "–";
+  return new Intl.NumberFormat(LOCALE, { style: "percent", minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(ratio);
+}
+
+/** Betrag in US-Dollar wie von Claude gemeldet: "0,42 $". */
+export function formatUsd(value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "–";
+  return new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+}
