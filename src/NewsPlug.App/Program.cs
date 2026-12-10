@@ -11,6 +11,7 @@ using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Bridge;
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
+using NewsPlug.Core.Interests;
 using NewsPlug.Core.Projects;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Settings;
@@ -113,6 +114,7 @@ public static class Program
         builder.Services.AddSingleton<EpisodeRepository>();
         builder.Services.AddSingleton<EpisodeTopicRepository>();
         builder.Services.AddSingleton<RatingRepository>();
+        builder.Services.AddSingleton<InterestRepository>();
         builder.Services.AddSingleton<RunCheckpointStore>();
         builder.Services.AddSingleton<RunLock>();
         builder.Services.AddSingleton<ProgressReporter>();
@@ -120,6 +122,7 @@ public static class Program
         builder.Services.AddSingleton<RunLauncher>();
         builder.Services.AddSingleton<RunDetails>();
         builder.Services.AddSingleton<EpisodeArchive>();
+        builder.Services.AddSingleton<InterestCatalog>();
         builder.Services.AddSingleton<AppStatusService>();
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
@@ -139,6 +142,11 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, ProjectsRemoveHandler>();
         builder.Services.AddSingleton<IBridgeHandler, ProjectsRefreshBriefHandler>();
         builder.Services.AddSingleton<IBridgeHandler, ProjectsSaveNotesHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsDeleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();

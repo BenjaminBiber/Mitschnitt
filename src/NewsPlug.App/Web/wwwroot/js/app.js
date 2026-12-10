@@ -5,20 +5,23 @@ import { createStore, idle, loadInto } from "./state.js";
 import { el, icon, emptyState, loadingState, errorState } from "./ui.js";
 import { applyFinished, applyProgress } from "./run-status.js";
 import { withoutEpisode } from "./episode-format.js";
+import { withInterest, withoutInterest } from "./interest-format.js";
 import { createPlayerCache } from "./player.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
 import { projectsView } from "./views/projects.js";
 import { withProject, withoutProject } from "./project-format.js";
+import { interestsView } from "./views/interests.js";
 
-const VIEWS = { overview: overviewView, episodes: episodesView, projects: projectsView };
+const VIEWS = { overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView };
 const NOTICE_MS = 6000;
 
 const bridge = createBridge(webviewTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   projects: idle(), projectBusy: false,
+  interests: idle(), interestForm: null,
 });
 
 const tabsNav = document.getElementById("tabs");
@@ -38,6 +41,7 @@ const actions = {
   loadEpisodes: () => loadInto(store, "episodes", () => bridge.request("episodes.list")),
   loadEpisode: (id) => loadInto(store, "episode", () => bridge.request("episodes.get", { id })),
   loadRun: (id) => loadInto(store, "run", () => bridge.request("runs.get", { id })),
+  loadInterests: () => loadInto(store, "interests", () => bridge.request("interests.list")),
 
   async startRun() {
     if (store.get().starting) return;
@@ -122,7 +126,55 @@ const actions = {
       notify("error", `Ordner nicht geöffnet: ${error.message}`);
     }
   },
+
+  openInterestForm: (id) => store.set({ interestForm: { id, draft: draftOf(id), busy: false, error: null } }),
+  closeInterestForm: () => store.get().interestForm && store.set({ interestForm: null }),
+
+  async toggleInterest(item, selected) {
+    try {
+      const { item: updated } = await bridge.request("interests.toggle", { id: item.id, selected });
+      replaceInterest(updated);
+    } catch (error) {
+      notify("error", `Thema nicht geändert: ${error.message}`);
+      if (error.code === "NOT_FOUND") actions.loadInterests();
+    }
+  },
+
+  async saveInterest({ id, name, description }) {
+    const form = store.get().interestForm;
+    if (!form || form.busy) return;
+    store.set({ interestForm: { ...form, draft: { name, description }, busy: true, error: null } });
+    try {
+      const { item } = await bridge.request(id === null ? "interests.add" : "interests.update", id === null ? { name, description } : { id, name, description });
+      store.set({ interestForm: null });
+      replaceInterest(item);
+      notify("idle", id === null ? `Thema „${item.name}“ angelegt.` : `Thema „${item.name}“ gespeichert.`);
+    } catch (error) {
+      const current = store.get().interestForm;
+      if (current) store.set({ interestForm: { ...current, busy: false, error: error.message } });
+      if (error.code === "NOT_FOUND") actions.loadInterests();
+    }
+  },
+
+  async deleteInterest(item) {
+    if (!window.confirm(`Thema „${item.name}“ löschen?`)) return;
+    try {
+      await bridge.request("interests.delete", { id: item.id });
+      store.set((s) => ({ interests: { ...s.interests, data: withoutInterest(s.interests.data, item.id) } }));
+      if (store.get().interestForm?.id === item.id) actions.closeInterestForm();
+      notify("idle", `Thema „${item.name}“ gelöscht.`);
+    } catch (error) {
+      notify("error", `Löschen fehlgeschlagen: ${error.message}`);
+      if (error.code === "NOT_FOUND") actions.loadInterests();
+    }
+  },
 };
+
+const draftOf = (id) => {
+  const item = store.get().interests.data?.items.find((entry) => entry.id === id);
+  return { name: item?.name ?? "", description: item?.description ?? "" };
+};
+const replaceInterest = (item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
 
 const players = createPlayerCache();
 const ctx = { bridge, store, actions, players };
