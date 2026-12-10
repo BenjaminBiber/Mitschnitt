@@ -10,13 +10,15 @@ import { createPlayerCache } from "./player.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
+import { usageView } from "./views/usage.js";
+import { warningAffects, warningText } from "./usage-format.js";
 import { projectsView } from "./views/projects.js";
 import { withProject, withoutProject } from "./project-format.js";
 import { interestsView } from "./views/interests.js";
 import { sourcesView } from "./views/sources.js";
 import { withSource, withoutSource } from "./source-format.js";
 
-const VIEWS = { overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView };
+const VIEWS = { overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView, usage: usageView };
 const NOTICE_MS = 6000;
 
 const bridge = createBridge(webviewTransport(window));
@@ -24,6 +26,7 @@ const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   projects: idle(), projectBusy: false,
   interests: idle(), interestForm: null, sources: idle(),
+  usage: idle(),
 });
 
 const tabsNav = document.getElementById("tabs");
@@ -43,6 +46,7 @@ const actions = {
   loadEpisodes: () => loadInto(store, "episodes", () => bridge.request("episodes.list")),
   loadEpisode: (id) => loadInto(store, "episode", () => bridge.request("episodes.get", { id })),
   loadRun: (id) => loadInto(store, "run", () => bridge.request("runs.get", { id })),
+  loadUsage: (month) => loadInto(store, "usage", () => bridge.request("usage.month", month ? { month } : undefined)),
   loadInterests: () => loadInto(store, "interests", () => bridge.request("interests.list")),
 
   async startRun() {
@@ -248,6 +252,13 @@ bridge.on("run.finished", (payload) => {
   actions.loadStatus();
   if (state.route?.tab === "episodes" && state.route.params.length === 0) actions.loadEpisodes();
   if (state.route?.tab === "overview" && state.run.data?.id === payload?.runId) actions.loadRun(payload.runId);
+});
+
+bridge.on("usage.warning", (payload) => {
+  const state = store.get();
+  notify("paused", warningText(payload));
+  // Ist der aktuelle Monat gerade sichtbar, zeigt die Ansicht den neuen Stand.
+  if (state.route?.tab === "usage" && warningAffects(state.usage.data, payload)) actions.loadUsage(state.route.params[0]);
 });
 
 let rendered = { key: null, deps: [] };

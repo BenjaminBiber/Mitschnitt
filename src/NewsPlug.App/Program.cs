@@ -133,6 +133,9 @@ public static class Program
         builder.Services.AddSingleton<UsageLedgerRepository>();
         builder.Services.AddSingleton<InterestCatalog>();
         builder.Services.AddSingleton(sp => CreateStatusService(sp));
+        builder.Services.AddSingleton(sp => new LimitPolicy(sp.GetRequiredService<SettingsStore>().Load().Limits));
+        builder.Services.AddSingleton<UsageLedger>();
+        builder.Services.AddSingleton<UsageMonthReader>();
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
         builder.Services.AddSingleton<IBridgeHandler, StatusGetHandler>();
@@ -142,6 +145,7 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, UsageMonthHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesListHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesAddHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
@@ -163,6 +167,7 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
+        builder.Services.AddSingleton<UsageEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
         builder.Services.AddSingleton<TrayIconService>();
         builder.Services.AddSingleton<TrayController>();
