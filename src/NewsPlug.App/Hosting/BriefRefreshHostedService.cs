@@ -12,7 +12,7 @@ namespace NewsPlug.App.Hosting;
 /// sonst stündlich für fällige Projekte (wöchentlich, <see cref="BriefService.IsDue"/>). Jede Aktualisierung hält
 /// das <see cref="ClaudeCallGate"/> und läuft daher nie parallel zu den Claude-Aufrufen eines Laufs.
 /// </summary>
-public sealed class BriefRefreshHostedService : BackgroundService
+public sealed class BriefRefreshHostedService : BackgroundService, IBriefRefreshQueue
 {
     private static readonly TimeSpan _checkInterval = TimeSpan.FromHours(1);
 
@@ -34,7 +34,7 @@ public sealed class BriefRefreshHostedService : BackgroundService
         _logger = logger;
     }
 
-    /// <summary>Fordert die Aktualisierung eines Projekts an (beim Eintragen oder auf Wunsch des Nutzers).</summary>
+    /// <inheritdoc />
     public void Request(long projectId, bool force = false) => _requests.Writer.TryWrite((projectId, force));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
