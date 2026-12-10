@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NewsPlug.Core.Bridge;
+using NewsPlug.Core.Storage.Repositories;
 
 namespace NewsPlug.Core.Tests.Bridge;
 
@@ -154,6 +155,33 @@ public sealed class BridgePayloadTests
     {
         var error = Assert.Throws<BridgeException>(() => BridgePayload.RequireBool(Parse(json), "selected"));
         Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
+
+    [Theory]
+    [InlineData("{\"value\":\"UP\"}", RatingValue.Up)]
+    [InlineData("{\"value\":\"DOWN\"}", RatingValue.Down)]
+    [InlineData("{\"value\":null}", null)]
+    public void Liest_Enum_oder_null(string json, RatingValue? expected)
+    {
+        Assert.Equal(expected, BridgePayload.RequireNullableEnum<RatingValue>(Parse(json), "value"));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"value\":\"up\"}")]
+    [InlineData("{\"value\":\"MAYBE\"}")]
+    [InlineData("{\"value\":1}")]
+    [InlineData("{\"value\":true}")]
+    public void Ungueltiges_Enum_ist_VALIDATION(string json)
+    {
+        var error = Assert.Throws<BridgeException>(() => BridgePayload.RequireNullableEnum<RatingValue>(Parse(json), "value"));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
+
+    [Fact]
+    public void Enum_ohne_payload_ist_VALIDATION()
+    {
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.RequireNullableEnum<RatingValue>(null, "value")).Code);
     }
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();

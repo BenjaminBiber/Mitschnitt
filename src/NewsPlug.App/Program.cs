@@ -19,6 +19,7 @@ using NewsPlug.Core.Projects;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Pipeline.Steps;
 using NewsPlug.Core.Scheduling;
+using NewsPlug.Core.Selection;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Sources;
 using NewsPlug.Core.Speech;
@@ -174,6 +175,9 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
+        builder.Services.AddSingleton<CandidateRepository>();
+        builder.Services.AddSingleton<InterestWeighting>();
+        builder.Services.AddSingleton<IBridgeHandler, RatingsSetHandler>();
         builder.Services.AddSingleton<SettingsEditor>();
         builder.Services.AddSingleton<SecretsEditor>();
         builder.Services.AddSingleton<PronunciationRepository>();

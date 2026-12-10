@@ -103,7 +103,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 ### Implementation for User Story 2
 
 - [x] T034 [US2] Bewertungslogik in `src/NewsPlug.Core/Selection/InterestWeighting.cs` (hoch +0,1, runter −0,15 auf alle zugeordneten Themen, Grenzen 0,2–2,0, Rücknahme bei Änderung über data-model.md › Bewertung.applied_delta, Interessenthema.weight) und Übergabe der letzten 30 Bewertungen an `PREFILTER`; Tests portiert aus Biber-News
-- [ ] T035 [US2] Bewertungsknöpfe in der Folgenansicht (`js/views/episodes.js`) und Bridge-Handler `ratings.set` in `src/NewsPlug.App/Web/Handlers/`
+- [x] T035 [US2] Bewertungsknöpfe in der Folgenansicht (`js/views/episodes.js`) und Bridge-Handler `ratings.set` in `src/NewsPlug.App/Web/Handlers/`
 - [x] T036 [US2] Bereich „Themen“: Bridge-Handler `interests.*` und `js/views/interests.js` (Kacheln an/aus, eigene Themen anlegen/bearbeiten/löschen, Gewicht anzeigen; data-model.md › Interessenthema.name eindeutig)
 - [x] T037 [US2] Ersteinrichtung: Bridge-Handler `onboarding.*`, `claude.profiles`, `claude.check`, `speech.voices`, `outputFolder.pick` und `js/views/onboarding.js` (Schritte aus contracts/ui-contract.md, mind. 3 Themen gemäß data-model.md › Interessenthema.selected, kein Lauf vor Abschluss; `PRECHECK` prüft `settings.onboardingCompleted`)
 
