@@ -53,6 +53,18 @@ Folgenkarte: `{id, runId, kind, title, hook, createdAt, durationSeconds?, topicC
 Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` bleibt `null`, bis der Zeitplan
 (`ScheduleCalculator`) angebunden ist.
 
+### Nutzdaten Verbrauch
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `usage.month` | `{month?}` (`YYYY-MM`, Ortszeit; ohne Angabe der aktuelle Monat) | `{month, currentMonth, claude: {calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs, runs: [{runId?, status?, startedAt?, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs, steps: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}]}]}, services: [{service, unit, used, limit, percent, warnAtPercent, warningReached}]}` |
+
+`claude.runs`: Läufe mit Aufrufen im Monat, neueste zuerst; Aufrufe ohne Lauf stehen zuletzt mit `runId` = `null`.
+`steps` in Pipeline-Reihenfolge, Form wie `usage` in `runs.get`. `services`: `ELEVENLABS` (`unit` `CREDITS`) und `X_API`
+(`unit` `USD`); `used` enthält offene Vormerkungen, `limit` ist der heutige Wert aus den Einstellungen, `percent` der Anteil
+in Prozent (nicht begrenzt, 0 bei Limit 0). Ungültiger `month` → `VALIDATION`. `usage.warning` `{service, percent}` kommt
+einmal je Monat und Dienst bei der Buchung, die die Warnschwelle erreicht (`percent` auf ganze Prozent abgerundet).
+
 ## Ereignisse
 
 `run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`
