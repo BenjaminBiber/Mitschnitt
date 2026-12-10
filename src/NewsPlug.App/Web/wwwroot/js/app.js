@@ -10,16 +10,19 @@ import { createPlayerCache } from "./player.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
+import { projectsView } from "./views/projects.js";
+import { withProject, withoutProject } from "./project-format.js";
 import { interestsView } from "./views/interests.js";
 import { sourcesView } from "./views/sources.js";
 import { withSource, withoutSource } from "./source-format.js";
 
-const VIEWS = { overview: overviewView, episodes: episodesView, interests: interestsView, sources: sourcesView };
+const VIEWS = { overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView };
 const NOTICE_MS = 6000;
 
 const bridge = createBridge(webviewTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
+  projects: idle(), projectBusy: false,
   interests: idle(), interestForm: null, sources: idle(),
 });
 
@@ -104,6 +107,54 @@ const actions = {
     }
   },
 
+  loadProjects: () => loadInto(store, "projects", () => bridge.request("projects.list")),
+
+  async addProject() {
+    if (store.get().projectBusy) return;
+    store.set({ projectBusy: true });
+    try {
+      const picked = await bridge.request("projects.pickFolder");
+      if (!picked?.path) return;
+      const project = await bridge.request("projects.add", { path: picked.path });
+      store.set((s) => ({ projects: { ...s.projects, data: withProject(s.projects.data, project) } }));
+      notify("idle", `Projekt „${project.name}“ eingetragen – der Steckbrief entsteht im Hintergrund.`);
+    } catch (error) {
+      notify("error", `Projekt nicht eingetragen: ${error.message}`);
+    } finally {
+      store.set({ projectBusy: false });
+    }
+  },
+
+  async saveProjectNotes(id, notes) {
+    try {
+      const project = await bridge.request("projects.saveNotes", { id, notes });
+      store.set((s) => ({ projects: { ...s.projects, data: withProject(s.projects.data, project) } }));
+      notify("idle", "Notizen gespeichert.");
+    } catch (error) {
+      notify("error", `Notizen nicht gespeichert: ${error.message}`);
+    }
+  },
+
+  async refreshBrief(id) {
+    try {
+      await bridge.request("projects.refreshBrief", { id });
+      notify("running", "Steckbrief wird aktualisiert.");
+    } catch (error) {
+      notify("error", `Aktualisierung nicht gestartet: ${error.message}`);
+    }
+  },
+
+  async removeProject(id, name) {
+    if (!window.confirm(`Projekt „${name}“ entfernen? Steckbrief und Notizen werden gelöscht, bestehende Folgen bleiben.`)) return;
+    try {
+      await bridge.request("projects.remove", { id });
+      store.set((s) => ({ projects: { ...s.projects, data: withoutProject(s.projects.data, id) } }));
+      notify("idle", `Projekt „${name}“ entfernt.`);
+    } catch (error) {
+      notify("error", `Entfernen fehlgeschlagen: ${error.message}`);
+    }
+  },
+
   async openFolder(id) {
     try {
       await bridge.request("episodes.openFolder", { id });
@@ -174,6 +225,9 @@ const router = createRouter(window, (route) => {
 });
 
 bridge.on("navigate", (payload) => payload?.route && router.navigate(payload.route));
+bridge.on("brief.updated", () => {
+  if (store.get().route?.tab === "projects") actions.loadProjects();
+});
 bridge.on("run.progress", (payload) => {
   const status = store.get().status;
   if (status.data) store.set({ status: { ...status, data: applyProgress(status.data, payload) } });

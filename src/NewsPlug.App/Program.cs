@@ -12,6 +12,7 @@ using NewsPlug.Core.Bridge;
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Interests;
+using NewsPlug.Core.Projects;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Sources;
@@ -141,6 +142,15 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();
+        builder.Services.AddSingleton<ProjectRepository>();
+        // Ohne registrierte IBriefRefreshQueue meldet „Jetzt aktualisieren“ UNAVAILABLE.
+        builder.Services.AddSingleton(sp => new ProjectCatalog(sp.GetRequiredService<ProjectRepository>(), sp.GetService<IBriefRefreshQueue>()));
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsPickFolderHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsRemoveHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsRefreshBriefHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsSaveNotesHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsListHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsAddHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
