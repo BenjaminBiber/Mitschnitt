@@ -1,0 +1,73 @@
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using NewsPlug.Core.Pipeline;
+
+namespace NewsPlug.App.Hosting;
+
+/// <summary>
+/// Führt Läufe außerhalb des UI-Threads aus. Beim Start wird ein offener Lauf (<c>RUNNING</c>/<c>PAUSED</c>) am letzten
+/// Checkpoint fortgesetzt; erst danach meldet <see cref="Ready"/>, damit der Zeitplan nicht parallel nachholt.
+/// </summary>
+public sealed class PipelineHostedService : BackgroundService
+{
+    private readonly RunOrchestrator _orchestrator;
+    private readonly ILogger<PipelineHostedService> _logger;
+    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private CancellationToken _stopping;
+
+    public PipelineHostedService(RunOrchestrator orchestrator, ILogger<PipelineHostedService> logger)
+    {
+        _orchestrator = orchestrator;
+        _logger = logger;
+    }
+
+    /// <summary>Abgeschlossen, sobald der offene Lauf vom letzten App-Ende geprüft und gegebenenfalls gestartet ist.</summary>
+    public Task Ready => _ready.Task;
+
+    /// <summary>In diesem Prozess läuft gerade ein Lauf.</summary>
+    public bool IsBusy => _orchestrator.IsBusy;
+
+    /// <summary>Startet einen Lauf im Hintergrund; false, wenn schon einer läuft.</summary>
+    public bool TryStart(RunRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (_orchestrator.IsBusy)
+        {
+            return false;
+        }
+
+        _ = Task.Run(() => RunAsync(() => _orchestrator.StartAsync(request, _stopping)));
+        return true;
+    }
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _stopping = stoppingToken;
+        return Task.Run(async () =>
+        {
+            // Erst nach dem fortgesetzten Lauf plant der Zeitplan; so entsteht kein zweiter Lauf daneben.
+            await RunAsync(() => _orchestrator.ResumeAsync(stoppingToken)).ConfigureAwait(false);
+            _ready.TrySetResult();
+        }, CancellationToken.None);
+    }
+
+    private async Task RunAsync(Func<Task<RunStartResult>> run)
+    {
+        try
+        {
+            var result = await run().ConfigureAwait(false);
+            if (result.Status == RunStartStatus.Completed)
+            {
+                _logger.LogInformation("Lauf {RunId} abgeschlossen: {Status}.", result.RunId, result.FinalStatus);
+            }
+        }
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        {
+            _logger.LogInformation("Lauf beim Beenden unterbrochen; er wird beim nächsten Start fortgesetzt.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lauf ist abgestürzt.");
+        }
+    }
+}

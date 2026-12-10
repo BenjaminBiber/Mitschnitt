@@ -26,6 +26,10 @@ public sealed class RunRepository(Database database) : RepositoryBase(database)
     /// <summary>Der zuletzt begonnene Lauf oder null.</summary>
     public Run? GetLatest() => QuerySingle($"SELECT {Columns} FROM runs ORDER BY started_at DESC, id DESC LIMIT 1;", Map);
 
+    /// <summary>Der jüngste Termin, für den ein Lauf angelegt wurde, oder null.</summary>
+    public DateTimeOffset? GetLatestScheduledFor() =>
+        Scalar("SELECT MAX(scheduled_for) FROM runs;") is string text ? DbValue.ToTime(text) : null;
+
     /// <summary>Die letzten <paramref name="limit"/> Läufe, neueste zuerst.</summary>
     public IReadOnlyList<Run> ListRecent(int limit) =>
         Query($"SELECT {Columns} FROM runs ORDER BY started_at DESC, id DESC LIMIT $limit;", Map, ("$limit", limit));
