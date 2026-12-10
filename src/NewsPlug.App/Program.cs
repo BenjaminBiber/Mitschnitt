@@ -9,7 +9,13 @@ using NewsPlug.App.Web;
 using NewsPlug.App.Web.Handlers;
 using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Bridge;
+using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
+using NewsPlug.Core.Pipeline;
+using NewsPlug.Core.Settings;
+using NewsPlug.Core.Storage;
+using NewsPlug.Core.Storage.Repositories;
+using NewsPlug.Core.Storage.Seed;
 using Serilog;
 using Serilog.Events;
 using Velopack;
@@ -97,9 +103,34 @@ public static class Program
 
         builder.Services.AddSingleton(paths);
         builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton(new SettingsStore(paths.Settings));
+        builder.Services.AddSingleton(_ => OpenDatabase(paths));
+        builder.Services.AddSingleton<RunRepository>();
+        builder.Services.AddSingleton<RunStepRepository>();
+        builder.Services.AddSingleton<ClaudeCallRepository>();
+        builder.Services.AddSingleton<EpisodeRepository>();
+        builder.Services.AddSingleton<EpisodeTopicRepository>();
+        builder.Services.AddSingleton<RatingRepository>();
+        builder.Services.AddSingleton<RunCheckpointStore>();
+        builder.Services.AddSingleton<RunLock>();
+        builder.Services.AddSingleton<ProgressReporter>();
+        builder.Services.AddSingleton<RunOrchestrator>();
+        builder.Services.AddSingleton<RunLauncher>();
+        builder.Services.AddSingleton<RunDetails>();
+        builder.Services.AddSingleton<EpisodeArchive>();
+        builder.Services.AddSingleton<AppStatusService>();
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, StatusGetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, RunStartHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, RunsGetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, EpisodesListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
         builder.Services.AddSingleton<WebViewHost>();
+        builder.Services.AddSingleton<RunEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
         builder.Services.AddSingleton<TrayIconService>();
         builder.Services.AddSingleton<TrayNotifier>();
@@ -107,5 +138,13 @@ public static class Program
         builder.Services.AddSingleton<ISecretStore, DpapiSecretStore>();
         builder.Services.AddSingleton<IPowerEvents, PowerEvents>();
         return builder.Build();
+    }
+
+    private static Database OpenDatabase(AppPaths paths)
+    {
+        var database = new Database(paths.Database);
+        database.Initialize();
+        new DatabaseSeeder(database).Apply();
+        return database;
     }
 }
