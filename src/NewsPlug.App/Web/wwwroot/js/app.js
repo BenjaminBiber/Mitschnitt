@@ -77,6 +77,20 @@ const actions = {
     }
   },
 
+  async retryRun() {
+    if (store.get().starting) return;
+    store.set({ starting: true });
+    try {
+      const result = await bridge.request("run.retry");
+      notify("running", result?.result === "resumed" ? "Lauf wird jetzt fortgesetzt." : "Neuer Lauf gestartet – der Fortschritt steht hier oben.");
+    } catch (error) {
+      notify("error", error.code === "CONFLICT" ? error.message : `Lauf nicht angestoßen: ${error.message}`);
+    } finally {
+      store.set({ starting: false });
+      actions.loadStatus();
+    }
+  },
+
   async deleteEpisode(id, title) {
     if (!window.confirm(`Folge „${title}“ aus dem Archiv löschen? Die Kopie im Ausgabeordner bleibt erhalten.`)) return;
     try {

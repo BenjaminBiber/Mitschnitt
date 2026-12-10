@@ -73,8 +73,43 @@ public sealed class RunLauncher : IDisposable
             }
 
             var request = new RunRequest { Trigger = trigger, CollectSince = CollectSince() };
-            _current = Task.Run(() => RunAsync(request));
+            _current = Task.Run(() => RunAsync(token => _orchestrator.StartAsync(request, token)));
             return true;
+        }
+    }
+
+    /// <summary>
+    /// „Lauf erneut anstoßen“: ein pausierter Lauf versucht es sofort wieder, ein offener Lauf ohne Ausführung wird am
+    /// Checkpoint fortgesetzt; ist kein Lauf aktiv (letzter abgebrochen oder blockiert), startet ein neuer manueller Lauf.
+    /// </summary>
+    public RunRetryResult TryRetry()
+    {
+        lock (_gate)
+        {
+            if (_stopping.IsCancellationRequested)
+            {
+                return RunRetryResult.Busy;
+            }
+
+            if (_orchestrator.RetryNow())
+            {
+                return RunRetryResult.Resumed;
+            }
+
+            if (!_current.IsCompleted || _orchestrator.IsBusy)
+            {
+                return RunRetryResult.Busy;
+            }
+
+            if (_runs.GetActive() is not null)
+            {
+                _current = Task.Run(() => RunAsync(token => _orchestrator.ResumeAsync(token)));
+                return RunRetryResult.Resumed;
+            }
+
+            var request = new RunRequest { Trigger = RunTrigger.Manual, CollectSince = CollectSince() };
+            _current = Task.Run(() => RunAsync(token => _orchestrator.StartAsync(request, token)));
+            return RunRetryResult.Started;
         }
     }
 
@@ -105,11 +140,11 @@ public sealed class RunLauncher : IDisposable
         }
     }
 
-    private async Task RunAsync(RunRequest request)
+    private async Task RunAsync(Func<CancellationToken, Task<RunStartResult>> run)
     {
         try
         {
-            var result = await _orchestrator.StartAsync(request, _stopping.Token).ConfigureAwait(false);
+            var result = await run(_stopping.Token).ConfigureAwait(false);
             if (result.Status == RunStartStatus.Busy)
             {
                 _logger.LogInformation("Lauf nicht gestartet, Lauf {RunId} ist schon aktiv.", result.RunId);

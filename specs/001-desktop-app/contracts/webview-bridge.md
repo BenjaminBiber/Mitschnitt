@@ -23,7 +23,7 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Bereich | Typen |
 |---|---|
 | Status | `status.get` (nächster Termin, aktiver Lauf, Hauptschalter, Claude-Prüfung) |
-| Lauf | `run.start` (→ `CONFLICT` wenn aktiv), `run.retry`, `runs.list`, `runs.get` (Schritte, Hinweise, Verbrauch) |
+| Lauf | `run.start` (→ `CONFLICT` wenn aktiv), `run.retry` („Lauf erneut anstoßen“: pausierter oder offener Lauf versucht es sofort am Checkpoint → `{result: "resumed"}`; ohne aktiven Lauf, z. B. nach `FAILED`/`BLOCKED`, neuer manueller Lauf → `{result: "started"}`; arbeitet ein Lauf gerade oder fehlt die Ersteinrichtung → `CONFLICT`), `runs.list`, `runs.get` (Schritte, Hinweise, Verbrauch) |
 | Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.newsplug.invalid/…`), `episodes.delete`, `episodes.openFolder` |
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` (`value` muss vorhanden sein, `null` nimmt die Bewertung zurück; Antwort `{episodeTopicId, rating}`; unbekanntes Thema → `NOT_FOUND`, ungültiger Wert → `VALIDATION`) |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |

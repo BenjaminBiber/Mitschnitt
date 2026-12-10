@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Storage.Repositories;
 
 namespace NewsPlug.Core.Pipeline;
@@ -9,6 +10,8 @@ namespace NewsPlug.Core.Pipeline;
 /// Schritte mit Checkpoint <c>DONE</c>/<c>SKIPPED</c> werden bei Fortsetzung übersprungen. Bei Abo-Limit oder fehlendem Netz
 /// wird der Lauf <c>PAUSED</c> und nach der Wartezeit aus <see cref="RunPausePolicy"/> am Checkpoint fortgesetzt.
 /// Wird der Aufruf abgebrochen (App-Ende), bleibt der Lauf aktiv und wird mit <see cref="ResumeAsync"/> fortgesetzt.
+/// Abbruch, Blockade und Pause werden benachrichtigt (contracts/ui-contract.md › Benachrichtigungen); <see cref="RetryNow"/>
+/// beendet eine Pause vorzeitig.
 /// </summary>
 public sealed class RunOrchestrator
 {
@@ -23,6 +26,10 @@ public sealed class RunOrchestrator
     private readonly RunPausePolicy _pausePolicy;
     private readonly TimeProvider _time;
     private readonly ILogger<RunOrchestrator> _logger;
+    private readonly INotifier? _notifier;
+    private readonly Lock _wakeGate = new();
+    private CancellationTokenSource? _wake;
+    private RunPauseReason? _pausedFor;
 
     /// <summary>Erstellt den Orchestrator; <paramref name="steps"/> werden nach <see cref="PipelineSteps.Order"/> sortiert.</summary>
     /// <exception cref="ArgumentException">Unbekannter oder doppelter Schrittname.</exception>
@@ -34,7 +41,8 @@ public sealed class RunOrchestrator
         ProgressReporter progress,
         RunPausePolicy? pausePolicy = null,
         TimeProvider? time = null,
-        ILogger<RunOrchestrator>? logger = null)
+        ILogger<RunOrchestrator>? logger = null,
+        INotifier? notifier = null)
     {
         ArgumentNullException.ThrowIfNull(steps);
         _steps = Order(steps);
@@ -45,10 +53,32 @@ public sealed class RunOrchestrator
         _pausePolicy = pausePolicy ?? new RunPausePolicy();
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<RunOrchestrator>.Instance;
+        _notifier = notifier;
     }
 
     /// <summary>In diesem Prozess wird gerade ein Lauf ausgeführt.</summary>
     public bool IsBusy => _lock.IsHeld;
+
+    /// <summary>
+    /// Beendet die Wartezeit eines angehaltenen Laufs, damit er sofort einen neuen Versuch macht („Lauf erneut anstoßen“,
+    /// Netz wieder da).
+    /// </summary>
+    /// <param name="reason">Nur eine Pause aus diesem Grund beenden; null für jede.</param>
+    /// <returns>true, wenn in diesem Prozess ein Lauf pausiert war und jetzt fortgesetzt wird.</returns>
+    public bool RetryNow(RunPauseReason? reason = null)
+    {
+        lock (_wakeGate)
+        {
+            if (_wake is null || (reason is not null && reason != _pausedFor))
+            {
+                return false;
+            }
+
+            _wake.Cancel();
+            _wake = null;
+            return true;
+        }
+    }
 
     /// <summary>Legt einen neuen Lauf an und führt ihn bis zum Ende aus, Pausen eingeschlossen.</summary>
     /// <returns><see cref="RunStartStatus.Busy"/>, wenn schon ein Lauf aktiv ist (im Prozess oder in der Datenbank).</returns>
@@ -119,6 +149,7 @@ public sealed class RunOrchestrator
     private async Task<RunStatus> ExecuteAsync(long runId, CancellationToken cancellationToken)
     {
         DateTimeOffset? offlineSince = null;
+        RunPauseReason? notifiedPause = null;
         while (true)
         {
             _runs.SetStatus(runId, RunStatus.Running);
@@ -126,13 +157,23 @@ public sealed class RunOrchestrator
             var notes = new RunNotes(_runs, runId, run.Notes);
             try
             {
-                var status = await RunStepsAsync(run, notes, cancellationToken).ConfigureAwait(false);
-                return Finish(runId, status, null);
+                // Kommt der Lauf nach einer Pause weiter, wird eine spätere Pause wieder gemeldet.
+                var (status, failedStep, failure) = await RunStepsAsync(run, notes, () => notifiedPause = null, cancellationToken)
+                    .ConfigureAwait(false);
+                var finalStatus = Finish(runId, status, failure);
+                if (status == RunStatus.Failed)
+                {
+                    Notify(RunNotifications.Failed(runId, failedStep, failure ?? "unbekannte Ursache"));
+                }
+
+                return finalStatus;
             }
             catch (RunBlockedException ex)
             {
                 notes.Add(ex.Message);
-                return Finish(runId, RunStatus.Blocked, ex.Message);
+                var status = Finish(runId, RunStatus.Blocked, ex.Message);
+                Notify(RunNotifications.Blocked(runId, ex.Message, ex.LoginRequired, _runs.Get(runId)?.ClaudeProfile));
+                return status;
             }
             catch (RunPauseException ex)
             {
@@ -142,15 +183,21 @@ public sealed class RunOrchestrator
                 {
                     const string message = "Seit drei Stunden kein Netz – der Lauf wird wie ein verpasster Termin behandelt.";
                     notes.Add(message);
-                    return Finish(runId, RunStatus.Failed, message);
+                    var status = Finish(runId, RunStatus.Failed, message);
+                    Notify(RunNotifications.Failed(runId, null, message));
+                    return status;
                 }
 
-                await PauseAsync(runId, ex, cancellationToken).ConfigureAwait(false);
+                // Je Pause eine Meldung, nicht bei jedem neuen Versuch.
+                var notify = notifiedPause != ex.Reason;
+                notifiedPause = ex.Reason;
+                await PauseAsync(runId, ex, notify, cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
-    private async Task<RunStatus> RunStepsAsync(Run run, RunNotes notes, CancellationToken cancellationToken)
+    private async Task<(RunStatus Status, string? FailedStep, string? Failure)> RunStepsAsync(
+        Run run, RunNotes notes, Action stepDone, CancellationToken cancellationToken)
     {
         for (var index = 0; index < _steps.Count; index++)
         {
@@ -193,8 +240,10 @@ public sealed class RunOrchestrator
             if (result.Kind == StepResultKind.Failed)
             {
                 notes.Add($"{step.Name}: {result.Message}");
-                return RunStatus.Failed;
+                return (RunStatus.Failed, step.Name, result.Message);
             }
+
+            stepDone();
 
             if (result.Kind == StepResultKind.Nothing)
             {
@@ -207,22 +256,62 @@ public sealed class RunOrchestrator
 
         if (_checkpoints.List(run.Id).Any(c => c.Status == RunStepStatus.Skipped && c.Error == NothingReason))
         {
-            return RunStatus.Nothing;
+            return (RunStatus.Nothing, null, null);
         }
 
-        return notes.Items.Count > 0 ? RunStatus.Partial : RunStatus.Succeeded;
+        return (notes.Items.Count > 0 ? RunStatus.Partial : RunStatus.Succeeded, null, null);
     }
 
-    private async Task PauseAsync(long runId, RunPauseException pause, CancellationToken cancellationToken)
+    private async Task PauseAsync(long runId, RunPauseException pause, bool notify, CancellationToken cancellationToken)
     {
         _runs.SetStatus(runId, RunStatus.Paused);
         var retryAfter = _pausePolicy.RetryAfter(pause.Reason);
         _logger.LogWarning("Lauf {RunId} angehalten ({Reason}), neuer Versuch in {RetryAfter}.", runId, pause.Reason, retryAfter);
 
-        // Die Wartezeit läuft ab jetzt, bevor jemand über die Pause informiert wird.
-        var delay = Task.Delay(retryAfter, _time, cancellationToken);
-        Report(runId, RunStatus.Paused, null, null, pause.Message);
-        await delay.ConfigureAwait(false);
+        using var wake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        lock (_wakeGate)
+        {
+            _wake = wake;
+            _pausedFor = pause.Reason;
+        }
+
+        try
+        {
+            // Die Wartezeit läuft ab jetzt, bevor jemand über die Pause informiert wird.
+            var delay = Task.Delay(retryAfter, _time, wake.Token);
+            Report(runId, RunStatus.Paused, null, null, pause.Message);
+            if (notify)
+            {
+                Notify(RunNotifications.Paused(runId, pause.Reason));
+            }
+
+            await delay.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("Lauf {RunId} wird vorzeitig fortgesetzt.", runId);
+        }
+        finally
+        {
+            lock (_wakeGate)
+            {
+                _wake = null;
+                _pausedFor = null;
+            }
+        }
+    }
+
+    private void Notify(Notification notification)
+    {
+        try
+        {
+            _notifier?.Show(notification);
+        }
+        catch (Exception ex)
+        {
+            // Eine fehlgeschlagene Benachrichtigung darf den Lauf nicht stören.
+            _logger.LogWarning(ex, "Benachrichtigung „{Title}“ nicht gezeigt.", notification.Title);
+        }
     }
 
     private RunStatus Finish(long runId, RunStatus status, string? message)

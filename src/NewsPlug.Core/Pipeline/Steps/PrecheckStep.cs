@@ -57,7 +57,9 @@ public sealed class PrecheckStep(SettingsStore settings, IClaudeCheck claude, IN
 
         if (!check.Ok)
         {
-            throw new RunBlockedException(check.Hint is null ? check.Message : $"{check.Message} {check.Hint}");
+            throw new RunBlockedException(
+                check.Hint is null ? check.Message : $"{check.Message} {check.Hint}",
+                check.Status == nameof(ClaudeOutcomeKind.Auth));
         }
 
         return StepResult.Done(JsonSerializer.Serialize(new { version = check.Version, profile = check.Profile }));
