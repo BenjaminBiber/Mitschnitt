@@ -4,6 +4,7 @@
 import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js";
 import { buildRoute } from "../router.js";
 import { safeMediaUrl } from "../episode-format.js";
+import { renderAbout } from "./about.js";
 import {
   SETTINGS_TABS, DAYS, MODEL_STEPS, MODEL_SUGGESTIONS, SPEECH_STYLES, SPEECH_PROVIDERS, NUMBER_FIELDS,
   settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, tabOfPath, serverErrors, isDirty,
@@ -12,7 +13,7 @@ import {
 
 const FORM_TABS = new Set(["general", "schedule", "episode", "claude", "speech", "limits"]);
 const DEFAULT_PREVIEW_TEXT = "Hallo, das ist eine Hörprobe für NewsPlug. Klingt das gut?";
-// Anfragen der Ersteinrichtung und der Updates; antwortet die App darauf nicht, soll die Ansicht nicht lange warten.
+// Anfragen der Ersteinrichtung; antwortet die App darauf nicht, soll die Ansicht nicht lange warten.
 const QUICK_TIMEOUT_MS = 5000;
 const CLAUDE_CHECK_TIMEOUT_MS = 180000;
 const FOLDER_PICK_TIMEOUT_MS = 600000;
@@ -25,7 +26,7 @@ const TAB_KEYS = {
   speech: ["preview", "pronunciations"],
   access: ["secrets"],
   limits: [],
-  about: ["version", "updateCheck"],
+  about: ["update"],
 };
 
 const ready = (data) => ({ status: "ready", data, error: null });
@@ -48,6 +49,7 @@ export const settingsView = {
     if (tab === "access") loadSecrets(ctx);
     if (tab === "speech") loadPronunciations(ctx);
     if (tab === "claude" && !state.claudeProfiles) loadClaudeProfiles(ctx);
+    if (tab === "about") ctx.actions.loadUpdate();
   },
 
   render(state, ctx) {
@@ -57,7 +59,7 @@ export const settingsView = {
       message(state.settingsMessage),
       FORM_TABS.has(tab) ? formTab(tab, state, ctx) : null,
       tab === "access" ? accessTab(state, ctx) : null,
-      tab === "about" ? aboutTab(state, ctx) : null);
+      tab === "about" ? renderAbout(state, ctx) : null);
   },
 };
 
@@ -219,15 +221,6 @@ async function pickOutputFolder(ctx) {
     store.set({ folderPick: ready(result) });
   } catch (error) {
     store.set({ folderPick: failed(null, error) });
-  }
-}
-
-async function checkUpdates(ctx) {
-  ctx.store.set({ updateCheck: loading(null) });
-  try {
-    ctx.store.set({ updateCheck: ready(await ctx.bridge.request("update.check", undefined, { timeoutMs: 60000 })) });
-  } catch (error) {
-    ctx.store.set({ updateCheck: failed(null, error) });
   }
 }
 
@@ -549,26 +542,3 @@ function secretRow(entry, ctx) {
       entry.isSet ? el("button", { class: "button button--danger", type: "button", onclick: () => clearSecret(ctx, entry.service, entry.label) }, "Entfernen") : null));
 }
 
-// ---------- Über/Updates ----------
-
-function aboutTab(state, ctx) {
-  const version = state.version?.status === "ready" ? state.version.data.version : null;
-  const update = state.updateCheck;
-  let line = null;
-  if (update?.status === "loading") line = el("p", { class: "check-result", role: "status" }, icon("hourglass_empty"), "Suche nach Updates …");
-  else if (update?.status === "error") line = el("p", { class: "check-result check-result--error", role: "alert" }, icon("error_outline"), `Update-Suche nicht möglich: ${update.error.message}`);
-  else if (update?.status === "ready") line = el("p", { class: "check-result check-result--ok", role: "status" }, icon("check_circle"), updateText(update.data));
-  return el("section", { class: "section" },
-    el("h2", {}, "Über NewsPlug"),
-    el("p", {}, "Private KI-Neuigkeiten als deutscher Podcast, zweimal pro Woche."),
-    el("p", {}, version ? `Version ${version}` : "Version unbekannt"),
-    el("div", { class: "field__row" },
-      el("button", { class: "button button--secondary", type: "button", disabled: update?.status === "loading", onclick: () => checkUpdates(ctx) }, icon("system_update"), "Nach Updates suchen"),
-      line));
-}
-
-function updateText(result) {
-  if (result?.message) return result.message;
-  if (result?.available || result?.version) return `Version ${result.version ?? "neu"} ist verfügbar.`;
-  return "NewsPlug ist aktuell.";
-}

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NewsPlug.App.Platform;
 using NewsPlug.App.Shell;
 using NewsPlug.App.Tray;
+using NewsPlug.App.Updates;
 using NewsPlug.App.Web;
 using NewsPlug.App.Web.Handlers;
 using NewsPlug.Core.Abstractions;
@@ -21,6 +22,7 @@ using NewsPlug.Core.Speech;
 using NewsPlug.Core.Storage;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Storage.Seed;
+using NewsPlug.Core.Updates;
 using NewsPlug.Core.Usage;
 using Serilog;
 using Serilog.Events;
@@ -188,6 +190,15 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
+        builder.Services.AddSingleton<IUpdateClient, UpdateService>();
+        builder.Services.AddSingleton(sp => new UpdateCoordinator(
+            sp.GetRequiredService<IUpdateClient>(),
+            AppVersion.Current,
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<UpdateCoordinator>>()));
+        builder.Services.AddSingleton<IBridgeHandler, UpdateGetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, UpdateCheckHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, UpdateInstallHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
         builder.Services.AddSingleton<UsageEventForwarder>();
