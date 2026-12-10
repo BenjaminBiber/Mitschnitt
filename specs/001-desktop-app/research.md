@@ -92,8 +92,8 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   `claude`-Aufruf (Modell mittel, `--tools "WebSearch,WebFetch"`), der höchstens 5 Suchen macht und
   Fundstücke als JSON liefert (`url`, `title`, `text`, `publishedAt`, `author`, `engagement?`). Die
   App übernimmt nur Fundstücke, deren URL zur Plattform passt (`reddit.com`, `x.com`, `twitter.com`)
-  und deren Datum im Aktualitätsfenster liegt; ohne Datum gilt ein Fundstück als ungeprüft und wird
-  nur mit weiterem Beleg übernommen. Sind Reddit-API-Zugangsdaten eingetragen, nutzt die App statt der
+  und deren Datum im Aktualitätsfenster liegt; ohne lesbares Datum gilt ein Fundstück als ungeprüft und
+  wird verworfen (`WebSearchSource`; ein weiterer Beleg kann nur über eine andere Quelle kommen). Sind Reddit-API-Zugangsdaten eingetragen, nutzt die App statt der
   Websuche OAuth `client_credentials` und `oauth.reddit.com/r/<name>/top?t=week` (wie Biber-News).
 - **Rationale**: Reddit sperrt anonyme Feeds (Prüfung 2026-12-08: 404/429/403); X-API kostet.
   Ein Aufruf je Quelle macht den X-Fallback je Quelle möglich (Klärung Q10).
@@ -121,8 +121,12 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
     optionaler Token (DPAPI); Wert = Sterne.
   - YouTube: öffentlicher Kanal-Feed `https://www.youtube.com/feeds/videos.xml?channel_id=<id>`
     (kein API-Schlüssel); Titel + Beschreibung.
-  - Feeds: RSS/Atom über `System.ServiceModel.Syndication`; Cursor `{since, seen[200]}`.
-  - Seitenbeobachtung (z. B. `anthropic.com/news`): Links desselben Hosts, erster Abruf = Grundlinie.
+  - Feeds: RSS 2.0/Atom über einen eigenen `XDocument`-Leser (`FeedReader`, ohne zusätzliches Paket; liest auch
+    den YouTube-Feed); Cursor `{since, seen[200]}`.
+  - Seitenbeobachtung (z. B. `anthropic.com/news`): Links desselben Hosts, erster Abruf = Grundlinie;
+    Cursor `{seen:[…]}` = alle Links der zuletzt gelesenen Seite.
+  - Cursor HN `{since:<created_at_i>}`, GitHub `{since:"yyyy-MM-dd"}` (Tag des letzten Abrufs); ohne Cursor
+    7 Tage zurück.
   - Vorschaubild: `og:image`/`twitter:image` aus dem HTML-Kopf der Hauptquelle; gespeichert wird
     nur die URL, das Bild lädt die Oberfläche direkt von der Quelle.
 - **Rationale**: Bewährte Endpunkte aus Biber-News; YouTube per RSS spart einen Schlüssel.
