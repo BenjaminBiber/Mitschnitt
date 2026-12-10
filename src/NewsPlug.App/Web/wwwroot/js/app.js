@@ -30,9 +30,9 @@ const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   projects: idle(), projectBusy: false,
   interests: idle(), interestForm: null, sources: idle(),
-  usage: idle(),
+  usage: idle(), update: idle(),
   settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
-  preview: null, previewText: null, claudeCheck: null, claudeProfiles: null, folderPick: null, updateCheck: null,
+  preview: null, previewText: null, claudeCheck: null, claudeProfiles: null, folderPick: null,
 });
 
 const tabsNav = document.getElementById("tabs");
@@ -173,6 +173,26 @@ const actions = {
     }
   },
 
+  loadUpdate: () => loadInto(store, "update", () => bridge.request("update.get")),
+
+  async checkUpdate() {
+    try {
+      replaceUpdate(await bridge.request("update.check"));
+    } catch (error) {
+      notify("error", `Suche nach Updates fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  async installUpdate() {
+    try {
+      // Bei Erfolg beendet sich die App für die Installation; eine Antwort kommt dann nicht mehr.
+      replaceUpdate(await bridge.request("update.install"));
+    } catch (error) {
+      notify("error", `Update nicht installiert: ${error.message}`);
+      actions.loadUpdate();
+    }
+  },
+
   openInterestForm: (id) => store.set({ interestForm: { id, draft: draftOf(id), busy: false, error: null } }),
   closeInterestForm: () => store.get().interestForm && store.set({ interestForm: null }),
 
@@ -220,7 +240,8 @@ const draftOf = (id) => {
   const item = store.get().interests.data?.items.find((entry) => entry.id === id);
   return { name: item?.name ?? "", description: item?.description ?? "" };
 };
-const replaceInterest = (item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
+const replaceUpdate = (data) => store.set({ update: { status: "ready", data, error: null } });
+const replaceInterest =(item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
 
 const players = createPlayerCache();
 const ctx = { bridge, store, actions, players };
@@ -243,6 +264,8 @@ bridge.on("player.play", (payload) => {
   router.navigate(buildRoute("overview"));
   players.play(payload.episode);
 });
+// Fortschritt und Ergebnis der Update-Suche (auch vom Tray ausgelöst).
+bridge.on("update.changed", (payload) => payload && replaceUpdate(payload));
 bridge.on("brief.updated", () => {
   if (store.get().route?.tab === "projects") actions.loadProjects();
 });

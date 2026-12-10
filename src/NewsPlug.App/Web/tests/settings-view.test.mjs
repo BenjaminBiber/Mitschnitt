@@ -45,7 +45,7 @@ function setup(tab, handlers) {
     route: { tab: "settings", params: tab ? [tab] : [] }, version: { status: "ready", data: { version: "1.2.3" }, error: null },
     settings: idle(), secrets: idle(), pronunciations: idle(),
   });
-  const ctx = { bridge, store, actions: {} };
+  const ctx = { bridge, store, actions: { loadUpdate() {}, checkUpdate() {}, installUpdate() {} } };
   return { bridge, store, ctx, render: () => settingsView.render(store.get(), ctx) };
 }
 
