@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  episodeBadges, hostLabel, safeHttpUrl, safeMediaUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions,
+  episodeBadges, hostLabel, nextRating, withTopicRating, safeHttpUrl, safeMediaUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions,
   topicSources, topicSuggestion, withoutEpisode,
 } from "../wwwroot/js/episode-format.js";
 
@@ -91,4 +91,17 @@ test("Skriptzeilen aus Dialog und Schlussblock", () => {
 test("Gelöschte Folge verschwindet aus der Liste", () => {
   assert.deepEqual(withoutEpisode({ items: [{ id: 1 }, { id: 2 }] }, 1), { items: [{ id: 2 }] });
   assert.equal(withoutEpisode(null, 1), null);
+});
+
+test("Derselbe Daumen nimmt die Bewertung zurück, der andere ersetzt sie", () => {
+  assert.equal(nextRating(null, "UP"), "UP");
+  assert.equal(nextRating("UP", "UP"), null);
+  assert.equal(nextRating("UP", "DOWN"), "DOWN");
+});
+
+test("Bewertung wird nur am betroffenen Thema gesetzt", () => {
+  const detail = { topics: [{ id: 1, rating: null }, { id: 2, rating: "UP" }] };
+  assert.deepEqual(withTopicRating(detail, 1, "DOWN").topics, [{ id: 1, rating: "DOWN" }, { id: 2, rating: "UP" }]);
+  assert.deepEqual(withTopicRating(detail, 2, null).topics, [{ id: 1, rating: null }, { id: 2, rating: null }]);
+  assert.equal(withTopicRating(null, 1, "UP"), null);
 });
