@@ -79,7 +79,8 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   `.git`, `node_modules`, `bin`, `obj`, `dist`, `build`, `.venv`, `graphify-out`, `TestResults`,
   Binärdateien sowie Geheimnisse (`.env*`, `*.pem`, `*.pfx`, `*.key`, `*.p12`, `id_rsa*`,
   `*secret*`, `*credential*`, `appsettings.*.json` außer `appsettings.json`, `settings.local.json`,
-  `.npmrc`, `.netrc`). Der Steckbrief-Schritt läuft mit `--tools "Read,Glob,Grep"` nur darauf.
+  `.npmrc`, `.netrc`). Umsetzung: Baum in `_verzeichnisbaum.txt`; Binärdatei = Nullbyte in den ersten
+  8 KB; `snapshot_hash` = SHA-256 über Baum und kopierte Inhalte. Der Steckbrief-Schritt läuft mit `--tools "Read,Glob,Grep"` nur darauf.
 - **Rationale**: Erfüllt FR-019/FR-021 hart statt per Prompt; der echte Ordner kann weder gelesen
   noch verändert werden; die Auswahl ist testbar.
 - **Alternatives considered**: `--add-dir` auf den echten Ordner mit Deny-Regeln (Filter hängt an der
