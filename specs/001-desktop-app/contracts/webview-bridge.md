@@ -53,6 +53,20 @@ Folgenkarte: `{id, runId, kind, title, hook, createdAt, durationSeconds?, topicC
 Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` bleibt `null`, bis der Zeitplan
 (`ScheduleCalculator`) angebunden ist.
 
+### Nutzdaten Projekte
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `projects.list` | – | `{items: Projekt[]}` nach Name |
+| `projects.pickFolder` | – | `{path}`; `path` ist `null`, wenn der Dialog abgebrochen wurde |
+| `projects.add` | `{path, name?}` | `Projekt`; `VALIDATION` bei relativem oder fehlendem Ordner, `CONFLICT` wenn schon eingetragen; fordert den Steckbrief an |
+| `projects.remove` | `{id}` | `{id}`; löscht Steckbrief und Notizen, Vorschläge in bestehenden Folgen bleiben |
+| `projects.refreshBrief` | `{id}` | `Projekt`; fordert sofort einen neuen Steckbrief an, `UNAVAILABLE` ohne laufenden Steckbrief-Dienst |
+| `projects.saveNotes` | `{id, notes}` | `Projekt`; leere Notizen werden gelöscht, höchstens 4.000 Zeichen |
+
+Projekt: `{id, name, path, enabled, brief?: {purpose, stack, structure, openIssues[]}, notes?, briefStatus, briefUpdatedAt?}`
+(`briefStatus` = `PENDING`, `READY`, `STALE`, `FAILED`).
+
 ### Nutzdaten Themen
 
 | Typ | Anfrage | Antwort |
