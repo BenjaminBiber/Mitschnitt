@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <None Include="Sources\Responses\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Claude\Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
