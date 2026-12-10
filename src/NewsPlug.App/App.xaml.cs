@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NewsPlug.App.Shell;
 using NewsPlug.App.Tray;
+using NewsPlug.App.Web;
 using NewsPlug.Core.Hosting;
 
 namespace NewsPlug.App;
@@ -39,6 +40,7 @@ public partial class App : Application
         _tray.OpenRequested += (_, _) => ShowMainWindow();
         _tray.ExitRequested += (_, _) => ExitFromTray();
         _tray.Show();
+        _services.GetRequiredService<TrayNotifier>().NavigateRequested += (_, route) => NavigateFromNotification(route);
 
         _ = Task.Run(() => _instance.ListenAsync(
             command => Dispatcher.BeginInvoke(() => HandleCommand(command)),
@@ -79,6 +81,15 @@ public partial class App : Application
     private void ShowMainWindow()
     {
         _mainWindow?.ShowAndActivate();
+    }
+
+    private void NavigateFromNotification(string? route)
+    {
+        ShowMainWindow();
+        if (route is not null)
+        {
+            _services.GetRequiredService<WebViewHost>().PostEvent("navigate", new { route });
+        }
     }
 
     private void ExitFromTray()
