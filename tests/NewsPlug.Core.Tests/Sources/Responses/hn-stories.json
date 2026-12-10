@@ -1,0 +1,25 @@
+{
+  "hits": [
+    {
+      "objectID": "42000002",
+      "title": "Claude Code 3.0 released",
+      "url": "https://www.anthropic.com/news/claude-code-3",
+      "author": "alice",
+      "points": 512,
+      "story_text": null,
+      "created_at": "2026-12-09T10:00:00Z",
+      "created_at_i": 1796810400
+    },
+    {
+      "objectID": "42000001",
+      "title": "Ask HN: How do you use agents?",
+      "url": null,
+      "author": "bob",
+      "points": 140,
+      "story_text": "<p>Curious how people &amp; teams use agents.</p>",
+      "created_at": "2026-12-08T10:00:00Z",
+      "created_at_i": 1796724000
+    }
+  ],
+  "nbHits": 2
+}
