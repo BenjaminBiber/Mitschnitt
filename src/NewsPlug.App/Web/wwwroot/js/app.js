@@ -15,11 +15,14 @@ import { warningAffects, warningText } from "./usage-format.js";
 import { projectsView } from "./views/projects.js";
 import { withProject, withoutProject } from "./project-format.js";
 import { interestsView } from "./views/interests.js";
-import { settingsView } from "./views/settings.js";
 import { sourcesView } from "./views/sources.js";
 import { withSource, withoutSource } from "./source-format.js";
+import { settingsView } from "./views/settings.js";
 
-const VIEWS = { overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView, usage: usageView, settings: settingsView };
+const VIEWS = {
+  overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView, usage: usageView,
+  settings: settingsView,
+};
 const NOTICE_MS = 6000;
 
 const bridge = createBridge(webviewTransport(window));
@@ -28,6 +31,8 @@ const store = createStore({
   projects: idle(), projectBusy: false,
   interests: idle(), interestForm: null, sources: idle(),
   usage: idle(), update: idle(),
+  settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
+  preview: null, previewText: null, claudeCheck: null, claudeProfiles: null, folderPick: null,
 });
 
 const tabsNav = document.getElementById("tabs");

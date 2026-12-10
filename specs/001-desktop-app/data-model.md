@@ -181,4 +181,5 @@ style "lively"|"natural"|"neutral", windowsVoiceA?, windowsVoiceB?}`, `outputFol
 `xApi {maxPostsPerSource 50, maxPostsPerRun 200}`, `onboardingCompleted`.
 
 Validierung: mind. ein Wochentag; `time` HH:mm; `leadMinutes` 0–240; `showcaseSlots ≤ maxTopics`;
-`maxTopics` 1–10; Limits ≥ 0; `outputFolder` existiert oder ist leer (dann kein Export).
+`maxTopics` 1–10; Limits ≥ 0; `outputFolder` existiert oder ist leer (dann kein Export); jedes Modell in `models`
+angegeben; bei `speech.provider` `elevenlabs` beide Stimmen angegeben.

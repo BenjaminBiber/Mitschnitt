@@ -18,6 +18,7 @@ using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Scheduling;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Sources;
+using NewsPlug.Core.Speech;
 using NewsPlug.Core.Storage;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Storage.Seed;
@@ -147,6 +148,28 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
+        builder.Services.AddSingleton<SettingsEditor>();
+        builder.Services.AddSingleton<SecretsEditor>();
+        builder.Services.AddSingleton<PronunciationRepository>();
+        builder.Services.AddSingleton<PronunciationEditor>();
+        builder.Services.AddSingleton<IAudioEncoder, MediaFoundationAudioEncoder>();
+        builder.Services.AddSingleton<SpeechSynthesizerFactory>();
+        builder.Services.AddSingleton(sp => new SpeechPreview(
+            sp.GetRequiredService<SettingsStore>(),
+            sp.GetRequiredService<PronunciationRepository>(),
+            sp.GetRequiredService<SpeechSynthesizerFactory>().Create,
+            paths.Media,
+            sp.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton<IBridgeHandler, SettingsGetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SettingsSaveHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SecretsStatusHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SecretsSetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SecretsClearHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsDeleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SpeechPreviewHandler>();
         builder.Services.AddSingleton<IBridgeHandler, UsageMonthHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesListHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesAddHandler>();

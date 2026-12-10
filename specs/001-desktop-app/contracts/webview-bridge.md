@@ -93,6 +93,21 @@ Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zei
 Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
 Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prüft die Ersteinrichtung, nicht `interests.toggle`.
 
+### Nutzdaten Einstellungen
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `settings.get` | – | Objekt im Format von `settings.json` (Enums als Text, z. B. `"Tuesday"`, `"elevenlabs"`) |
+| `settings.save` | vollständiges Objekt wie `settings.get`; fehlende Felder bekommen Defaults | gespeichertes Objekt; `VALIDATION` mit allen Meldungen, eine je Zeile. `onboardingCompleted` bleibt wie gespeichert (setzt nur `onboarding.complete`) |
+| `secrets.status` | – | `{items: [{service, label, hint, isSet}]}` für `elevenlabs`, `x`, `reddit-client-id`, `reddit-client-secret`, `github` – nie ein Wert |
+| `secrets.set` | `{service, value}` | `{service, label, hint, isSet}`; unbekannter Dienst, leerer Wert oder Steuerzeichen → `VALIDATION` |
+| `secrets.clear` | `{service}` | wie `secrets.set` |
+| `pronunciations.list` | – | `{items: [{id, term, spoken, enabled}]}` nach Begriff |
+| `pronunciations.add` | `{term, spoken, enabled?}` | Eintrag; doppelter Begriff (Groß-/Kleinschreibung beachtet) → `CONFLICT` |
+| `pronunciations.update` | `{id, term, spoken, enabled?}` (ohne `enabled` bleibt der Schalter) | Eintrag; unbekannte `id` → `NOT_FOUND` |
+| `pronunciations.delete` | `{id}` | `{id}` |
+| `speech.preview` | `{text, speech?}`; `text` ≤ 200 Zeichen, `speech` wie `settings.speech` für ungespeicherte Stimmen | `{audioUrl, provider, credits}`; spricht den Text mit Stimme A und B samt Aussprache-Liste, MP3 unter `media/preview/` (nur die jüngste bleibt). Kein Schlüssel, Limit erreicht oder Dienst lehnt ab → `UNAVAILABLE`; zweite Probe gleichzeitig → `CONFLICT` |
+
 ## Ereignisse
 
 `run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`

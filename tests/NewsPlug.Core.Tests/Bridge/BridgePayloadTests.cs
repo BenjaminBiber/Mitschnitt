@@ -32,6 +32,26 @@ public sealed class BridgePayloadTests
     }
 
     [Fact]
+    public void Text_wird_gekuerzt_und_geprueft()
+    {
+        Assert.Equal("abc", BridgePayload.RequireString(Parse("{\"t\":\"  abc \"}"), "t"));
+        Assert.Null(BridgePayload.OptionalText(Parse("{\"t\":\"   \"}"), "t"));
+        Assert.Null(BridgePayload.OptionalText(Parse("{\"t\":null}"), "t"));
+        Assert.Null(BridgePayload.OptionalText(null, "t"));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"t\":\"\"}")]
+    [InlineData("{\"t\":5}")]
+    [InlineData("{\"t\":\"zu lang\"}")]
+    public void Ungueltiger_Text_ist_VALIDATION(string json)
+    {
+        var error = Assert.Throws<BridgeException>(() => BridgePayload.RequireString(Parse(json), "t", maxLength: 5));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
+
+    [Fact]
     public void Liest_optionalen_Monat()
     {
         Assert.Equal("2026-03", BridgePayload.OptionalMonth(Parse("{\"month\":\"2026-03\"}")));
@@ -49,6 +69,23 @@ public sealed class BridgePayloadTests
     {
         var error = Assert.Throws<BridgeException>(() => BridgePayload.OptionalMonth(Parse(json)));
         Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
+
+    [Fact]
+    public void Wahrheitswert_mit_Vorgabe()
+    {
+        Assert.True(BridgePayload.OptionalBool(Parse("{\"b\":true}"), "b", false));
+        Assert.False(BridgePayload.OptionalBool(Parse("{}"), "b", false));
+        Assert.True(BridgePayload.OptionalBool(Parse("{\"b\":null}"), "b", true));
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.OptionalBool(Parse("{\"b\":1}"), "b", false)).Code);
+    }
+
+    [Fact]
+    public void Unterobjekt()
+    {
+        Assert.Equal(JsonValueKind.Object, BridgePayload.OptionalObject(Parse("{\"o\":{}}"), "o")?.ValueKind);
+        Assert.Null(BridgePayload.OptionalObject(Parse("{}"), "o"));
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => BridgePayload.OptionalObject(Parse("{\"o\":[]}"), "o")).Code);
     }
 
     [Fact]
