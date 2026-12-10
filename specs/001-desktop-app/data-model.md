@@ -19,6 +19,9 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 | cursor | text? | JSON je Typ (z. B. `{"since":…,"seen":[…]}`, `{"userId":…,"sinceId":…}`) |
 | last_fetched_at, last_error | text? | |
 - Eindeutig: (`type`, `value`). Seed siehe research.md › R14.
+- Startwerte (Quellen, `interests`, `pronunciations`) legt `DatabaseSeeder` beim ersten Start genau einmal an;
+  der Vermerk steht in `seed_state (name, applied_at)` (vom Seeder angelegt, kein Teil der Migrationen), sodass
+  Löschungen des Nutzers nie rückgängig gemacht werden.
 
 ### `findings` – Fundstück
 | Feld | Typ | Regeln |
@@ -117,7 +120,9 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 `service` (`ELEVENLABS`, `X_API`), `month` (`YYYY-MM`, Ortszeit), `amount` (Credits bzw. USD),
 `kind` (`RESERVED`, `BOOKED`, `RELEASED`), `run_id?`, `detail`, `at`. Monatsverbrauch =
 Summe `BOOKED` + offene `RESERVED`; eine Vormerkung wird durch eine `RELEASED`-Zeile mit gleichem Betrag
-geschlossen (Summe `BOOKED` + `RESERVED` − `RELEASED`). Warnung bei ≥ 80 % einmal je Monat und Dienst.
+geschlossen (Summe `BOOKED` + `RESERVED` − `RELEASED`). Warnung bei ≥ 80 % einmal je Monat und Dienst: fällig ist sie bei der
+`BOOKED`-Zeile, mit der der Verbrauch die Schwelle im Monat erstmals erreicht; Vormerkungen allein lösen keine Warnung aus.
+Das Limit wird beim Vormerken durchgesetzt (`Core/Usage/UsageLedger`).
 
 ### `episodes` – Folge
 | Feld | Typ | Regeln |

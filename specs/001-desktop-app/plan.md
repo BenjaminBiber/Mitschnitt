@@ -29,7 +29,7 @@ App baut einen gefilterten Lese-Schnappschuss (R4). Vertont wird über eine aust
 
 **Language/Version**: C# 14 / .NET 10 (`net10.0` für Core, `net10.0-windows10.0.19041.0` für die App, WPF); JavaScript ES2022 (ES-Module, kein Bundler) für die Web-Oberfläche
 
-**Primary Dependencies**: Microsoft.Web.WebView2 · H.NotifyIcon.Wpf · CommunityToolkit.Mvvm · Microsoft.Extensions.Hosting/Http · Microsoft.Data.Sqlite · Serilog (+ Extensions.Logging, Sinks.File) · NAudio (MP3-Verkettung, Media-Foundation-Encoder) · System.Security.Cryptography.ProtectedData (DPAPI) · Velopack (+ `vpk` in der CI) · Material Icons (Schrift, gebündelt) · extern: `claude`-CLI ≥ 2.1 (vom Nutzer installiert)
+**Primary Dependencies**: Microsoft.Web.WebView2 · H.NotifyIcon.Wpf · CommunityToolkit.Mvvm · Microsoft.Extensions.Hosting/Http · Microsoft.Data.Sqlite · Serilog (+ Extensions.Logging, Sinks.File) · NAudio (MP3-Verkettung, Media-Foundation-Encoder) · System.Security.Cryptography.ProtectedData (DPAPI, über das Windows-Desktop-Framework, kein eigenes Paket) · Velopack (+ `vpk` in der CI) · Material Icons (Schrift, gebündelt) · extern: `claude`-CLI ≥ 2.1 (vom Nutzer installiert)
 
 **Storage**: SQLite `%AppData%\NewsPlug\newsplug.db` (eigene, versionierte SQL-Migrationen); Einstellungen `%AppData%\NewsPlug\settings.json` (Schema: [contracts/settings.schema.json](contracts/settings.schema.json)); Audio `%AppData%\NewsPlug\media\`; Claude-Arbeitsordner `%AppData%\NewsPlug\work\<lauf>\<schritt>\`; Logs `%AppData%\NewsPlug\logs`; Kopie der MP3 im Ausgabeordner des Nutzers
 
@@ -103,7 +103,7 @@ src/
 │   ├── Prompts/                    # PromptLibrary + Prompts/*.md und Schemas/*.json (Embedded Resources)
 │   ├── Sources/                    # ISource, HackerNewsSource, GitHubSource, YouTubeFeedSource, FeedSource,
 │   │                               # WebSearchSource (Reddit/X über Claude), XApiSource, RedditApiSource, PreviewImageResolver
-│   ├── Selection/                  # TopicKey (Dubletten), CandidateMerger, InterestWeighting, Ranker, ShowcaseSlots, FreshnessFilter
+│   ├── Selection/                  # TopicKey (Dubletten), CandidateMerger, InterestWeights, Ranker, ShowcaseSlots, FreshnessFilter
 │   ├── Projects/                   # ProjectSnapshotBuilder (Allowlist, Secret-Filter, Größenlimits), BriefService
 │   ├── Pipeline/                   # RunOrchestrator, IRunStep + Schritte (s. contracts/pipeline-schritte.md),
 │   │                               # RunCheckpointStore, RunLock, ProgressReporter
@@ -112,7 +112,9 @@ src/
 │   ├── Scheduling/                 # ScheduleCalculator (Termine, Vorlauf, Nachholen), SchedulerState
 │   ├── Usage/                      # UsageLedger, LimitPolicy, ClaudeUsageRecord
 │   ├── Delivery/                   # EpisodeExporter (Ausgabeordner, Dateiname, ID3-Felder)
-│   └── Abstractions/               # ISecretStore, INotifier, IAudioEncoder
+│   ├── Bridge/                     # BridgeDispatcher, IBridgeHandler, BridgeException/-ErrorCodes, BridgeOrigins (Herkunft, Hosts)
+│   ├── Hosting/                    # AppPaths (%AppData%\NewsPlug), CommandLineOptions, SingleInstance (Mutex + Named Pipe)
+│   └── Abstractions/               # ISecretStore (+ ProtectedFileSecretStore, ISecretProtector), INotifier, IPowerEvents, IAudioEncoder
 │
 └── NewsPlug.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName NewsPlug
     ├── Program.cs                  # VelopackApp.Build().Run(); Single-Instance; Generic Host; App.Run()
@@ -120,7 +122,7 @@ src/
     ├── app.manifest                # PerMonitorV2
     ├── Tray/                       # TrayIconService, TrayMenu, TrayNotifier (INotifier)
     ├── Shell/                      # MainWindow.xaml (eine WebView2), WindowStateService
-    ├── Web/                        # WebViewHost, BridgeDispatcher, Bridge-Handler je Bereich
+    ├── Web/                        # WebViewHost (Virtual Hosts, Herkunftsprüfung), Handlers/ (Bridge-Handler je Bereich)
     │   ├── wwwroot/                # → https://app.newsplug.invalid/
     │   │   ├── index.html
     │   │   ├── css/                # base.css layout.css cards.css player.css forms.css
@@ -129,7 +131,7 @@ src/
     │   │   └── img/
     │   └── tests/                  # node --test: format, router, state, bridge
     ├── Platform/                   # DpapiSecretStore, WindowsSpeechSynthesizer, MediaFoundationAudioEncoder,
-    │                               # AutostartService, SingleInstance, PowerEvents
+    │                               # AutostartService, PowerEvents
     ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService
     ├── Updates/                    # UpdateService (Velopack + GithubSource)
     └── Assets/                     # tray.ico, app.ico
