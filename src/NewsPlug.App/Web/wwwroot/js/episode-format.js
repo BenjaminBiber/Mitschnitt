@@ -123,6 +123,17 @@ export function scriptLines(script) {
   return lines;
 }
 
+/** Neuer Bewertungswert beim Klick auf einen Daumen: derselbe Daumen nimmt die Bewertung zurück (null). */
+export function nextRating(current, clicked) {
+  return current === clicked ? null : clicked;
+}
+
+/** Setzt die Bewertung ("UP", "DOWN" oder null) eines Themas im geladenen Folgendetail { topics }. */
+export function withTopicRating(detail, topicId, rating) {
+  if (!detail || !Array.isArray(detail.topics)) return detail;
+  return { ...detail, topics: detail.topics.map((t) => (t.id === topicId ? { ...t, rating } : t)) };
+}
+
 /** Entfernt eine Folge aus einer geladenen Liste { items }. */
 export function withoutEpisode(list, id) {
   if (!list || !Array.isArray(list.items)) return list;

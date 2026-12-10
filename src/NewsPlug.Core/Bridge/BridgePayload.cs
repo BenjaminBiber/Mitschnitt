@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NewsPlug.Core.Storage.Repositories;
 
 namespace NewsPlug.Core.Bridge;
 
@@ -116,6 +117,37 @@ public static class BridgePayload
     /// <exception cref="BridgeException">Feld fehlt oder ist nicht true/false.</exception>
     public static bool RequireBool(JsonElement? payload, string name) =>
         OptionalBool(payload, name) ?? throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt oder ist kein Wahrheitswert.");
+
+    /// <summary>
+    /// Enum-Wert als <c>SCREAMING_SNAKE_CASE</c>-Text (z. B. <c>UP</c>); das Feld muss vorhanden sein, <c>null</c> ergibt <c>null</c>.
+    /// </summary>
+    /// <exception cref="BridgeException">Feld fehlt, ist kein Text oder passt zu keinem Wert.</exception>
+    public static TEnum? RequireNullableEnum<TEnum>(JsonElement? payload, string name) where TEnum : struct, Enum
+    {
+        if (payload is not { ValueKind: JsonValueKind.Object } value || !value.TryGetProperty(name, out var field))
+        {
+            throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt.");
+        }
+
+        if (field.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (field.ValueKind == JsonValueKind.String && field.GetString() is { } text)
+        {
+            try
+            {
+                return DbValue.ToEnum<TEnum>(text);
+            }
+            catch (FormatException)
+            {
+                // fällt auf die Meldung unten
+            }
+        }
+
+        throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ hat einen ungültigen Wert.");
+    }
 
     /// <summary>Unterobjekt; fehlend oder <c>null</c> ergibt <c>null</c>.</summary>
     /// <exception cref="BridgeException">Feld ist kein Objekt.</exception>
