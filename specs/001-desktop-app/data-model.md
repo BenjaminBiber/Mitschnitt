@@ -116,7 +116,8 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 ### `usage_ledger` – kostenpflichtige Dienste
 `service` (`ELEVENLABS`, `X_API`), `month` (`YYYY-MM`, Ortszeit), `amount` (Credits bzw. USD),
 `kind` (`RESERVED`, `BOOKED`, `RELEASED`), `run_id?`, `detail`, `at`. Monatsverbrauch =
-Summe `BOOKED` + offene `RESERVED`. Warnung bei ≥ 80 % einmal je Monat und Dienst.
+Summe `BOOKED` + offene `RESERVED`; eine Vormerkung wird durch eine `RELEASED`-Zeile mit gleichem Betrag
+geschlossen (Summe `BOOKED` + `RESERVED` − `RELEASED`). Warnung bei ≥ 80 % einmal je Monat und Dienst.
 
 ### `episodes` – Folge
 | Feld | Typ | Regeln |
