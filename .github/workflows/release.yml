@@ -1,0 +1,95 @@
+name: Release
+
+# Baut ein Velopack-Release, sobald <Version> in Directory.Build.props auf main steigt.
+# Existiert das Tag v<Version> schon, endet der Lauf ohne Release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      REPO_URL: https://github.com/${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version lesen
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if (-not $version) { throw 'Keine <Version> in Directory.Build.props' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if (git tag --list "v$version") {
+            Write-Host "Tag v$version existiert bereits – kein Release."
+            "exists=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          dotnet-version: 10.0.x
+
+      - name: dotnet publish
+        if: steps.version.outputs.exists == 'false'
+        run: dotnet publish src/NewsPlug.App -c Release -r win-x64 --self-contained -o publish
+
+      - name: vpk installieren
+        if: steps.version.outputs.exists == 'false'
+        run: dotnet tool install -g vpk
+
+      - name: Release-Notes
+        if: steps.version.outputs.exists == 'false'
+        id: notes
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $notes = ''
+          if (Test-Path CHANGELOG.md) {
+            $section = (Get-Content CHANGELOG.md -Raw) -split '(?m)^## ' |
+              Where-Object { $_ -match "^\[?v?$([regex]::Escape($version))\b" } | Select-Object -First 1
+            if ($section) { $notes = ($section -split "`n", 2)[1].Trim() }
+          }
+          if ($notes) {
+            Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+            "file=release-notes.md" >> $env:GITHUB_OUTPUT
+          } else {
+            "file=" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: vpk download github
+        if: steps.version.outputs.exists == 'false'
+        run: vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN -o Releases
+
+      - name: vpk pack
+        if: steps.version.outputs.exists == 'false'
+        shell: pwsh
+        run: |
+          $extraArgs = @()
+          if ('${{ steps.notes.outputs.file }}') { $extraArgs += @('--releaseNotes', '${{ steps.notes.outputs.file }}') }
+          if (Test-Path src/NewsPlug.App/Assets/app.ico) { $extraArgs += @('--icon', 'src/NewsPlug.App/Assets/app.ico') }
+          vpk pack --packId NewsPlug --packTitle "NewsPlug" --packVersion ${{ steps.version.outputs.version }} `
+            --packDir publish --mainExe NewsPlug.exe --framework webview2 `
+            -o Releases @extraArgs
+
+      - name: vpk upload github
+        if: steps.version.outputs.exists == 'false'
+        run: >
+          vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN -o Releases
+          --publish --tag v${{ steps.version.outputs.version }}
+          --releaseName "NewsPlug ${{ steps.version.outputs.version }}"
