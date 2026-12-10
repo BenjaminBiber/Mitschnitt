@@ -338,3 +338,40 @@ test("Themen: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
   assert.match(failed.textContent, /Themen nicht verfügbar: kaputt/);
   assert.deepEqual(interestsView.keys(), ["interests", "interestForm"]);
 });
+
+const { settingsView } = await import("../wwwroot/js/views/settings.js");
+
+const updateData = { status: "Available", currentVersion: "0.1.0", availableVersion: "0.2.0", notes: "- Auto-Update", progress: 0, error: null, checkedAt: null };
+
+function updateCtx() {
+  const calls = [];
+  return { calls, ctx: { actions: { loadUpdate: () => calls.push("load"), checkUpdate: () => calls.push("check"), installUpdate: () => calls.push("install") } } };
+}
+
+test("Über/Updates: zeigt Version, gefundenes Update und löst Suche und Installation aus", () => {
+  const { calls, ctx: c } = updateCtx();
+  settingsView.enter(c);
+  const node = settingsView.render({ update: ready(updateData) }, c);
+  assert.equal(node.querySelector("strong").textContent, "0.1.0");
+  assert.match(node.textContent, /Version 0\.2\.0 ist verfügbar/);
+  assert.match(node.textContent, /Auto-Update/);
+  node.querySelectorAll("button")[0].click();
+  node.querySelectorAll("button")[1].click();
+  assert.deepEqual(calls, ["load", "check", "install"]);
+});
+
+test("Über/Updates: ohne Update gibt es keinen Installieren-Knopf, die Suche ist gesperrt, solange sie läuft", () => {
+  const { ctx: c } = updateCtx();
+  const upToDate = settingsView.render({ update: ready({ ...updateData, status: "UpToDate", availableVersion: null }) }, c);
+  assert.equal(upToDate.querySelectorAll("button").length, 1);
+  const checking = settingsView.render({ update: ready({ ...updateData, status: "Checking" }) }, c);
+  assert.equal(checking.querySelector("button").attributes.disabled, "");
+});
+
+test("Über/Updates: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
+  const { ctx: c } = updateCtx();
+  assert.match(settingsView.render({ update: { status: "loading", data: null } }, c).textContent, /Lade Update-Stand/);
+  const failed = settingsView.render({ update: { status: "error", data: null, error: { message: "kaputt" } } }, c);
+  assert.match(failed.textContent, /Update-Stand nicht verfügbar: kaputt/);
+  assert.deepEqual(settingsView.keys(), ["update"]);
+});
