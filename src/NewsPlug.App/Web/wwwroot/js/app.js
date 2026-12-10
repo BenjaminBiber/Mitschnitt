@@ -10,18 +10,33 @@ import { createPlayerCache } from "./player.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
+import { usageView } from "./views/usage.js";
+import { warningAffects, warningText } from "./usage-format.js";
+import { projectsView } from "./views/projects.js";
+import { withProject, withoutProject } from "./project-format.js";
 import { interestsView } from "./views/interests.js";
 import { onboardingView } from "./views/onboarding.js";
 import { completePayload, initialWizard } from "./onboarding-format.js";
+import { sourcesView } from "./views/sources.js";
+import { withSource, withoutSource } from "./source-format.js";
+import { settingsView } from "./views/settings.js";
 
-const VIEWS = { overview: overviewView, episodes: episodesView, interests: interestsView };
+const VIEWS = {
+  overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView, usage: usageView,
+  settings: settingsView,
+};
 const NOTICE_MS = 6000;
 
 const bridge = createBridge(webviewTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
-  interests: idle(), interestForm: null,
-  onboarding: null, onboardingState: idle(), claudeProfiles: idle(), voices: idle(),
+  projects: idle(), projectBusy: false,
+  interests: idle(), interestForm: null, sources: idle(),
+  usage: idle(), update: idle(),
+  settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
+  preview: null, previewText: null, claudeCheck: null, folderPick: null,
+  // claudeProfiles startet mit null: Einstellungen laden nur, solange nichts geladen ist; der Assistent lädt über loadInto.
+  onboarding: null, onboardingState: idle(), claudeProfiles: null, voices: idle(),
 });
 
 const tabsNav = document.getElementById("tabs");
@@ -41,6 +56,7 @@ const actions = {
   loadEpisodes: () => loadInto(store, "episodes", () => bridge.request("episodes.list")),
   loadEpisode: (id) => loadInto(store, "episode", () => bridge.request("episodes.get", { id })),
   loadRun: (id) => loadInto(store, "run", () => bridge.request("runs.get", { id })),
+  loadUsage: (month) => loadInto(store, "usage", () => bridge.request("usage.month", month ? { month } : undefined)),
   loadInterests: () => loadInto(store, "interests", () => bridge.request("interests.list")),
 
   async startRun() {
@@ -71,11 +87,113 @@ const actions = {
     }
   },
 
+  loadSources: () => loadInto(store, "sources", () => bridge.request("sources.list")),
+
+  /** Legt eine Quelle an; gibt bei Ablehnung die Meldung für das Formular zurück, sonst null. */
+  async addSource(input) {
+    try {
+      const source = await bridge.request("sources.add", input);
+      store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      notify("idle", "Quelle hinzugefügt – sie wird beim nächsten Lauf abgerufen.");
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  },
+
+  async toggleSource(id, enabled) {
+    try {
+      const source = await bridge.request("sources.toggle", { id, enabled });
+      store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+    } catch (error) {
+      notify("error", `Umschalten fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  async deleteSource(id, name) {
+    if (!window.confirm(`Quelle „${name}“ löschen? Bisherige Fundstücke bleiben erhalten.`)) return;
+    try {
+      await bridge.request("sources.delete", { id });
+      store.set((s) => ({ sources: { ...s.sources, data: withoutSource(s.sources.data, id) } }));
+      notify("idle", `Quelle „${name}“ gelöscht.`);
+    } catch (error) {
+      notify("error", `Löschen fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  loadProjects: () => loadInto(store, "projects", () => bridge.request("projects.list")),
+
+  async addProject() {
+    if (store.get().projectBusy) return;
+    store.set({ projectBusy: true });
+    try {
+      const picked = await bridge.request("projects.pickFolder");
+      if (!picked?.path) return;
+      const project = await bridge.request("projects.add", { path: picked.path });
+      store.set((s) => ({ projects: { ...s.projects, data: withProject(s.projects.data, project) } }));
+      notify("idle", `Projekt „${project.name}“ eingetragen – der Steckbrief entsteht im Hintergrund.`);
+    } catch (error) {
+      notify("error", `Projekt nicht eingetragen: ${error.message}`);
+    } finally {
+      store.set({ projectBusy: false });
+    }
+  },
+
+  async saveProjectNotes(id, notes) {
+    try {
+      const project = await bridge.request("projects.saveNotes", { id, notes });
+      store.set((s) => ({ projects: { ...s.projects, data: withProject(s.projects.data, project) } }));
+      notify("idle", "Notizen gespeichert.");
+    } catch (error) {
+      notify("error", `Notizen nicht gespeichert: ${error.message}`);
+    }
+  },
+
+  async refreshBrief(id) {
+    try {
+      await bridge.request("projects.refreshBrief", { id });
+      notify("running", "Steckbrief wird aktualisiert.");
+    } catch (error) {
+      notify("error", `Aktualisierung nicht gestartet: ${error.message}`);
+    }
+  },
+
+  async removeProject(id, name) {
+    if (!window.confirm(`Projekt „${name}“ entfernen? Steckbrief und Notizen werden gelöscht, bestehende Folgen bleiben.`)) return;
+    try {
+      await bridge.request("projects.remove", { id });
+      store.set((s) => ({ projects: { ...s.projects, data: withoutProject(s.projects.data, id) } }));
+      notify("idle", `Projekt „${name}“ entfernt.`);
+    } catch (error) {
+      notify("error", `Entfernen fehlgeschlagen: ${error.message}`);
+    }
+  },
+
   async openFolder(id) {
     try {
       await bridge.request("episodes.openFolder", { id });
     } catch (error) {
       notify("error", `Ordner nicht geöffnet: ${error.message}`);
+    }
+  },
+
+  loadUpdate: () => loadInto(store, "update", () => bridge.request("update.get")),
+
+  async checkUpdate() {
+    try {
+      replaceUpdate(await bridge.request("update.check"));
+    } catch (error) {
+      notify("error", `Suche nach Updates fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  async installUpdate() {
+    try {
+      // Bei Erfolg beendet sich die App für die Installation; eine Antwort kommt dann nicht mehr.
+      replaceUpdate(await bridge.request("update.install"));
+    } catch (error) {
+      notify("error", `Update nicht installiert: ${error.message}`);
+      actions.loadUpdate();
     }
   },
 
@@ -175,7 +293,8 @@ const draftOf = (id) => {
   const item = store.get().interests.data?.items.find((entry) => entry.id === id);
   return { name: item?.name ?? "", description: item?.description ?? "" };
 };
-const replaceInterest = (item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
+const replaceUpdate = (data) => store.set({ update: { status: "ready", data, error: null } });
+const replaceInterest =(item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
 
 const players = createPlayerCache();
 // Eingaben, die beim Tippen nicht neu zeichnen sollen (Schlüssel der Ersteinrichtung); er geht nur Richtung Host.
@@ -192,6 +311,19 @@ const router = createRouter(window, (route) => {
 });
 
 bridge.on("navigate", (payload) => payload?.route && router.navigate(payload.route));
+// Hauptschalter im Tray umgeschaltet.
+bridge.on("status.changed", () => actions.loadStatus());
+// Tray „Letzte Folge abspielen“: Übersicht zeigt die Folge mit demselben Player.
+bridge.on("player.play", (payload) => {
+  if (!payload?.episode) return;
+  router.navigate(buildRoute("overview"));
+  players.play(payload.episode);
+});
+// Fortschritt und Ergebnis der Update-Suche (auch vom Tray ausgelöst).
+bridge.on("update.changed", (payload) => payload && replaceUpdate(payload));
+bridge.on("brief.updated", () => {
+  if (store.get().route?.tab === "projects") actions.loadProjects();
+});
 bridge.on("run.progress", (payload) => {
   const status = store.get().status;
   if (status.data) store.set({ status: { ...status, data: applyProgress(status.data, payload) } });
@@ -204,6 +336,13 @@ bridge.on("run.finished", (payload) => {
   actions.loadStatus();
   if (state.route?.tab === "episodes" && state.route.params.length === 0) actions.loadEpisodes();
   if (state.route?.tab === "overview" && state.run.data?.id === payload?.runId) actions.loadRun(payload.runId);
+});
+
+bridge.on("usage.warning", (payload) => {
+  const state = store.get();
+  notify("paused", warningText(payload));
+  // Ist der aktuelle Monat gerade sichtbar, zeigt die Ansicht den neuen Stand.
+  if (state.route?.tab === "usage" && warningAffects(state.usage.data, payload)) actions.loadUsage(state.route.params[0]);
 });
 
 let rendered = { key: null, deps: [] };

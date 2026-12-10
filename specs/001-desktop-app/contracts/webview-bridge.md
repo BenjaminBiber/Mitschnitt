@@ -27,13 +27,13 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.newsplug.invalid/…`), `episodes.delete`, `episodes.openFolder` |
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |
-| Quellen | `sources.list`, `sources.add`, `sources.update`, `sources.delete`, `sources.toggle` |
+| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}` |
 | Themen | `interests.list`, `interests.add`, `interests.update`, `interests.delete`, `interests.toggle` |
 | Projekte | `projects.list`, `projects.pickFolder` (nativer Ordnerdialog), `projects.add`, `projects.remove`, `projects.refreshBrief`, `projects.saveNotes` |
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
 | Einstellungen | `settings.get`, `settings.save` (Validierung wie data-model), `secrets.status`, `secrets.set` `{service, value}` (Wert geht nur in diese Richtung), `secrets.clear`, `claude.profiles` (Standard + MCACC-Profile), `claude.check`, `speech.voices`, `speech.preview` `{text}`, `pronunciations.*`, `outputFolder.pick` |
 | Ersteinrichtung | `onboarding.state`, `onboarding.complete` |
-| Shell | `shell.openExternal` `{url}` (nur `http(s)`), `app.version`, `update.check` |
+| Shell | `shell.openExternal` `{url}` (nur `http(s)`), `app.version`, `update.get`, `update.check`, `update.install` (siehe Updates) |
 
 ### Nutzdaten Status, Lauf und Folgen
 
@@ -41,7 +41,7 @@ Zustände und Arten wie in data-model.md (`RUNNING`, `FULL`, …); Zeitpunkte al
 
 | Typ | Anfrage | Antwort |
 |---|---|---|
-| `status.get` | – | `{enabled, onboardingCompleted, nextRunAt?, activeRun?: {runId, status, step?, item?, stepStatus?, message?}, lastRun?: {id, status, startedAt, finishedAt?, message?, episodeId?}, latestEpisode?: Folgenkarte}` |
+| `status.get` | – | `{enabled, onboardingCompleted, nextRunAt?, activeRun?: {runId, status, step?, item?, stepStatus?, message?}, lastRun?: {id, status, startedAt, finishedAt?, message?, episodeId?}, latestEpisode?: Folgenkarte, usage?: {month, claudeCalls, claudeCostUsd, elevenlabsPercent?, xPercent?}, openTips}` |
 | `run.start` | – | `{started: true}`; `CONFLICT`, solange ein Lauf `RUNNING`/`PAUSED` ist oder gerade startet |
 | `runs.get` | `{id}` | `{id, trigger, status, scheduledFor?, startedAt, finishedAt?, claudeProfile?, notes[], steps: [{step, itemKey, status, error?, attempts, startedAt?, finishedAt?}], usage: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}], episodeId?}` |
 | `episodes.list` | – | `{items: Folgenkarte[]}`, neueste zuerst |
@@ -50,8 +50,34 @@ Zustände und Arten wie in data-model.md (`RUNNING`, `FULL`, …); Zeitpunkte al
 | `episodes.openFolder` | `{id}` | `{path}`; Explorer zeigt die Kopie im Ausgabeordner, sonst die Audio im Archiv, sonst den Medienordner |
 
 Folgenkarte: `{id, runId, kind, title, hook, createdAt, durationSeconds?, topicCount, isNothing, usesFallbackVoice, audioUrl?}`.
-Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` bleibt `null`, bis der Zeitplan
-(`ScheduleCalculator`) angebunden ist.
+Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` ist der nächste Termin laut Zeitplan (`null` bei
+abgeschaltetem Hauptschalter); `usage` = laufender Monat, Prozent bezogen auf das Limit (`null` ohne Limit).
+
+### Nutzdaten Verbrauch
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `usage.month` | `{month?}` (`YYYY-MM`, Ortszeit; ohne Angabe der aktuelle Monat) | `{month, currentMonth, claude: {calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs, runs: [{runId?, status?, startedAt?, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs, steps: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}]}]}, services: [{service, unit, used, limit, percent, warnAtPercent, warningReached}]}` |
+
+`claude.runs`: Läufe mit Aufrufen im Monat, neueste zuerst; Aufrufe ohne Lauf stehen zuletzt mit `runId` = `null`.
+`steps` in Pipeline-Reihenfolge, Form wie `usage` in `runs.get`. `services`: `ELEVENLABS` (`unit` `CREDITS`) und `X_API`
+(`unit` `USD`); `used` enthält offene Vormerkungen, `limit` ist der heutige Wert aus den Einstellungen, `percent` der Anteil
+in Prozent (nicht begrenzt, 0 bei Limit 0). Ungültiger `month` → `VALIDATION`. `usage.warning` `{service, percent}` kommt
+einmal je Monat und Dienst bei der Buchung, die die Warnschwelle erreicht (`percent` auf ganze Prozent abgerundet).
+
+### Nutzdaten Projekte
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `projects.list` | – | `{items: Projekt[]}` nach Name |
+| `projects.pickFolder` | – | `{path}`; `path` ist `null`, wenn der Dialog abgebrochen wurde |
+| `projects.add` | `{path, name?}` | `Projekt`; `VALIDATION` bei relativem oder fehlendem Ordner, `CONFLICT` wenn schon eingetragen; fordert den Steckbrief an |
+| `projects.remove` | `{id}` | `{id}`; löscht Steckbrief und Notizen, Vorschläge in bestehenden Folgen bleiben |
+| `projects.refreshBrief` | `{id}` | `Projekt`; fordert sofort einen neuen Steckbrief an, `UNAVAILABLE` ohne laufenden Steckbrief-Dienst |
+| `projects.saveNotes` | `{id, notes}` | `Projekt`; leere Notizen werden gelöscht, höchstens 4.000 Zeichen |
+
+Projekt: `{id, name, path, enabled, brief?: {purpose, stack, structure, openIssues[]}, notes?, briefStatus, briefUpdatedAt?}`
+(`briefStatus` = `PENDING`, `READY`, `STALE`, `FAILED`).
 
 ### Nutzdaten Themen
 
@@ -82,9 +108,37 @@ Der ElevenLabs-Schlüssel aus `onboarding.complete` geht nur Richtung Host in de
 `onboardingCompleted` `false` ist, zeigt die Oberfläche nur den Assistenten und `run.start` antwortet mit `CONFLICT`;
 ein Lauf aus Zeitplan, Tray oder `--run-now` endet in `PRECHECK` mit `BLOCKED`.
 
+### Nutzdaten Einstellungen
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `settings.get` | – | Objekt im Format von `settings.json` (Enums als Text, z. B. `"Tuesday"`, `"elevenlabs"`) |
+| `settings.save` | vollständiges Objekt wie `settings.get`; fehlende Felder bekommen Defaults | gespeichertes Objekt; `VALIDATION` mit allen Meldungen, eine je Zeile. `onboardingCompleted` bleibt wie gespeichert (setzt nur `onboarding.complete`) |
+| `secrets.status` | – | `{items: [{service, label, hint, isSet}]}` für `elevenlabs`, `x`, `reddit-client-id`, `reddit-client-secret`, `github` – nie ein Wert |
+| `secrets.set` | `{service, value}` | `{service, label, hint, isSet}`; unbekannter Dienst, leerer Wert oder Steuerzeichen → `VALIDATION` |
+| `secrets.clear` | `{service}` | wie `secrets.set` |
+| `pronunciations.list` | – | `{items: [{id, term, spoken, enabled}]}` nach Begriff |
+| `pronunciations.add` | `{term, spoken, enabled?}` | Eintrag; doppelter Begriff (Groß-/Kleinschreibung beachtet) → `CONFLICT` |
+| `pronunciations.update` | `{id, term, spoken, enabled?}` (ohne `enabled` bleibt der Schalter) | Eintrag; unbekannte `id` → `NOT_FOUND` |
+| `pronunciations.delete` | `{id}` | `{id}` |
+| `speech.preview` | `{text, speech?}`; `text` ≤ 200 Zeichen, `speech` wie `settings.speech` für ungespeicherte Stimmen | `{audioUrl, provider, credits}`; spricht den Text mit Stimme A und B samt Aussprache-Liste, MP3 unter `media/preview/` (nur die jüngste bleibt). Kein Schlüssel, Limit erreicht oder Dienst lehnt ab → `UNAVAILABLE`; zweite Probe gleichzeitig → `CONFLICT` |
+
 ## Ereignisse
 
 `run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`
 (`message` = Ursache bei Abbruch oder Pause), `episode.created`, `brief.updated`
 `{projectId}`, `usage.warning` `{service, percent}`, `navigate` `{route}` (z. B. nach Klick auf eine
-Benachrichtigung).
+Benachrichtigung), `status.changed` `{enabled}` (Hauptschalter im Tray umgeschaltet), `player.play` `{episode: Folgenkarte}`
+(Tray „Letzte Folge abspielen“), `update.changed` `{UpdateState}` (Suche, Download-Fortschritt oder Ergebnis; auch vom
+Tray „Nach Updates suchen“ ausgelöst).
+
+### Updates
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `update.get` | – | `UpdateState` |
+| `update.check` | – | `UpdateState` nach der Suche in den GitHub Releases; Netzfehler stehen als `status: "Error"` im Zustand |
+| `update.install` | – | lädt das gefundene Update und startet die App neu (bei Erfolg endet der Prozess ohne Antwort); ohne gefundenes Update `CONFLICT` |
+
+`UpdateState`: `{status, currentVersion, availableVersion?, notes?, progress, error?, checkedAt?}`; `status` ist einer von
+`Idle`, `NotInstalled` (läuft nicht aus dem Installer), `Checking`, `UpToDate`, `Available`, `Downloading`, `Ready`, `Error`.

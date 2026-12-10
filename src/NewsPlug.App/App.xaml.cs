@@ -7,7 +7,9 @@ using NewsPlug.App.Tray;
 using NewsPlug.App.Web;
 using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Pipeline;
+using NewsPlug.Core.Settings;
 using NewsPlug.Core.Storage.Repositories;
+using NewsPlug.Core.Updates;
 
 namespace NewsPlug.App;
 
@@ -20,6 +22,7 @@ public partial class App : Application
     private readonly ILogger<App> _logger;
     private readonly CancellationTokenSource _listenCancellation = new();
     private TrayIconService? _tray;
+    private TrayController? _trayController;
     private MainWindow? _mainWindow;
 
     public App(IServiceProvider services, SingleInstance instance, CommandLineOptions options)
@@ -41,9 +44,17 @@ public partial class App : Application
         _tray = _services.GetRequiredService<TrayIconService>();
         _tray.OpenRequested += (_, _) => ShowMainWindow();
         _tray.ExitRequested += (_, _) => ExitFromTray();
+        _tray.PlayLatestRequested += (_, _) => ShowMainWindow();
+        _tray.UpdateCheckRequested += (_, _) => CheckForUpdatesFromTray();
+        _services.GetRequiredService<UpdateCoordinator>().Changed += (_, state) =>
+            Dispatcher.BeginInvoke(() => _services.GetRequiredService<WebViewHost>().PostEvent("update.changed", state));
         _tray.Show();
+        _trayController = _services.GetRequiredService<TrayController>();
+        _trayController.Start();
+        ApplyAutostart();
         _services.GetRequiredService<TrayNotifier>().NavigateRequested += (_, route) => NavigateFromNotification(route);
         _services.GetRequiredService<RunEventForwarder>().Start();
+        _services.GetRequiredService<UsageEventForwarder>().Start();
 
         _ = Task.Run(() => _instance.ListenAsync(
             command => Dispatcher.BeginInvoke(() => HandleCommand(command)),
@@ -63,6 +74,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _listenCancellation.Cancel();
+        _trayController?.Dispose();
         _tray?.Dispose();
         base.OnExit(e);
     }
@@ -75,11 +87,7 @@ public partial class App : Application
                 ShowMainWindow();
                 break;
             case InstanceCommand.RunNow:
-                if (!_services.GetRequiredService<RunLauncher>().TryStart(RunTrigger.Manual))
-                {
-                    _logger.LogInformation("Lauf auf Wunsch nicht gestartet, es ist bereits einer aktiv.");
-                }
-
+                _trayController?.StartRun();
                 break;
         }
     }
@@ -98,8 +106,41 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Tray „Nach Updates suchen“: Reiter Über/Updates öffnen und die Suche starten; das Ergebnis kommt als Ereignis.</summary>
+    private void CheckForUpdatesFromTray()
+    {
+        NavigateFromNotification("#/settings/about");
+        _ = _services.GetRequiredService<UpdateCoordinator>().CheckAsync(CancellationToken.None);
+    }
+
+    private void ApplyAutostart()
+    {
+        try
+        {
+            _services.GetRequiredService<AutostartService>().Apply(_services.GetRequiredService<SettingsStore>().Load().Autostart);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Autostart-Eintrag konnte nicht angepasst werden.");
+        }
+    }
+
     private void ExitFromTray()
     {
+        if (_services.GetRequiredService<RunLauncher>().IsActive)
+        {
+            var answer = MessageBox.Show(
+                "Ein Lauf ist aktiv. Lauf wird beim nächsten Start fortgesetzt.\n\nNewsPlug trotzdem beenden?",
+                "NewsPlug beenden",
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Question,
+                MessageBoxResult.Cancel);
+            if (answer != MessageBoxResult.OK)
+            {
+                return;
+            }
+        }
+
         _logger.LogInformation("Beenden über das Tray-Menü.");
         _mainWindow?.CloseForExit();
         Shutdown();

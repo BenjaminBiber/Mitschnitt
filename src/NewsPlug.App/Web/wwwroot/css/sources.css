@@ -1,0 +1,23 @@
+/* Bereich „Quellen“: Formular zum Hinzufügen und Gruppen je Typ. */
+.source-view { display: flex; flex-direction: column; gap: 16px; }
+
+.source-form__fields { display: grid; grid-template-columns: 200px 1fr 1fr auto; gap: 12px; align-items: end; }
+.source-form__fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-muted); }
+.source-form__fields input,
+.source-form__fields select { font: inherit; color: var(--text); padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface); }
+.source-form__error { margin: 8px 0 0; color: var(--error); font-size: 13px; min-height: 1em; }
+
+.source-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.source-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.source-row:last-child { border-bottom: none; }
+.source-row--off .source-row__main { opacity: 0.6; }
+.source-row__main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.source-row__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.source-row__title .muted { overflow-wrap: anywhere; }
+.source-row__error { margin: 0; color: var(--error); font-size: 13px; display: flex; align-items: center; gap: 4px; }
+.source-row__error .material-icons { font-size: 16px; }
+.source-row__actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+@media (max-width: 760px) {
+  .source-form__fields { grid-template-columns: 1fr; }
+}

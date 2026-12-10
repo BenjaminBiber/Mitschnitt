@@ -15,3 +15,5 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   `THIRD-PARTY-NOTICES.md`.
 - CI: `build.yml` (Build, `dotnet test`, `node --test`) und `release.yml` (Velopack-Release, sobald `<Version>`
   auf `main` steigt).
+- Auto-Update: `UpdateService` (Velopack, GitHub Releases) und Reiter „Über/Updates“ mit Version, „Nach Updates
+  suchen“ und „Installieren und neu starten“; Tray „Nach Updates suchen“ startet die Suche.

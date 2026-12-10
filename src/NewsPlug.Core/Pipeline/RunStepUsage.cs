@@ -1,3 +1,5 @@
+using NewsPlug.Core.Storage.Repositories;
+
 namespace NewsPlug.Core.Pipeline;
 
 /// <summary>Claude-Verbrauch eines Laufs je Schritt, summiert aus <c>claude_calls</c>.</summary>
@@ -23,4 +25,24 @@ public sealed record RunStepUsage
 
     /// <summary>Gesamtdauer der Aufrufe.</summary>
     public long DurationMs { get; init; }
+
+    /// <summary>Fasst Aufrufe je Schritt zusammen, in der Reihenfolge der Pipeline (Unbekanntes zuletzt).</summary>
+    public static IReadOnlyList<RunStepUsage> Summarize(IEnumerable<ClaudeCallRecord> calls)
+    {
+        ArgumentNullException.ThrowIfNull(calls);
+        var order = PipelineSteps.Order.ToList();
+        return [.. calls
+            .GroupBy(c => c.Step, StringComparer.Ordinal)
+            .OrderBy(g => order.IndexOf(g.Key) is var index and >= 0 ? index : int.MaxValue)
+            .Select(g => new RunStepUsage
+            {
+                Step = g.Key,
+                Calls = g.Count(),
+                InputTokens = g.Sum(c => c.InputTokens),
+                OutputTokens = g.Sum(c => c.OutputTokens),
+                WebSearches = g.Sum(c => c.WebSearches),
+                ReportedCostUsd = g.Any(c => c.ReportedCostUsd is not null) ? g.Sum(c => c.ReportedCostUsd ?? 0) : null,
+                DurationMs = g.Sum(c => c.DurationMs),
+            })];
+    }
 }
