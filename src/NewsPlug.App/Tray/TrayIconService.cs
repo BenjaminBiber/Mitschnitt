@@ -20,6 +20,21 @@ public sealed class TrayIconService : IDisposable
     /// <summary>„Beenden“ im Kontextmenü.</summary>
     public event EventHandler? ExitRequested;
 
+    /// <summary>Klick auf eine Benachrichtigung.</summary>
+    public event EventHandler? NotificationClicked;
+
+    /// <summary>Zeigt eine Benachrichtigung; <c>false</c>, wenn das Icon noch nicht angelegt ist.</summary>
+    public bool ShowNotification(string title, string message, NotificationIcon icon)
+    {
+        if (_icon is null)
+        {
+            return false;
+        }
+
+        _icon.ShowNotification(title, message, icon);
+        return true;
+    }
+
     /// <summary>Legt das Icon im Infobereich an.</summary>
     public void Show()
     {
@@ -42,6 +57,7 @@ public sealed class TrayIconService : IDisposable
             NoLeftClickDelay = true,
         };
         _icon.TrayLeftMouseUp += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
+        _icon.TrayBalloonTipClicked += (_, _) => NotificationClicked?.Invoke(this, EventArgs.Empty);
         _icon.ForceCreate(enablesEfficiencyMode: false);
     }
 
