@@ -1,0 +1,25 @@
+using NewsPlug.Core.Episodes;
+
+namespace NewsPlug.Core.Pipeline;
+
+/// <summary>Antwort von <c>status.get</c>: Grundlage der Kopfzeile und der Übersicht (contracts/webview-bridge.md › Status).</summary>
+public sealed record AppStatus
+{
+    /// <summary>Hauptschalter „NewsPlug aktiv“.</summary>
+    public required bool Enabled { get; init; }
+
+    /// <summary>Ersteinrichtung abgeschlossen.</summary>
+    public required bool OnboardingCompleted { get; init; }
+
+    /// <summary>Nächster Termin; null, solange kein Zeitplan bekannt ist oder der Hauptschalter aus ist.</summary>
+    public DateTimeOffset? NextRunAt { get; init; }
+
+    /// <summary>Laufender oder pausierter Lauf mit aktuellem Schritt, sonst null.</summary>
+    public RunProgressPayload? ActiveRun { get; init; }
+
+    /// <summary>Zuletzt begonnener Lauf oder null.</summary>
+    public LastRunInfo? LastRun { get; init; }
+
+    /// <summary>Neueste Folge oder null.</summary>
+    public EpisodeSummary? LatestEpisode { get; init; }
+}

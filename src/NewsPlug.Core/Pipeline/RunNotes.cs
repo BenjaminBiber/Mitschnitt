@@ -47,6 +47,9 @@ public sealed class RunNotes
         }
     }
 
+    /// <summary>Liest die Hinweise aus <c>runs.notes</c>; ungültiges JSON zählt als leere Liste.</summary>
+    public static IReadOnlyList<string> Read(string? json) => Parse(json);
+
     private static List<string> Parse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
