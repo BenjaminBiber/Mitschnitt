@@ -1,20 +1,29 @@
 using System.Text.Json;
+using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Claude;
 using NewsPlug.Core.Settings;
 
 namespace NewsPlug.Core.Pipeline.Steps;
 
 /// <summary>
-/// Schritt 0 <c>PRECHECK</c> (contracts/pipeline-schritte.md): ohne abgeschlossene Ersteinrichtung oder mit nicht nutzbarem
-/// Claude endet der Lauf <c>BLOCKED</c>; ein erreichtes Abo-Limit hält ihn an. Version und Konto gehen an den Lauf.
+/// Schritt 0 <c>PRECHECK</c> (contracts/pipeline-schritte.md): ohne abgeschlossene Ersteinrichtung, mit ausgeschaltetem
+/// Hauptschalter oder mit nicht nutzbarem Claude endet der Lauf <c>BLOCKED</c>; ein erreichtes Abo-Limit oder fehlendes
+/// Netz hält ihn an. Version und Konto gehen an den Lauf.
 /// </summary>
-public sealed class PrecheckStep(SettingsStore settings, IClaudeCheck claude) : IRunStep
+public sealed class PrecheckStep(SettingsStore settings, IClaudeCheck claude, INetworkStatus network) : IRunStep
 {
     /// <summary>Ursache, wenn die Ersteinrichtung fehlt.</summary>
     public const string OnboardingMissing = "Ersteinrichtung ist noch nicht abgeschlossen – bitte zuerst den Assistenten beenden.";
 
+    /// <summary>Ursache, wenn der Hauptschalter aus ist.</summary>
+    public const string SwitchedOff = "NewsPlug ist ausgeschaltet – Läufe finden erst nach dem Einschalten wieder statt.";
+
+    /// <summary>Hinweis bei fehlendem Netz.</summary>
+    public const string NoNetwork = "Kein Netz – der Lauf wird automatisch fortgesetzt.";
+
     private readonly SettingsStore _settings = settings ?? throw new ArgumentNullException(nameof(settings));
     private readonly IClaudeCheck _claude = claude ?? throw new ArgumentNullException(nameof(claude));
+    private readonly INetworkStatus _network = network ?? throw new ArgumentNullException(nameof(network));
 
     /// <inheritdoc />
     public string Name => PipelineSteps.Precheck;
@@ -23,9 +32,20 @@ public sealed class PrecheckStep(SettingsStore settings, IClaudeCheck claude) : 
     public async Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (!_settings.Load().OnboardingCompleted)
+        var settings = _settings.Load();
+        if (!settings.OnboardingCompleted)
         {
             throw new RunBlockedException(OnboardingMissing);
+        }
+
+        if (!settings.Enabled)
+        {
+            throw new RunBlockedException(SwitchedOff);
+        }
+
+        if (!_network.IsAvailable)
+        {
+            throw new RunPauseException(RunPauseReason.NoNetwork, NoNetwork);
         }
 
         var check = await _claude.CheckAsync(null, cancellationToken).ConfigureAwait(false);
