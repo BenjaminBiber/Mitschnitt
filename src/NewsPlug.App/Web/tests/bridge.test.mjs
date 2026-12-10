@@ -66,6 +66,13 @@ test("Zeitüberschreitung liefert TIMEOUT", async () => {
   assert.equal(bridge.pendingCount, 0);
 });
 
+test("Wartezeit lässt sich je Anfrage setzen", async () => {
+  const transport = fakeTransport();
+  const bridge = createBridge(transport, { timeoutMs: 60000 });
+  await assert.rejects(bridge.request("a", undefined, { timeoutMs: 5 }), (error) => error.code === "TIMEOUT");
+  assert.equal(bridge.pendingCount, 0);
+});
+
 test("ohne Transport schlagen Anfragen mit UNAVAILABLE fehl", async () => {
   const bridge = createBridge(null);
   await assert.rejects(bridge.request("a"), (error) => error.code === "UNAVAILABLE");
