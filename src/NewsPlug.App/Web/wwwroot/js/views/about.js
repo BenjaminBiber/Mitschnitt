@@ -19,7 +19,7 @@ export function renderAbout(state, ctx) {
   const notes = releaseNoteLines(data.notes);
   return el("div", { class: "about" },
     el("section", { class: "section" },
-      el("h3", {}, icon("info"), "NewsPlug"),
+      el("h3", {}, icon("info"), "Mitschnitt"),
       el("p", {}, "Version ", el("strong", { id: "about-version" }, data.currentVersion)),
       el("p", { class: "muted" }, "Private KI-Neuigkeiten als Podcast. Quelltext und Releases: ", externalLink(REPOSITORY_URL, "github.com/BenjaminBiber/NewsPlug"), ".")),
     el("section", { class: "section", "aria-live": "polite" },

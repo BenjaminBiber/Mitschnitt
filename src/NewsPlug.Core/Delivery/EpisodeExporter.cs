@@ -4,7 +4,7 @@ using System.Text;
 namespace NewsPlug.Core.Delivery;
 
 /// <summary>
-/// Kopiert die MP3 einer Folge in den Ausgabeordner (spec.md › FR-036) als <c>NewsPlug YYYY-MM-DD – &lt;Titel&gt;.mp3</c> mit
+/// Kopiert die MP3 einer Folge in den Ausgabeordner (spec.md › FR-036) als <c>Mitschnitt YYYY-MM-DD – &lt;Titel&gt;.mp3</c> mit
 /// ID3-Titel. Im Ausgabeordner wird nie etwas gelöscht oder überschrieben: Gibt es den Namen schon, bekommt die Kopie
 /// einen Zähler wie <c>(2)</c>.
 /// </summary>
@@ -15,7 +15,7 @@ public static class EpisodeExporter
 
     /// <summary>Dateiname ohne Zähler; ungültige Zeichen im Titel werden entfernt, ein leerer Titel wird „Folge“.</summary>
     public static string FileName(DateOnly date, string title) =>
-        $"NewsPlug {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} – {CleanTitle(title)}.mp3";
+        $"Mitschnitt {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} – {CleanTitle(title)}.mp3";
 
     /// <summary>Schreibt die Kopie und gibt ihren vollständigen Pfad zurück.</summary>
     /// <exception cref="IOException">Ausgabeordner nicht erreichbar oder Schreiben fehlgeschlagen.</exception>

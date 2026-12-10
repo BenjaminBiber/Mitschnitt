@@ -19,7 +19,7 @@ public sealed class TrayPresenterTests
         var tray = TrayPresenter.From(status, _berlin);
 
         Assert.Equal(TrayIconState.Normal, tray.State);
-        Assert.Equal("NewsPlug – nächste Folge Di 06:00", tray.ToolTip);
+        Assert.Equal("Mitschnitt – nächste Folge Di 06:00", tray.ToolTip);
         Assert.True(tray.CanStartRun);
         Assert.True(tray.Enabled);
         Assert.False(tray.HasLatestEpisode);
@@ -33,7 +33,7 @@ public sealed class TrayPresenterTests
         var tray = TrayPresenter.From(status, _berlin);
 
         Assert.Equal(TrayIconState.Running, tray.State);
-        Assert.Equal("NewsPlug – Lauf: Analysiere 3/6", tray.ToolTip);
+        Assert.Equal("Mitschnitt – Lauf: Analysiere 3/6", tray.ToolTip);
         Assert.False(tray.CanStartRun);
     }
 
@@ -43,14 +43,14 @@ public sealed class TrayPresenterTests
         var tray = TrayPresenter.From(Status(enabled: false), _berlin);
 
         Assert.Equal(TrayIconState.Disabled, tray.State);
-        Assert.Equal("NewsPlug – abgeschaltet", tray.ToolTip);
+        Assert.Equal("Mitschnitt – abgeschaltet", tray.ToolTip);
         Assert.False(tray.Enabled);
         Assert.True(tray.CanStartRun);
     }
 
     [Theory]
-    [InlineData("FAILED", "NewsPlug – letzter Lauf abgebrochen")]
-    [InlineData("BLOCKED", "NewsPlug – letzter Lauf blockiert")]
+    [InlineData("FAILED", "Mitschnitt – letzter Lauf abgebrochen")]
+    [InlineData("BLOCKED", "Mitschnitt – letzter Lauf blockiert")]
     public void Fehler_oder_Anmeldung_noetig(string runStatus, string tip)
     {
         var status = Status() with { LastRun = new LastRunInfo { Id = 2, Status = runStatus, StartedAt = DateTimeOffset.UnixEpoch } };

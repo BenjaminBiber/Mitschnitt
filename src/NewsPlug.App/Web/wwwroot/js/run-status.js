@@ -72,7 +72,7 @@ export function headerStatus(status, { timeZone } = {}) {
     const reason = last.message ? `: ${last.message}` : "";
     return { kind: "error", text: `Letzter Lauf ${runStatusLabel(last.status)}${reason}`, runId: last.id };
   }
-  if (!status.enabled) return { kind: "off", text: "NewsPlug ist abgeschaltet" };
+  if (!status.enabled) return { kind: "off", text: "Mitschnitt ist abgeschaltet" };
   if (status.nextRunAt) return { kind: "idle", text: `Nächste Folge ${formatDateTime(status.nextRunAt, { timeZone })}` };
   return { kind: "idle", text: "Kein Termin geplant" };
 }

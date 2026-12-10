@@ -1,27 +1,31 @@
 # Contract: Oberfläche, Tray, Benachrichtigungen, Kommandozeile
 
-Sprache Deutsch, Icons Material Icons (gebündelt), Gestaltung nach dem Biber-News-Arbeitsbereich
-(Kopfzeile, Reiter, Kacheln, Karten) und `Biber-News/design/news-anzeige`. Breite ab 900 px sauber;
-Tastaturbedienung für alle Aktionen.
+Sprache Deutsch. Die App heißt für Nutzer „Mitschnitt“; technische Namen (`NewsPlug.exe`, Datenordner, Repository)
+bleiben `NewsPlug`. Gestaltung nach dem Mitschnitt-Entwurf: weißes Papier, schwarze Tinte, Orange als einzige
+Akzentfarbe, Schrift Archivo (gebündelt), Linien statt Flächen, keine Rundungen und Schatten außer dem harten
+Versatz beim Hover. Interaktionsregel: Hover hebt an und färbt orange, Klick drückt ein. Eigene Zeichen (Spule,
+Pfeile, Laufwerkstasten) als SVG-Vorrat in `index.html`, sonst Material Icons (gebündelt). Breite ab 900 px sauber;
+Tastaturbedienung für alle Aktionen; `prefers-reduced-motion` schaltet die Bewegungen ab.
 
 ## Tray
 
 - Linksklick: Hauptfenster öffnen/in den Vordergrund.
 - Kontextmenü: „Öffnen“ · „Folge jetzt erzeugen“ (deaktiviert bei aktivem Lauf) · „Letzte Folge
-  abspielen“ · „NewsPlug aktiv“ (Hauptschalter, Haken) · „Nach Updates suchen“ · „Beenden“
+  abspielen“ · „Mitschnitt aktiv“ (Hauptschalter, Haken) · „Nach Updates suchen“ · „Beenden“
   (bei aktivem Lauf Rückfrage: „Lauf wird beim nächsten Start fortgesetzt“).
-- Tooltip: „NewsPlug – nächste Folge Di 06:00“ bzw. „NewsPlug – Lauf: Analysiere 3/6“.
+- Tooltip: „Mitschnitt – nächste Folge Di 06:00“ bzw. „Mitschnitt – Lauf: Analysiere 3/6“.
 - Icon-Zustand: normal · Lauf aktiv · Fehler/Anmeldung nötig · abgeschaltet.
 
 ## Hauptfenster
 
-Kopfzeile: Logo, Status (nächster Termin / aktiver Schritt mit Fortschritt / Fehlerhinweis mit Link),
-Knopf „Folge jetzt erzeugen“. Reiter:
+Kopfleiste: Marke „Mitschnitt“ mit Spule, die Bereiche als Navigation, Knopf „Folge jetzt erzeugen“. Statuszeile am
+unteren Rand: Status (nächster Termin / aktiver Schritt mit Fortschritt / Fehlerhinweis mit Link), Meldungen und
+Version. Bereiche:
 
 | Bereich | Inhalt |
 |---|---|
-| Übersicht | Kacheln: nächster Termin, letzter Lauf (Status), Monatsverbrauch (Claude, ElevenLabs %, X %), offene Tipps, letzte Folge mit Player |
-| Folgen | Karten (Datum, Titel, Dauer, Themenanzahl, Kennzeichen Flaute/Ersatzstimme); Detail: Player, Hook, Themen (Vorschaubild, Kennzeichen Showcase/Update/Tipp, Zusammenfassung, Belege, offene Fragen, Ressourcenlinks, Quellenlinks, Einsatzvorschlag, 👍/👎), Skript, Lauf-Hinweise |
+| Übersicht | Kacheln: nächster Termin, letzter Lauf (Status), Monatsverbrauch (Claude, ElevenLabs %, X %), offene Tipps, letzte Folge mit Deck |
+| Folgen | Archiv: je Folge eine Reihe mit Bandnummer, Titel, Datum, Dauer, Themenanzahl, Kennzeichen Flaute/Ersatzstimme und Kassette, zwei Reihen nebeneinander; Detail (`#/episodes/<id>`): Die Kassette fliegt ins Deck, die Liste rückt ins linke Drittel, rechts fahren Deck und Beitrag herein. Deck: Kassette als Abspielknopf (Spulen drehen spult), Tasten Zurückspulen/Abspielen/Vorspulen/Tempo/Auswerfen, Bandlineal, Zeit; beim Lesen klappt es zusammen. Beitrag: Datenzeile, Hook, Themen (Vorschaubild, Kennzeichen Showcase/Update/Tipp, Zusammenfassung, Belege, offene Fragen, Ressourcenlinks, Quellenlinks, Einsatzvorschlag, 👍/👎), Skript, Lauf-Hinweise, Inhalt der Folge, Ordner/Lauf/Löschen, neuere und ältere Folge. Esc oder Auswerfen führt zurück ins Archiv |
 | Tipps | Eingabefeld + „Hinzufügen“; Liste offen/aufgenommen/abgelehnt (mit Grund und Folge-Link) |
 | Quellen | Gruppiert nach Typ; hinzufügen, an/aus, löschen; letzter Abruf, letzter Fehler, Abrufweg |
 | Themen | Kacheln an/aus, Gewicht (Anzeige), eigene Themen anlegen/bearbeiten/löschen |

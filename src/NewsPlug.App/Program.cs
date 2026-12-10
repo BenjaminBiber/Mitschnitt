@@ -63,7 +63,7 @@ public static class Program
         Log.Logger = CreateLogger(paths);
         try
         {
-            Log.Information("NewsPlug {Version} startet (Hintergrund: {Background}).", AppVersion.Current, options.Background);
+            Log.Information("Mitschnitt {Version} startet (Hintergrund: {Background}).", AppVersion.Current, options.Background);
             using var host = CreateHost(args, paths, options);
             host.StartAsync().GetAwaiter().GetResult();
 
@@ -72,12 +72,12 @@ public static class Program
             var exitCode = app.Run();
 
             host.StopAsync(_stopTimeout).GetAwaiter().GetResult();
-            Log.Information("NewsPlug beendet (Code {ExitCode}).", exitCode);
+            Log.Information("Mitschnitt beendet (Code {ExitCode}).", exitCode);
             return exitCode;
         }
         catch (Exception ex)
         {
-            Log.Fatal(ex, "NewsPlug ist abgestürzt.");
+            Log.Fatal(ex, "Mitschnitt ist abgestürzt.");
             return 1;
         }
         finally

@@ -6,7 +6,7 @@ namespace NewsPlug.Core.Pipeline;
 /// <summary>Antwort von <c>status.get</c>: Grundlage der Kopfzeile und der Übersicht (contracts/webview-bridge.md › Status).</summary>
 public sealed record AppStatus
 {
-    /// <summary>Hauptschalter „NewsPlug aktiv“.</summary>
+    /// <summary>Hauptschalter „Mitschnitt aktiv“.</summary>
     public required bool Enabled { get; init; }
 
     /// <summary>Ersteinrichtung abgeschlossen.</summary>

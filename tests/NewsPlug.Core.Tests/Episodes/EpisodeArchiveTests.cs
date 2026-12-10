@@ -79,7 +79,7 @@ public sealed class EpisodeArchiveTests : TempDatabase
     [Fact]
     public void Loeschen_entfernt_Folge_und_Audio_aber_nie_die_Kopie_im_Ausgabeordner()
     {
-        var export = Path.Combine(_paths.Root, "export", "NewsPlug 2026-03-01 – Folge.mp3");
+        var export = Path.Combine(_paths.Root, "export", "Mitschnitt 2026-03-01 – Folge.mp3");
         Directory.CreateDirectory(Path.GetDirectoryName(export)!);
         File.WriteAllText(export, "mp3");
         var audio = Path.Combine(_paths.Media, "1.mp3");

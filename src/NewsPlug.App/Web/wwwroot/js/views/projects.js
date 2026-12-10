@@ -25,9 +25,9 @@ export const projectsView = {
       return loadingState("Lade Projekte …");
     }
     if (items.length === 0) {
-      return el("div", {}, intro, emptyState("Noch kein Projekt eingetragen.", { label: "Ordner hinzufügen", run: ctx.actions.addProject }));
+      return el("div", { class: "projects" }, intro, emptyState("Noch kein Projekt eingetragen.", { label: "Ordner hinzufügen", run: ctx.actions.addProject }));
     }
-    return el("div", {}, intro, el("div", { class: "detail__actions" }, add), el("div", { class: "cards" }, items.map((p) => card(p, ctx))));
+    return el("div", { class: "projects" }, intro, el("div", { class: "detail__actions" }, add), el("div", { class: "cards" }, items.map((p) => card(p, ctx))));
   },
 };
 

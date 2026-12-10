@@ -6,7 +6,7 @@ namespace NewsPlug.Core.Tray;
 /// <summary>Leitet aus <see cref="AppStatus"/> Icon-Zustand, Tooltip und Menüzustand des Trays ab (contracts/ui-contract.md › Tray).</summary>
 public static class TrayPresenter
 {
-    private const string Name = "NewsPlug";
+    private const string Name = "Mitschnitt";
 
     // Gleiche Texte wie STEP_LABELS in js/run-status.js.
     private static readonly Dictionary<string, string> _stepLabels = new()

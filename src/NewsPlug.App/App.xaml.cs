@@ -132,8 +132,8 @@ public partial class App : Application
         if (_services.GetRequiredService<RunLauncher>().IsActive)
         {
             var answer = MessageBox.Show(
-                "Ein Lauf ist aktiv. Lauf wird beim nächsten Start fortgesetzt.\n\nNewsPlug trotzdem beenden?",
-                "NewsPlug beenden",
+                "Ein Lauf ist aktiv. Lauf wird beim nächsten Start fortgesetzt.\n\nMitschnitt trotzdem beenden?",
+                "Mitschnitt beenden",
                 MessageBoxButton.OKCancel,
                 MessageBoxImage.Question,
                 MessageBoxResult.Cancel);

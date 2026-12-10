@@ -1,5 +1,6 @@
 // Übersicht: Kacheln nächster Termin, letzter Lauf, Monatsverbrauch, offene Tipps, letzte Folge mit Player; Detail eines Laufs unter #/overview/run/<id>.
 import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js";
+import { cassetteInfo } from "../cassette.js";
 import { buildRoute } from "../router.js";
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../format.js";
 import { canRetryRun, headerStatus, isProblemRunStatus, progressText, runStatusLabel, stepLabel, stepStatusLabel } from "../run-status.js";
@@ -91,18 +92,20 @@ function tipsTile(openTips) {
     el("a", { href: buildRoute("tips") }, "Tipps ansehen"));
 }
 
+/** Letzte Folge: links Bandnummer, Titel und Hook, rechts das Deck mit derselben Kassette wie im Archiv. */
 function latestEpisode(episode, ctx) {
-  return el("section", { class: "card card--wide" },
-    el("div", { class: "card__body" },
+  return el("section", { class: "latest" },
+    el("div", { class: "latest__meta" },
       el("span", { class: "tile__label" }, "Letzte Folge"),
-      el("h2", {}, el("a", { class: "card__title", href: buildRoute("episodes", episode.id) }, episode.title)),
+      el("span", { class: "latest__num", "aria-hidden": "true" }, cassetteInfo(episode).no),
+      el("h2", { class: "latest__title" }, el("a", { class: "latest__link", href: buildRoute("episodes", episode.id) }, episode.title)),
       el("div", { class: "card__meta" },
         el("span", {}, formatDateTime(episode.createdAt)),
         el("span", {}, topicCountLabel(episode.topicCount)),
         episode.durationSeconds ? el("span", {}, formatDuration(episode.durationSeconds)) : null,
         ...episodeBadges(episode).map(badge)),
-      episode.hook ? el("p", {}, episode.hook) : null,
-      episode.isNothing ? null : ctx.players.get(episode)));
+      episode.hook ? el("p", { class: "latest__hook" }, episode.hook) : null),
+    episode.isNothing ? null : ctx.players.get(episode));
 }
 
 function renderRun(loadable, id, ctx) {
