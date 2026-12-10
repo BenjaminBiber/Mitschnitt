@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NewsPlug.App.Platform;
 using NewsPlug.App.Shell;
 using NewsPlug.App.Tray;
+using NewsPlug.App.Updates;
 using NewsPlug.App.Web;
 using NewsPlug.App.Web.Handlers;
 using NewsPlug.Core.Abstractions;
@@ -14,12 +15,18 @@ using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Interests;
 using NewsPlug.Core.Onboarding;
+using NewsPlug.Core.Projects;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Pipeline.Steps;
+using NewsPlug.Core.Scheduling;
 using NewsPlug.Core.Settings;
+using NewsPlug.Core.Sources;
+using NewsPlug.Core.Speech;
 using NewsPlug.Core.Storage;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Storage.Seed;
+using NewsPlug.Core.Updates;
+using NewsPlug.Core.Usage;
 using Serilog;
 using Serilog.Events;
 using Velopack;
@@ -145,9 +152,18 @@ public static class Program
         builder.Services.AddSingleton<RunOrchestrator>();
         builder.Services.AddSingleton<RunLauncher>();
         builder.Services.AddSingleton<RunDetails>();
+        builder.Services.AddSingleton<SourceRepository>();
+        builder.Services.AddSingleton<FindingRepository>();
+        builder.Services.AddSingleton<SourceCatalog>();
         builder.Services.AddSingleton<EpisodeArchive>();
+        builder.Services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
+        builder.Services.AddSingleton<TipRepository>();
+        builder.Services.AddSingleton<UsageLedgerRepository>();
         builder.Services.AddSingleton<InterestCatalog>();
-        builder.Services.AddSingleton<AppStatusService>();
+        builder.Services.AddSingleton(sp => CreateStatusService(sp));
+        builder.Services.AddSingleton(sp => new LimitPolicy(sp.GetRequiredService<SettingsStore>().Load().Limits));
+        builder.Services.AddSingleton<UsageLedger>();
+        builder.Services.AddSingleton<UsageMonthReader>();
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
         builder.Services.AddSingleton<IBridgeHandler, StatusGetHandler>();
@@ -157,6 +173,43 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, EpisodesGetHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesDeleteHandler>();
         builder.Services.AddSingleton<IBridgeHandler, EpisodesOpenFolderHandler>();
+        builder.Services.AddSingleton<SettingsEditor>();
+        builder.Services.AddSingleton<SecretsEditor>();
+        builder.Services.AddSingleton<PronunciationRepository>();
+        builder.Services.AddSingleton<PronunciationEditor>();
+        builder.Services.AddSingleton<IAudioEncoder, MediaFoundationAudioEncoder>();
+        builder.Services.AddSingleton<SpeechSynthesizerFactory>();
+        builder.Services.AddSingleton(sp => new SpeechPreview(
+            sp.GetRequiredService<SettingsStore>(),
+            sp.GetRequiredService<PronunciationRepository>(),
+            sp.GetRequiredService<SpeechSynthesizerFactory>().Create,
+            paths.Media,
+            sp.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton<IBridgeHandler, SettingsGetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SettingsSaveHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SecretsStatusHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SecretsSetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SecretsClearHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, PronunciationsDeleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SpeechPreviewHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, UsageMonthHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();
+        builder.Services.AddSingleton<ProjectRepository>();
+        // Ohne registrierte IBriefRefreshQueue meldet „Jetzt aktualisieren“ UNAVAILABLE.
+        builder.Services.AddSingleton(sp => new ProjectCatalog(sp.GetRequiredService<ProjectRepository>(), sp.GetService<IBriefRefreshQueue>()));
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsPickFolderHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsRemoveHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsRefreshBriefHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, ProjectsSaveNotesHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsListHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsAddHandler>();
         builder.Services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
@@ -168,15 +221,49 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, ClaudeCheckHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SpeechVoicesHandler>();
         builder.Services.AddSingleton<IBridgeHandler, OutputFolderPickHandler>();
+        builder.Services.AddSingleton<IUpdateClient, UpdateService>();
+        builder.Services.AddSingleton(sp => new UpdateCoordinator(
+            sp.GetRequiredService<IUpdateClient>(),
+            AppVersion.Current,
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<UpdateCoordinator>>()));
+        builder.Services.AddSingleton<IBridgeHandler, UpdateGetHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, UpdateCheckHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, UpdateInstallHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
+        builder.Services.AddSingleton<UsageEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
         builder.Services.AddSingleton<TrayIconService>();
+        builder.Services.AddSingleton<TrayController>();
+        builder.Services.AddSingleton<IRunKeyStore, RegistryRunKeyStore>();
+        builder.Services.AddSingleton(sp => new AutostartService(sp.GetRequiredService<IRunKeyStore>(), Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "NewsPlug.exe")));
         builder.Services.AddSingleton<TrayNotifier>();
         builder.Services.AddSingleton<INotifier>(sp => sp.GetRequiredService<TrayNotifier>());
         builder.Services.AddSingleton<ISecretStore, DpapiSecretStore>();
         builder.Services.AddSingleton<IPowerEvents, PowerEvents>();
         return builder.Build();
+    }
+
+    private static AppStatusService CreateStatusService(IServiceProvider services)
+    {
+        var calculator = services.GetRequiredService<ScheduleCalculator>();
+        var ledgerRepository = services.GetRequiredService<UsageLedgerRepository>();
+        var claudeCalls = services.GetRequiredService<ClaudeCallRepository>();
+        var time = services.GetRequiredService<TimeProvider>();
+        return new AppStatusService(
+            services.GetRequiredService<SettingsStore>(),
+            services.GetRequiredService<RunRepository>(),
+            services.GetRequiredService<EpisodeRepository>(),
+            services.GetRequiredService<EpisodeArchive>(),
+            services.GetRequiredService<ProgressReporter>(),
+            settings => calculator.NextOccurrence(settings.Schedule, time.GetUtcNow()),
+            settings =>
+            {
+                var policy = new LimitPolicy(settings.Limits);
+                return MonthUsageInfo.Create(new UsageLedger(ledgerRepository, claudeCalls, policy, time), policy);
+            },
+            services.GetRequiredService<TipRepository>());
     }
 
     private static Database OpenDatabase(AppPaths paths)

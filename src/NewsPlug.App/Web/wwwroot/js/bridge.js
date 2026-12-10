@@ -61,8 +61,8 @@ export function createBridge(transport, { timeoutMs = 30000, prefix = "r" } = {}
   transport?.subscribe(receive);
 
   return {
-    /** Schickt eine Anfrage und liefert das payload der Antwort. */
-    request(type, payload) {
+    /** Schickt eine Anfrage und liefert das payload der Antwort; options.timeoutMs ersetzt die Wartezeit für diese Anfrage. */
+    request(type, payload, options = {}) {
       if (!transport) {
         return Promise.reject(new BridgeError("UNAVAILABLE", "Keine Verbindung zur App."));
       }
@@ -71,7 +71,7 @@ export function createBridge(transport, { timeoutMs = 30000, prefix = "r" } = {}
         const timer = setTimeout(() => {
           pending.delete(id);
           reject(new BridgeError("TIMEOUT", "Die App antwortet nicht."));
-        }, timeoutMs);
+        }, options.timeoutMs ?? timeoutMs);
         pending.set(id, { type, resolve, reject, timer });
         const message = { type, id };
         if (payload !== undefined) {

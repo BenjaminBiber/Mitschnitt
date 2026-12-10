@@ -122,7 +122,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 - [x] T038 [P] [US3] `ProjectSnapshotBuilder` in `src/NewsPlug.Core/Projects/` nach research.md › R4 (Allowlist, Ausschlüsse, Geheimnis-Muster, Größenlimits, Baum als Text, Hash für data-model.md › Projekt.snapshot_hash); Tests mit temporären Ordnern inkl. `.env`, `node_modules`, Binärdateien
 - [x] T039 [US3] `BriefService` mit `Prompts/brief.md` und `brief.schema` in `src/NewsPlug.Core/Projects/` (Claude nur mit `Read,Glob,Grep` im Schnappschuss-Ordner, data-model.md › Projekt.brief ≤ 6.000 Zeichen, Projekt.brief_status, Notizen bleiben erhalten) und `src/NewsPlug.App/Hosting/BriefRefreshHostedService.cs` (beim Eintragen, auf Wunsch, wöchentlich; nicht parallel zu Pipeline-Claude-Aufrufen); Tests
 - [ ] T040 [US3] Schritt `SUGGEST` mit `Prompts/suggest.md` und `suggest.schema` in `src/NewsPlug.Core/Pipeline/Steps/` („passt nicht“ als Normalfall, data-model.md › Themenbeitrag.suggestion) und Übergabe der Vorschläge an `SCRIPT` für den Schlussblock; Tests
-- [ ] T041 [US3] Bereich „Projekte“: Bridge-Handler `projects.*` (nativer Ordnerdialog) und `js/views/projects.js` (Steckbrief, Status, „Jetzt aktualisieren“, Notizen, Entfernen löscht Steckbrief); Vorschläge in der Folgenansicht anzeigen
+- [x] T041 [US3] Bereich „Projekte“: Bridge-Handler `projects.*` (nativer Ordnerdialog) und `js/views/projects.js` (Steckbrief, Status, „Jetzt aktualisieren“, Notizen, Entfernen löscht Steckbrief); Vorschläge in der Folgenansicht anzeigen
 
 **Checkpoint**: Ein eingetragenes Projekt erzeugt passende Vorschläge in Text und Audio
 
@@ -136,9 +136,9 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 ### Implementation for User Story 4
 
-- [ ] T042 [P] [US4] Bereich „Quellen“: Bridge-Handler `sources.*` und `js/views/sources.js` (gruppiert nach data-model.md › Quelle.type, an/aus, hinzufügen mit Validierung je Typ, letzter Abruf/Fehler/Abrufweg)
-- [ ] T043 [US4] Bereich „Einstellungen“ mit Reitern aus contracts/ui-contract.md: Bridge-Handler `settings.*`, `secrets.*` (Wert nur Richtung Host), `pronunciations.*`, `speech.preview` und `js/views/settings.js`, `css/forms.css`; Validierung über `SettingsValidator`
-- [ ] T044 [US4] Tray und Lebenszyklus vervollständigen: Kontextmenü aus contracts/ui-contract.md, Icon-Zustände, Tooltip, Hauptschalter, `AutostartService` (HKCU Run, `--background`), Beenden mit Rückfrage bei aktivem Lauf, Kommandozeile `--run-now`, Übersicht-Kacheln vollständig in `js/views/overview.js`
+- [x] T042 [P] [US4] Bereich „Quellen“: Bridge-Handler `sources.*` und `js/views/sources.js` (gruppiert nach data-model.md › Quelle.type, an/aus, hinzufügen mit Validierung je Typ, letzter Abruf/Fehler/Abrufweg)
+- [x] T043 [US4] Bereich „Einstellungen“ mit Reitern aus contracts/ui-contract.md: Bridge-Handler `settings.*`, `secrets.*` (Wert nur Richtung Host), `pronunciations.*`, `speech.preview` und `js/views/settings.js`, `css/forms.css`; Validierung über `SettingsValidator`
+- [x] T044 [US4] Tray und Lebenszyklus vervollständigen: Kontextmenü aus contracts/ui-contract.md, Icon-Zustände, Tooltip, Hauptschalter, `AutostartService` (HKCU Run, `--background`), Beenden mit Rückfrage bei aktivem Lauf, Kommandozeile `--run-now`, Übersicht-Kacheln vollständig in `js/views/overview.js`
 
 **Checkpoint**: Alles, was Läufe steuert, ist in der App pflegbar
 
@@ -166,7 +166,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 ### Implementation for User Story 6
 
-- [ ] T046 [US6] Bereich „Verbrauch“: Bridge-Handler `usage.month` und `js/views/usage.js` (Claude je Lauf/Schritt aus data-model.md › claude_calls, ElevenLabs/X gegen Limit aus usage_ledger), Ereignis `usage.warning`
+- [x] T046 [US6] Bereich „Verbrauch“: Bridge-Handler `usage.month` und `js/views/usage.js` (Claude je Lauf/Schritt aus data-model.md › claude_calls, ElevenLabs/X gegen Limit aus usage_ledger), Ereignis `usage.warning`
 - [ ] T047 [US6] Meldungen und Limits Ende-zu-Ende prüfen und vervollständigen: Benachrichtigungstexte aus contracts/ui-contract.md für alle Anlässe, Warnung 80 %, X nur Websuche bei Limit, Ersatzstimme bei knappem Kontingent, Pause/Fortsetzung bei Abo-Limit und Netzausfall, „Lauf erneut anstoßen“ (`run.retry`); Integrationstests mit Fakes in `tests/NewsPlug.Core.Tests/Pipeline/`
 
 **Checkpoint**: Alle User Stories funktionieren unabhängig
@@ -175,7 +175,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T048 [P] `UpdateService` (Velopack, GitHub Releases `BenjaminBiber/NewsPlug`) in `src/NewsPlug.App/Updates/` und Reiter „Über/Updates“
+- [x] T048 [P] `UpdateService` (Velopack, GitHub Releases `BenjaminBiber/NewsPlug`) in `src/NewsPlug.App/Updates/` und Reiter „Über/Updates“
 - [ ] T049 [P] Aufräumen in `src/NewsPlug.Core/Storage/RetentionService.cs`: Fundstücke nach 90 Tagen (außer an Folgen gebundene), Claude-Arbeitsordner nach Erfolg sofort, nach Fehlern nach 7 Tagen; Tests
 - [ ] T050 Sicherheits- und Abschirmungsprüfung nach quickstart.md V2 und V18 (keine Hooks/MCP, keine Kindprozesse außer `claude`, kein lauschender Port, keine Schlüssel in Logs); Befunde beheben
 - [ ] T051 README fertigstellen (Funktionen, Screenshots, Installation, Einrichtung des `claude`-Profils, Datenschutz, Entwicklung, Lizenz) und vollständigen Quickstart-Durchlauf V1–V19 dokumentieren; Version auf 1.0.0 setzen

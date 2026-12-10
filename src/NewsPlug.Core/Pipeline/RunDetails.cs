@@ -19,21 +19,6 @@ public sealed class RunDetails(RunRepository runs, RunStepRepository steps, Clau
             return null;
         }
 
-        var usage = _calls.ListByRun(runId)
-            .GroupBy(c => c.Step, StringComparer.Ordinal)
-            .OrderBy(g => Position(g.Key))
-            .Select(g => new RunStepUsage
-            {
-                Step = g.Key,
-                Calls = g.Count(),
-                InputTokens = g.Sum(c => c.InputTokens),
-                OutputTokens = g.Sum(c => c.OutputTokens),
-                WebSearches = g.Sum(c => c.WebSearches),
-                ReportedCostUsd = g.Any(c => c.ReportedCostUsd is not null) ? g.Sum(c => c.ReportedCostUsd ?? 0) : null,
-                DurationMs = g.Sum(c => c.DurationMs),
-            })
-            .ToList();
-
         return new RunDetail
         {
             Id = run.Id,
@@ -54,14 +39,8 @@ public sealed class RunDetails(RunRepository runs, RunStepRepository steps, Clau
                 StartedAt = s.StartedAt,
                 FinishedAt = s.FinishedAt,
             })],
-            Usage = usage,
+            Usage = RunStepUsage.Summarize(_calls.ListByRun(runId)),
             EpisodeId = _episodes.GetByRun(runId)?.Id,
         };
-    }
-
-    private static int Position(string step)
-    {
-        var index = PipelineSteps.Order.ToList().IndexOf(step);
-        return index < 0 ? int.MaxValue : index;
     }
 }
