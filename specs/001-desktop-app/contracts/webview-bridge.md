@@ -65,6 +65,34 @@ Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nex
 in Prozent (nicht begrenzt, 0 bei Limit 0). Ungültiger `month` → `VALIDATION`. `usage.warning` `{service, percent}` kommt
 einmal je Monat und Dienst bei der Buchung, die die Warnschwelle erreicht (`percent` auf ganze Prozent abgerundet).
 
+### Nutzdaten Projekte
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `projects.list` | – | `{items: Projekt[]}` nach Name |
+| `projects.pickFolder` | – | `{path}`; `path` ist `null`, wenn der Dialog abgebrochen wurde |
+| `projects.add` | `{path, name?}` | `Projekt`; `VALIDATION` bei relativem oder fehlendem Ordner, `CONFLICT` wenn schon eingetragen; fordert den Steckbrief an |
+| `projects.remove` | `{id}` | `{id}`; löscht Steckbrief und Notizen, Vorschläge in bestehenden Folgen bleiben |
+| `projects.refreshBrief` | `{id}` | `Projekt`; fordert sofort einen neuen Steckbrief an, `UNAVAILABLE` ohne laufenden Steckbrief-Dienst |
+| `projects.saveNotes` | `{id, notes}` | `Projekt`; leere Notizen werden gelöscht, höchstens 4.000 Zeichen |
+
+Projekt: `{id, name, path, enabled, brief?: {purpose, stack, structure, openIssues[]}, notes?, briefStatus, briefUpdatedAt?}`
+(`briefStatus` = `PENDING`, `READY`, `STALE`, `FAILED`).
+
+### Nutzdaten Themen
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `interests.list` | – | `{items: Thema[]}`; vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID |
+| `interests.add` | `{name, description?}` | `{item: Thema}`; das neue Thema ist ausgewählt |
+| `interests.update` | `{id, name, description?}` | `{item: Thema}`; nur eigene Themen, vorgegebene → `CONFLICT` |
+| `interests.delete` | `{id}` | `{id}`; nur eigene Themen, vorgegebene → `CONFLICT` |
+| `interests.toggle` | `{id, selected}` | `{item: Thema}`; gilt für Kacheln und eigene Themen |
+
+Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zeichen, Beschreibung höchstens 300; der
+Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
+Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prüft die Ersteinrichtung, nicht `interests.toggle`.
+
 ## Ereignisse
 
 `run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`
