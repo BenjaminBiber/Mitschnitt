@@ -21,7 +21,7 @@ public static class BridgePayload
         throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt oder ist keine gültige ID.");
     }
 
-    /// <summary>Text oder null, wenn das Feld fehlt oder null ist.</summary>
+    /// <summary>Text oder null, wenn das Feld (oder die ganze Anfrage) fehlt oder null ist.</summary>
     /// <exception cref="BridgeException">Feld ist weder Text noch null.</exception>
     public static string? OptionalString(JsonElement? payload, string name)
     {
@@ -51,13 +51,13 @@ public static class BridgePayload
     /// <summary>Wahrheitswert, der angegeben sein muss.</summary>
     /// <exception cref="BridgeException">Feld fehlt oder ist nicht true/false.</exception>
     public static bool RequireBool(JsonElement? payload, string name) =>
-        OptionalBool(payload, name) ?? throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt.");
+        OptionalBool(payload, name) ?? throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt oder ist kein Wahrheitswert.");
 
     private static JsonElement? Optional(JsonElement? payload, string name)
     {
         if (payload is not { ValueKind: JsonValueKind.Object } value)
         {
-            throw new BridgeException(BridgeErrorCodes.Validation, "Die Anfrage braucht Angaben.");
+            return null;
         }
 
         return value.TryGetProperty(name, out var field) && field.ValueKind != JsonValueKind.Null ? field : null;

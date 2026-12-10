@@ -11,6 +11,7 @@ using NewsPlug.Core.Abstractions;
 using NewsPlug.Core.Bridge;
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
+using NewsPlug.Core.Interests;
 using NewsPlug.Core.Pipeline;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Sources;
@@ -113,6 +114,7 @@ public static class Program
         builder.Services.AddSingleton<EpisodeRepository>();
         builder.Services.AddSingleton<EpisodeTopicRepository>();
         builder.Services.AddSingleton<RatingRepository>();
+        builder.Services.AddSingleton<InterestRepository>();
         builder.Services.AddSingleton<RunCheckpointStore>();
         builder.Services.AddSingleton<RunLock>();
         builder.Services.AddSingleton<ProgressReporter>();
@@ -123,6 +125,7 @@ public static class Program
         builder.Services.AddSingleton<FindingRepository>();
         builder.Services.AddSingleton<SourceCatalog>();
         builder.Services.AddSingleton<EpisodeArchive>();
+        builder.Services.AddSingleton<InterestCatalog>();
         builder.Services.AddSingleton<AppStatusService>();
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
@@ -138,6 +141,11 @@ public static class Program
         builder.Services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
         builder.Services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsListHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsAddHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsDeleteHandler>();
+        builder.Services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
         builder.Services.AddSingleton<WebViewHost>();
         builder.Services.AddSingleton<RunEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
