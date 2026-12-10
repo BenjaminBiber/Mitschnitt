@@ -12,10 +12,12 @@ using NewsPlug.Core.Bridge;
 using NewsPlug.Core.Episodes;
 using NewsPlug.Core.Hosting;
 using NewsPlug.Core.Pipeline;
+using NewsPlug.Core.Scheduling;
 using NewsPlug.Core.Settings;
 using NewsPlug.Core.Storage;
 using NewsPlug.Core.Storage.Repositories;
 using NewsPlug.Core.Storage.Seed;
+using NewsPlug.Core.Usage;
 using Serilog;
 using Serilog.Events;
 using Velopack;
@@ -119,7 +121,10 @@ public static class Program
         builder.Services.AddSingleton<RunLauncher>();
         builder.Services.AddSingleton<RunDetails>();
         builder.Services.AddSingleton<EpisodeArchive>();
-        builder.Services.AddSingleton<AppStatusService>();
+        builder.Services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
+        builder.Services.AddSingleton<TipRepository>();
+        builder.Services.AddSingleton<UsageLedgerRepository>();
+        builder.Services.AddSingleton(sp => CreateStatusService(sp));
         builder.Services.AddSingleton<BridgeDispatcher>();
         builder.Services.AddSingleton<IBridgeHandler, AppVersionHandler>();
         builder.Services.AddSingleton<IBridgeHandler, StatusGetHandler>();
@@ -133,11 +138,35 @@ public static class Program
         builder.Services.AddSingleton<RunEventForwarder>();
         builder.Services.AddSingleton<MainWindow>();
         builder.Services.AddSingleton<TrayIconService>();
+        builder.Services.AddSingleton<TrayController>();
+        builder.Services.AddSingleton<IRunKeyStore, RegistryRunKeyStore>();
+        builder.Services.AddSingleton(sp => new AutostartService(sp.GetRequiredService<IRunKeyStore>(), Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "NewsPlug.exe")));
         builder.Services.AddSingleton<TrayNotifier>();
         builder.Services.AddSingleton<INotifier>(sp => sp.GetRequiredService<TrayNotifier>());
         builder.Services.AddSingleton<ISecretStore, DpapiSecretStore>();
         builder.Services.AddSingleton<IPowerEvents, PowerEvents>();
         return builder.Build();
+    }
+
+    private static AppStatusService CreateStatusService(IServiceProvider services)
+    {
+        var calculator = services.GetRequiredService<ScheduleCalculator>();
+        var ledgerRepository = services.GetRequiredService<UsageLedgerRepository>();
+        var claudeCalls = services.GetRequiredService<ClaudeCallRepository>();
+        var time = services.GetRequiredService<TimeProvider>();
+        return new AppStatusService(
+            services.GetRequiredService<SettingsStore>(),
+            services.GetRequiredService<RunRepository>(),
+            services.GetRequiredService<EpisodeRepository>(),
+            services.GetRequiredService<EpisodeArchive>(),
+            services.GetRequiredService<ProgressReporter>(),
+            settings => calculator.NextOccurrence(settings.Schedule, time.GetUtcNow()),
+            settings =>
+            {
+                var policy = new LimitPolicy(settings.Limits);
+                return MonthUsageInfo.Create(new UsageLedger(ledgerRepository, claudeCalls, policy, time), policy);
+            },
+            services.GetRequiredService<TipRepository>());
     }
 
     private static Database OpenDatabase(AppPaths paths)

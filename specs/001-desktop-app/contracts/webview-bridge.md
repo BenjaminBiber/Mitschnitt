@@ -41,7 +41,7 @@ Zustände und Arten wie in data-model.md (`RUNNING`, `FULL`, …); Zeitpunkte al
 
 | Typ | Anfrage | Antwort |
 |---|---|---|
-| `status.get` | – | `{enabled, onboardingCompleted, nextRunAt?, activeRun?: {runId, status, step?, item?, stepStatus?, message?}, lastRun?: {id, status, startedAt, finishedAt?, message?, episodeId?}, latestEpisode?: Folgenkarte}` |
+| `status.get` | – | `{enabled, onboardingCompleted, nextRunAt?, activeRun?: {runId, status, step?, item?, stepStatus?, message?}, lastRun?: {id, status, startedAt, finishedAt?, message?, episodeId?}, latestEpisode?: Folgenkarte, usage?: {month, claudeCalls, claudeCostUsd, elevenlabsPercent?, xPercent?}, openTips}` |
 | `run.start` | – | `{started: true}`; `CONFLICT`, solange ein Lauf `RUNNING`/`PAUSED` ist oder gerade startet |
 | `runs.get` | `{id}` | `{id, trigger, status, scheduledFor?, startedAt, finishedAt?, claudeProfile?, notes[], steps: [{step, itemKey, status, error?, attempts, startedAt?, finishedAt?}], usage: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}], episodeId?}` |
 | `episodes.list` | – | `{items: Folgenkarte[]}`, neueste zuerst |
@@ -50,12 +50,13 @@ Zustände und Arten wie in data-model.md (`RUNNING`, `FULL`, …); Zeitpunkte al
 | `episodes.openFolder` | `{id}` | `{path}`; Explorer zeigt die Kopie im Ausgabeordner, sonst die Audio im Archiv, sonst den Medienordner |
 
 Folgenkarte: `{id, runId, kind, title, hook, createdAt, durationSeconds?, topicCount, isNothing, usesFallbackVoice, audioUrl?}`.
-Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` bleibt `null`, bis der Zeitplan
-(`ScheduleCalculator`) angebunden ist.
+Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` ist der nächste Termin laut Zeitplan (`null` bei
+abgeschaltetem Hauptschalter); `usage` = laufender Monat, Prozent bezogen auf das Limit (`null` ohne Limit).
 
 ## Ereignisse
 
 `run.progress` `{runId, status, step?, item?, stepStatus?, message?}`, `run.finished` `{runId, status, episodeId?, message?}`
 (`message` = Ursache bei Abbruch oder Pause), `episode.created`, `brief.updated`
 `{projectId}`, `usage.warning` `{service, percent}`, `navigate` `{route}` (z. B. nach Klick auf eine
-Benachrichtigung).
+Benachrichtigung), `status.changed` `{enabled}` (Hauptschalter im Tray umgeschaltet), `player.play` `{episode: Folgenkarte}`
+(Tray „Letzte Folge abspielen“).
