@@ -119,6 +119,21 @@ public sealed class RunRepositoryTests : TempDatabase
         Assert.Equal(UsageEntryKind.Released, repository.List(UsageService.Elevenlabs, "2026-03")[3].Kind);
     }
 
+    [Fact]
+    public void Juengster_Termin_ignoriert_Laeufe_ohne_Termin()
+    {
+        var repository = new RunRepository(Database);
+        Assert.Null(repository.GetLatestScheduledFor());
+
+        var first = repository.Add(new Run { Trigger = RunTrigger.Scheduled, ScheduledFor = T0.AddDays(3), CollectSince = T0, StartedAt = T0 });
+        repository.SetStatus(first, RunStatus.Succeeded, T0);
+        var second = repository.Add(new Run { Trigger = RunTrigger.CatchUp, ScheduledFor = T0.AddDays(-4), CollectSince = T0, StartedAt = T0 });
+        repository.SetStatus(second, RunStatus.Succeeded, T0);
+        repository.Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0, StartedAt = T0.AddDays(5) });
+
+        Assert.Equal(T0.AddDays(3), repository.GetLatestScheduledFor());
+    }
+
     private static UsageEntry Entry(UsageService service, string month, double amount, UsageEntryKind kind) =>
         new() { Service = service, Month = month, Amount = amount, Kind = kind, Detail = "d", At = T0 };
 }
