@@ -30,6 +30,11 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
     public IReadOnlyList<EpisodeTopic> ListByCandidate(long candidateId) =>
         Query($"SELECT {Columns} FROM episode_topics WHERE candidate_id = $candidate ORDER BY id;", Map, ("$candidate", candidateId));
 
+    /// <summary>Themenbeiträge mit Kandidat aus Folgen, die ab <paramref name="since"/> entstanden sind (behandelte Themen).</summary>
+    public IReadOnlyList<EpisodeTopic> ListCoveredSince(DateTimeOffset since) => Query(
+        $"SELECT {string.Join(", ", Columns.Split(", ").Select(c => "t." + c))} FROM episode_topics t JOIN episodes e ON e.id = t.episode_id " +
+        "WHERE t.candidate_id IS NOT NULL AND e.created_at >= $since ORDER BY t.id;", Map, ("$since", since));
+
     /// <summary>Zahl der Themenbeiträge je Folge; Folgen ohne Beitrag fehlen.</summary>
     public IReadOnlyDictionary<long, int> CountByEpisode() =>
         Query("SELECT episode_id, COUNT(*) AS count FROM episode_topics GROUP BY episode_id;", r => (Id: r.Long("episode_id"), Count: r.Int("count")))

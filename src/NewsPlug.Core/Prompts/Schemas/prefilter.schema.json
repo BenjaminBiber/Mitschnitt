@@ -1,0 +1,25 @@
+{
+  "$comment": "version 1",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "score", "kind", "interestIds", "reason"],
+        "properties": {
+          "id": { "type": "integer" },
+          "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "kind": { "type": "string", "enum": ["TOOL", "MODEL", "RESEARCH", "ANNOUNCEMENT", "SHOWCASE", "OTHER"] },
+          "interestIds": { "type": "array", "items": { "type": "integer" } },
+          "duplicateOfId": { "type": "integer" },
+          "updateOfCoveredId": { "type": "integer" },
+          "reason": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
