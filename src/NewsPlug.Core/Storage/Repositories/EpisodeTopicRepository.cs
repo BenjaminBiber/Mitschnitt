@@ -26,6 +26,10 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
         ("$summary", summary), ("$facts", facts), ("$questions", openQuestions), ("$links", links), ("$sources", sourceUrls),
         ("$image", imageUrl), ("$id", id)) == 1;
 
+    /// <summary>Setzt den Einsatzvorschlag (JSON) eines Themenbeitrags; null entfernt ihn.</summary>
+    public bool SetSuggestion(long id, string? suggestion) => Execute(
+        "UPDATE episode_topics SET suggestion = $suggestion WHERE id = $id;", ("$suggestion", suggestion), ("$id", id)) == 1;
+
     /// <summary>Entfernt einen Themenbeitrag aus seiner Folge (verworfenes Thema).</summary>
     public bool Delete(long id) => Execute("DELETE FROM episode_topics WHERE id = $id;", ("$id", id)) == 1;
 

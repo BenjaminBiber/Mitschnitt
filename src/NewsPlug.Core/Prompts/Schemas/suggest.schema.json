@@ -1,0 +1,24 @@
+{
+  "$comment": "version 1",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["topicId", "fits"],
+        "properties": {
+          "topicId": { "type": "integer" },
+          "fits": { "type": "boolean" },
+          "projectId": { "type": "integer" },
+          "area": { "type": "string" },
+          "idea": { "type": "string" },
+          "benefit": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
