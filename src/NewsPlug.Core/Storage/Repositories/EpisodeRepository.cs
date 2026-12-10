@@ -25,6 +25,11 @@ public sealed class EpisodeRepository(Database database) : RepositoryBase(databa
     /// <summary>Alle Folgen, neueste zuerst.</summary>
     public IReadOnlyList<Episode> List() => Query($"SELECT {Columns} FROM episodes ORDER BY created_at DESC, id DESC;", Map);
 
+    /// <summary>Hält Titel, Hook und Skript-JSON fest.</summary>
+    public bool SetScript(long id, string title, string hook, string script) => Execute(
+        "UPDATE episodes SET title = $title, hook = $hook, script = $script WHERE id = $id;",
+        ("$title", title), ("$hook", hook), ("$script", script), ("$id", id)) == 1;
+
     /// <summary>Hält die Audiodatei fest.</summary>
     public bool SetAudio(long id, string? audioFile, AudioVoice? voice, int? durationSeconds) => Execute(
         "UPDATE episodes SET audio_file = $audio, audio_voice = $voice, duration_seconds = $duration WHERE id = $id;",
