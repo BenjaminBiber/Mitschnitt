@@ -7,6 +7,12 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Läufe erzeugen wieder Folgen: Die App führte nur die Vorprüfung aus und meldete den Lauf danach als erfolgreich, weil
+  die übrigen Schritte nicht eingehängt waren. Ebenso fehlten Zeitplan, Fortsetzung offener Läufe beim Start und die
+  Aktualisierung der Projekt-Steckbriefe; alle drei laufen jetzt als Hintergrunddienste.
+
 ### Changed
 
 - Die App heißt jetzt „Mitschnitt“: Fenstertitel, Tray, Meldungen, Texte der Oberfläche, MP3-Dateiname

@@ -1,7 +1,9 @@
 # Contract: Aufruf des `claude`-Prozesses
 
 Einziger Weg der App zu einem Sprachmodell (Constitution II). Implementiert von `ClaudeCliRunner`
-hinter `IClaudeRunner` (Core). Entscheidungen: [research.md › R1–R3](../research.md).
+hinter `IClaudeRunner` (Core); in der App liest `SettingsClaudeRunner` Konto und Programmpfad je Aufruf aus den
+Einstellungen und reicht an `ClaudeCliRunner` weiter. Ein Lauf hält für seine Schritte das `ClaudeCallGate`, damit
+Steckbrief-Aktualisierungen nicht parallel laufen. Entscheidungen: [research.md › R1–R3](../research.md).
 
 ## Schnittstelle (Core)
 

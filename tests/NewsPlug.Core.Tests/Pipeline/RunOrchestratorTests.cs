@@ -341,6 +341,49 @@ public sealed class RunOrchestratorTests : TempDatabase
         Assert.Throws<ArgumentException>(() => Orchestrator(new DummyStep(PipelineSteps.Merge), new DummyStep(PipelineSteps.Merge)));
     }
 
+    [Fact]
+    public async Task Lauf_haelt_das_Claude_Tor_waehrend_der_Schritte_und_gibt_es_danach_frei()
+    {
+        using var gate = new ClaudeCallGate();
+        bool? busyDuringStep = null;
+        var step = new DummyStep(PipelineSteps.Precheck, (_, _) =>
+        {
+            busyDuringStep = gate.IsBusy;
+            return Task.FromResult(StepResult.Done("{}"));
+        });
+
+        var result = await new RunOrchestrator([step], Runs, Checkpoints, new RunLock(Runs), _progress, time: _time, claudeGate: gate)
+            .StartAsync(Request, Token);
+
+        Assert.Equal(RunStatus.Succeeded, result.FinalStatus);
+        Assert.True(busyDuringStep);
+        Assert.False(gate.IsBusy);
+    }
+
+    [Fact]
+    public async Task Lauf_wartet_auf_eine_laufende_Steckbrief_Aktualisierung()
+    {
+        using var gate = new ClaudeCallGate();
+        var brief = await gate.EnterAsync(Token);
+        var stepStarted = false;
+        var step = new DummyStep(PipelineSteps.Precheck, (_, _) =>
+        {
+            stepStarted = true;
+            return Task.FromResult(StepResult.Done("{}"));
+        });
+
+        var run = new RunOrchestrator([step], Runs, Checkpoints, new RunLock(Runs), _progress, time: _time, claudeGate: gate)
+            .StartAsync(Request, Token);
+        await Task.Delay(100, Token);
+        Assert.False(stepStarted);
+
+        brief.Dispose();
+        var result = await run.WaitAsync(Wait, Token);
+
+        Assert.True(stepStarted);
+        Assert.Equal(RunStatus.Succeeded, result.FinalStatus);
+    }
+
     private RunOrchestrator Orchestrator(params IRunStep[] steps) =>
         new(steps, Runs, Checkpoints, new RunLock(Runs), _progress, time: _time);
 }
