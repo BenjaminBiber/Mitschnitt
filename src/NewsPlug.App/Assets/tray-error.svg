@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Tray „Fehler/Anmeldung nötig“: Spule steht (weiß, ohne Band), orange Marke mit Ausrufezeichen. -->
+  <rect width="64" height="64" fill="#0c0c0c"/>
+  <circle cx="28" cy="28" r="20" fill="#fff"/>
+  <circle cx="28" cy="28" r="8" fill="#0c0c0c"/>
+  <circle cx="28" cy="28" r="3" fill="#fff"/>
+  <rect x="32" y="32" width="32" height="32" fill="#e8541c"/>
+  <rect x="44" y="36" width="8" height="16" fill="#0c0c0c"/>
+  <rect x="44" y="56" width="8" height="4" fill="#0c0c0c"/>
+</svg>

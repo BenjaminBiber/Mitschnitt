@@ -137,7 +137,8 @@ src/
     │                               # AutostartService, PowerEvents
     ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService
     ├── Updates/                    # UpdateService (Velopack + GithubSource)
-    └── Assets/                     # tray.ico, app.ico
+    └── Assets/                     # Logo: SVG-Vorlagen + app.ico, tray-{normal,running,error,disabled}.ico
+                                    # (erzeugt mit tools/icons/build-icons.mjs)
 
 tests/
 └── NewsPlug.Core.Tests/            # xUnit v3, Fakes: FakeClaudeRunner, FakeHttpHandler, FakeSpeech, FakeTimeProvider

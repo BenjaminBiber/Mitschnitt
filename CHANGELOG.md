@@ -16,6 +16,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Statuszeile am unteren Rand.
 - Folgen als Kassetten-Archiv: Ein Klick legt die Kassette ins Deck; das Deck spielt die Folge ab, spult über
   Tasten, Bandlineal oder gedrehte Spulen und klappt beim Lesen zusammen.
+- Eigenes Logo statt Platzhalter: orange Bandspule auf schwarzer Kachel für Programmdatei, Fenster, Installer und
+  Tray; der Tray zeigt die Zustände Lauf aktiv, Fehler und abgeschaltet in derselben Form.
 
 ## [1.0.0] - 2026-12-10
 
