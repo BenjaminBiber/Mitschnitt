@@ -77,23 +77,44 @@
 .header__link{margin-left:4px;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;text-decoration-color:var(--orange)}
 .header__link:hover{color:var(--orange-ink)}
 
-/* ───────── Kacheln ───────── */
-.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:var(--line) solid var(--ink)}
-.tile{padding:16px 14px 18px 18px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;font-size:13.5px}
-.tile:first-child{padding-left:0}
-.tile + .tile{border-left:1px solid var(--ink)}
-.tile__label{font-size:11px;font-weight:700;font-stretch:108%;letter-spacing:.1em;text-transform:uppercase;line-height:1.2;color:var(--orange-ink)}
-.tile__value{font-size:54px;font-weight:800;font-stretch:66%;line-height:.86;color:var(--paper);-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;font-variant-numeric:tabular-nums;margin:4px 0 2px}
-.tile__value--small{font-size:14px;font-weight:700;font-stretch:100%;line-height:1.3;letter-spacing:.05em;text-transform:uppercase;color:var(--ink);-webkit-text-stroke:0;margin:0;overflow-wrap:anywhere}
-.tile .button{margin-top:6px}
-.tile--error .tile__value,.tile--full .tile__value{-webkit-text-stroke-color:var(--orange-ink)}
-.tile--error .tile__value--small{color:var(--orange-ink)}
-.tile__error{color:var(--orange-ink);font-weight:600}
+/* ───────── Kennzahlen-Leiste ─────────
+   Flach, drei Zeilen je Kennzahl: Beschriftung, Wert, Beiwerk. Mit Link ist die ganze Kachel anklickbar (ui.js › kpi). */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:var(--line) solid var(--ink)}
+.kpis--5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.kpi{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-content:start;padding:11px 16px 12px;min-width:0}
+.kpi:first-child{padding-left:0}
+.kpi + .kpi{border-left:1px solid var(--ink)}
+.kpi__label{grid-column:1 / -1;font-size:11px;font-weight:700;font-stretch:108%;letter-spacing:.1em;text-transform:uppercase;line-height:1.3;color:var(--orange-ink)}
+.kpi__value{grid-column:1;min-width:0;font-size:15px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi__value span{background:linear-gradient(var(--ink),var(--ink)) left 100%/0 2px no-repeat;transition:background-size .4s var(--ease)}
+a.kpi__value::after{content:"";position:absolute;inset:0}
+a.kpi__value:focus-visible{outline:none}
+.kpi:has(a.kpi__value:focus-visible){outline:3px solid var(--orange);outline-offset:-3px}
+.kpi:hover a.kpi__value span{background-size:100% 2px}
+.kpi__sub{grid-column:1;min-width:0;font-size:12px;line-height:1.4;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .2s}
+.kpi:hover .kpi__sub{color:var(--ink)}
+.kpi__go{grid-column:2;grid-row:2 / 4;align-self:center;width:16px;height:16px;transition:transform .25s var(--ease),color .2s}
+.kpi:hover .kpi__go{transform:translateX(4px);color:var(--orange)}
+.kpi:active .kpi__go{transform:translateX(1px)}
+.kpi--error .kpi__value{color:var(--orange-ink)}
+.kpi .button{position:relative;z-index:1;grid-column:1 / -1;justify-self:start;margin-top:8px}
+/* laufender Lauf: ein oranger Strich wandert über die Unterkante */
+.kpi__bar{position:absolute;left:0;right:0;bottom:-1.5px;height:4px;overflow:hidden}
+.kpi__bar::before{content:"";position:absolute;inset:0 auto 0 0;width:34%;background:var(--orange);animation:kpi-run 1.6s var(--slide) infinite}
+@keyframes kpi-run{from{transform:translateX(-100%)}to{transform:translateX(295%)}}
 @media (max-width:1000px){
-  .tiles{grid-template-columns:1fr 1fr}
-  .tile:nth-child(odd){border-left:0;padding-left:0}
-  .tile:nth-child(n+3){border-top:1px solid var(--ink)}
+  .kpis,.kpis--5{grid-template-columns:1fr 1fr}
+  .kpi:nth-child(odd){border-left:0;padding-left:0}
+  .kpi:nth-child(n+3){border-top:1px solid var(--ink)}
 }
+.tile__label{font-size:11px;font-weight:700;font-stretch:108%;letter-spacing:.1em;text-transform:uppercase;line-height:1.2;color:var(--orange-ink)}
+.tile__error{color:var(--orange-ink);font-weight:600}
+
+/* ───────── Kopf eines Bereichs: Erklärung und Zählung links, Knopf zum Dialog rechts ───────── */
+.page-bar{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.page-bar__text{display:grid;gap:8px;min-width:0}
+.page-bar__text > p{max-width:70ch}
+.page-bar .button{flex-shrink:0}
 
 /* ───────── Karten ───────── */
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}

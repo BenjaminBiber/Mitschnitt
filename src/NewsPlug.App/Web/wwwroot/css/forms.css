@@ -1,14 +1,25 @@
 /* Formulare und Einstellungen: Unterreiter, Felder, Speichern-Leiste, Zugänge, Aussprache. */
 
 .settings{display:flex;flex-direction:column;gap:20px;max-width:1100px}
+.settings__panel{display:flex;flex-direction:column;gap:20px;min-width:0}
+/* Schrittwechsel der Ersteinrichtung: der Inhalt fährt aus der Richtung des Wechsels ein (--dir: 1 von rechts, -1 von links).
+   Die Einstellungen bewegen Marke und Inhalt per Skript (js/views/settings.js), weil sie beim Wechsel mehrfach neu zeichnen. */
+.wizard__stage.is-entering{animation:panel-in .42s var(--ease) both}
+@keyframes panel-in{from{opacity:0;transform:translateX(calc(var(--dir,1) * 36px))}}
 .settings__body{display:flex;flex-direction:column;gap:16px}
 
-.subtabs{display:flex;flex-wrap:wrap;border-bottom:var(--line) solid var(--ink)}
+.subtabs{position:relative;isolation:isolate;display:flex;flex-wrap:wrap;background:var(--paper);border-bottom:var(--line) solid var(--ink)}
 .subtab{position:relative;display:inline-flex;align-items:center;height:36px;padding:0 14px;font-size:11.5px;font-weight:700;font-stretch:108%;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;
   background:linear-gradient(var(--orange),var(--orange)) left/0 100% no-repeat;transition:background-size .26s var(--ease),color .15s}
 .subtab:hover{background-size:100% 100%}
 .subtab:active{background-image:linear-gradient(var(--ink),var(--ink));color:var(--paper)}
 .subtab--active,.subtab--active:hover{background:var(--ink);color:var(--paper)}
+/* Gleitende Tintenmarke (js/views/settings.js): Sie ist weiß und rechnet sich per „difference“ gegen Papier und Schrift –
+   über Papier wird sie Tinte, die Schrift darunter hell. So kippt die Beschriftung genau dort, wo die Marke gerade ist.
+   Solange die Marke nicht gesetzt ist (.has-ink fehlt), bleibt der aktive Reiter schlicht gefüllt. */
+.subtabs__ink{position:absolute;left:0;top:0;width:0;height:36px;background:#fff;mix-blend-mode:difference;pointer-events:none;opacity:0}
+.subtabs.has-ink .subtabs__ink{opacity:1}
+.subtabs.has-ink .subtab--active,.subtabs.has-ink .subtab--active:hover{background:none;color:inherit}
 
 .settings-form{display:flex;flex-direction:column;gap:14px}
 .form-section{gap:18px}
@@ -21,9 +32,9 @@
 .field--invalid .field__label{color:var(--orange-ink)}
 .field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
 
-.input,.field__input,.source-form__fields input,.source-form__fields select{font:inherit;font-size:14px;width:100%;min-width:0;padding:7px 10px;border:var(--line) solid var(--ink);border-radius:0;background:var(--paper);color:var(--ink);transition:box-shadow .14s var(--ease)}
-.input:hover,.field__input:hover,.source-form__fields input:hover,.source-form__fields select:hover{box-shadow:3px 3px 0 var(--ink)}
-.input:focus-visible,.field__input:focus-visible,.source-form__fields input:focus-visible,.source-form__fields select:focus-visible{outline:3px solid var(--orange);outline-offset:0;box-shadow:none}
+.input,.field__input{font:inherit;font-size:14px;width:100%;min-width:0;padding:7px 10px;border:var(--line) solid var(--ink);border-radius:0;background:var(--paper);color:var(--ink);transition:box-shadow .14s var(--ease)}
+.input:hover,.field__input:hover{box-shadow:3px 3px 0 var(--ink)}
+.input:focus-visible,.field__input:focus-visible{outline:3px solid var(--orange);outline-offset:0;box-shadow:none}
 .input[aria-invalid="true"]{border-color:var(--orange-ink);border-left-width:6px}
 .input--number{max-width:160px}
 select.input{max-width:280px}

@@ -53,6 +53,35 @@ export function externalLink(url, ...children) {
   return el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, ...children);
 }
 
+/**
+ * Kennzahl einer flachen Leiste (.kpis): Beschriftung, Wert, eine Zeile Beiwerk. Mit href ist die ganze Kachel der Link;
+ * extra hängt z. B. einen Knopf an, kind: "error" färbt den Wert.
+ */
+export function kpi({ label, value, sub, href, kind, extra }) {
+  const text = el("span", {}, value);
+  return el("div", { class: `kpi${kind ? ` kpi--${kind}` : ""}` },
+    el("span", { class: "kpi__label" }, label),
+    href ? el("a", { class: "kpi__value", href, "aria-label": `${label}: ${value}` }, text) : el("span", { class: "kpi__value" }, text),
+    sub ? el("span", { class: "kpi__sub" }, sub) : null,
+    href ? sprite("i-arrow", "kpi__go") : null,
+    extra ?? null);
+}
+
+/** Kopf eines Bereichs: links Erklärung und Zählung, rechts der Knopf, der den Dialog öffnet. */
+export function pageBar(text, counts, action) {
+  return el("div", { class: "page-bar" },
+    el("div", { class: "page-bar__text" },
+      el("p", { class: "muted" }, text),
+      counts?.length ? el("div", { class: "card__meta" }, counts.map((count) => el("span", {}, count))) : null),
+    action ?? null);
+}
+
+/** Setzt CSS-Variablen an einem Knoten (Balkenhöhen, Füllstände); style-Attribute im Markup verbietet die Content-Security-Policy. */
+export function cssVars(node, vars) {
+  for (const [name, value] of Object.entries(vars)) node.style?.setProperty(name, String(value));
+  return node;
+}
+
 function stateBox(kind, iconName, text, action) {
   return el("div", { class: `state state--${kind}`, role: kind === "error" ? "alert" : "status" },
     kind === "loading" ? sprite("i-reel") : icon(iconName),

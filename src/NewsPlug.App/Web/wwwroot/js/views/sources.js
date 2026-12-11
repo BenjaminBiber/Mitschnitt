@@ -1,5 +1,6 @@
-// Quellen unter #/sources: gruppiert nach Typ, an/aus, löschen, hinzufügen mit Prüfung je Typ; letzter Abruf, Fehler, Abrufweg.
-import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js";
+// Quellen unter #/sources: Liste, gruppiert nach Typ, an/aus, löschen; letzter Abruf, Fehler, Abrufweg. Hinzufügen im Dialog mit Prüfung je Typ.
+import { el, icon, badge, pageBar, emptyState, loadingState, errorState } from "../ui.js";
+import { dialogField, openDialog } from "../dialog.js";
 import { formatDateTime } from "../format.js";
 import { SOURCE_TYPES, fetchPathLabel, groupSources, sourceName, sourceStatus, typeInfo, validateSource } from "../source-format.js";
 
@@ -24,10 +25,15 @@ export const sourcesView = {
     }
 
     const groups = groupSources(items);
+    const open = () => openSourceDialog(ctx);
+    const on = items.filter((source) => source.enabled).length;
+    const failed = items.filter((source) => source.enabled && source.lastError).length;
     return el("div", { class: "source-view" },
-      addForm(ctx),
+      pageBar("Aus diesen Quellen sammelt jeder Lauf. Ausgeschaltete Quellen bleiben in der Liste und werden übersprungen.",
+        [`${items.length} ${items.length === 1 ? "Quelle" : "Quellen"}`, `${on} an`, failed > 0 ? `${failed} mit Fehler` : "ohne Fehler"],
+        el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen")),
       groups.length === 0
-        ? emptyState("Noch keine Quelle – oben eine hinzufügen.")
+        ? emptyState("Noch keine Quelle eingetragen.", { label: "Quelle hinzufügen", run: open })
         : groups.map((group) => el("section", { class: "section source-group", "data-type": group.type },
           el("h2", {}, group.label, el("span", { class: "muted" }, ` · ${group.items.length}`)),
           el("ul", { class: "source-list" }, group.items.map((source) => row(source, ctx))))));
@@ -60,41 +66,32 @@ function row(source, ctx) {
       }, icon("delete"))));
 }
 
-function addForm(ctx) {
+/** Dialog „Quelle hinzufügen“: Beschriftung und Beispiel des Wertfelds folgen dem Typ. */
+function openSourceDialog(ctx) {
   const first = SOURCE_TYPES[0];
-  const typeSelect = el("select", { id: "source-type", name: "type" },
-    SOURCE_TYPES.map((t) => el("option", { value: t.type }, t.label)));
-  const valueLabel = el("span", {}, first.field);
-  const valueInput = el("input", { id: "source-value", name: "value", type: "text", placeholder: first.placeholder, autocomplete: "off" });
-  const labelInput = el("input", { id: "source-label", name: "label", type: "text", placeholder: "optional", autocomplete: "off" });
-  const message = el("p", { class: "source-form__error", role: "alert" });
+  const type = el("select", { id: "source-type", class: "field__input", name: "type" }, SOURCE_TYPES.map((t) => el("option", { value: t.type }, t.label)));
+  const valueLabel = el("span", { class: "field__label" }, first.field);
+  const value = el("input", { id: "source-value", class: "field__input", name: "value", type: "text", placeholder: first.placeholder, autocomplete: "off" });
+  const label = el("input", { id: "source-label", class: "field__input", name: "label", type: "text", autocomplete: "off" });
 
-  typeSelect.addEventListener("change", () => {
-    const info = typeInfo(typeSelect.value);
+  type.addEventListener("change", () => {
+    const info = typeInfo(type.value);
     valueLabel.textContent = info.field;
-    valueInput.setAttribute("placeholder", info.placeholder);
-    message.textContent = "";
+    value.setAttribute("placeholder", info.placeholder);
   });
 
-  const submit = async () => {
-    const type = typeSelect.value ?? first.type;
-    const value = valueInput.value ?? "";
-    const error = validateSource(type, value);
-    if (error) {
-      message.textContent = error;
-      return;
-    }
-    message.textContent = "";
-    const failure = await ctx.actions.addSource({ type, value: value.trim(), label: (labelInput.value ?? "").trim() || null });
-    if (failure) message.textContent = failure;
-  };
-
-  return el("section", { class: "section source-form" },
-    el("h2", {}, "Quelle hinzufügen"),
-    el("div", { class: "source-form__fields" },
-      el("label", {}, el("span", {}, "Typ"), typeSelect),
-      el("label", {}, valueLabel, valueInput),
-      el("label", {}, el("span", {}, "Anzeigename"), labelInput),
-      el("button", { class: "button", type: "button", "data-action": "add", onclick: submit }, icon("add"), "Hinzufügen")),
-    message);
+  return openDialog({
+    area: "Quellen", title: "Quelle hinzufügen",
+    intro: "Der Wert wird je Typ geprüft. Die neue Quelle ist sofort an und wird beim nächsten Lauf abgerufen.",
+    body: [
+      dialogField("source-type", "Typ", type),
+      el("label", { class: "field", for: "source-value" }, valueLabel, value),
+      dialogField("source-label", "Anzeigename (optional)", label),
+    ],
+    submitIcon: "add", submitLabel: "Hinzufügen", focus: type, returnFocus: "[data-action=source-add]",
+    onSubmit: () => {
+      const chosen = type.value ?? first.type, text = value.value ?? "";
+      return validateSource(chosen, text) ?? ctx.actions.addSource({ type: chosen, value: text.trim(), label: (label.value ?? "").trim() || null });
+    },
+  });
 }

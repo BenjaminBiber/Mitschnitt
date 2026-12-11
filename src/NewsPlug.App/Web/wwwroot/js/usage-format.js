@@ -52,3 +52,38 @@ export function warningText(event) {
 
 /** Ob usage.warning die gezeigte Verbrauchsansicht betrifft (aktueller Monat). */
 export const warningAffects = (report, event) => Boolean(report && event && report.month === report.currentMonth);
+
+const columnKind = (status) => (status === "FAILED" || status === "BLOCKED" ? "failed" : status === "NOTHING" ? "nothing" : "ok");
+
+/**
+ * Säulen für „Kosten je Lauf“: [{ runId, status, startedAt, calls, cost, kind, share }], ältester Lauf zuerst, Aufrufe
+ * außerhalb eines Laufs am Ende. kind: ok | failed | nothing; share ist der Anteil an der höchsten Säule (0…1).
+ * Ohne gemeldete Kosten bleibt die Liste leer.
+ */
+export function costColumns(runs) {
+  const rows = (runs ?? []).map((run) => ({
+    runId: run.runId ?? null, status: run.status ?? null, startedAt: run.startedAt ?? null, calls: run.calls ?? 0,
+    cost: typeof run.reportedCostUsd === "number" && Number.isFinite(run.reportedCostUsd) ? run.reportedCostUsd : 0,
+    kind: columnKind(run.status),
+  }));
+  const max = Math.max(0, ...rows.map((row) => row.cost));
+  if (max <= 0) return [];
+  rows.sort((a, b) => (a.startedAt === null) - (b.startedAt === null) || String(a.startedAt).localeCompare(String(b.startedAt)) || (a.runId ?? 0) - (b.runId ?? 0));
+  return rows.map((row) => ({ ...row, share: row.cost / max }));
+}
+
+/**
+ * Balken für „Kosten je Schritt“ über alle Läufe: [{ step, cost, share, percent }], größter Posten zuerst.
+ * share ist der Anteil am größten Posten (0…1), percent der gerundete Anteil an der Summe.
+ */
+export function costByStep(runs) {
+  const sums = new Map();
+  for (const run of runs ?? []) {
+    for (const step of run.steps ?? []) {
+      if (typeof step.reportedCostUsd === "number" && step.reportedCostUsd > 0) sums.set(step.step, (sums.get(step.step) ?? 0) + step.reportedCostUsd);
+    }
+  }
+  const rows = [...sums].map(([step, cost]) => ({ step, cost })).sort((a, b) => b.cost - a.cost);
+  const total = rows.reduce((sum, row) => sum + row.cost, 0);
+  return rows.map((row) => ({ ...row, share: row.cost / rows[0].cost, percent: Math.round((row.cost / total) * 100) }));
+}

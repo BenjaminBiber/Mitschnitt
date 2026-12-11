@@ -24,3 +24,12 @@ test("Liste pflegen", () => {
   assert.deepEqual(withTip(data, { id: 2 }).items.map((t) => t.id), [2, 1]);
   assert.deepEqual(withoutTip(data, 1).items, []);
 });
+
+test("Adresse für die Kachel und Zählung für den Kopf", async () => {
+  const { tipParts, tipCounts } = await import("../wwwroot/js/tip-format.js");
+  assert.deepEqual(tipParts("https://www.example.com/blog/neu/?x=1"), { host: "example.com", path: "/blog/neu/?x=1" });
+  assert.deepEqual(tipParts(" https://example.com/ "), { host: "example.com", path: "" });
+  assert.deepEqual(tipParts("kein link"), { host: "kein link", path: "" });
+  assert.deepEqual(tipCounts([{ status: "OPEN" }, { status: "OPEN" }, { status: "REJECTED" }]), ["2 offen", "0 übernommen", "1 abgelehnt"]);
+  assert.deepEqual(tipCounts(null), ["0 offen", "0 übernommen", "0 abgelehnt"]);
+});
