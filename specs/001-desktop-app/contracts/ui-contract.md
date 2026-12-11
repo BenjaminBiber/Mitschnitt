@@ -14,7 +14,10 @@ Tastaturbedienung für alle Aktionen; `prefers-reduced-motion` schaltet die Bewe
   abspielen“ (öffnet die Folge unter „Folgen“ im Deck und spielt sie) · „Mitschnitt aktiv“ (Hauptschalter, Haken) · „Nach Updates suchen“ · „Beenden“
   (bei aktivem Lauf Rückfrage: „Lauf wird beim nächsten Start fortgesetzt“).
 - Tooltip: „Mitschnitt – nächste Folge Di 06:00“ bzw. „Mitschnitt – Lauf: Analysiere 3/6“.
-- Icon-Zustand: normal · Lauf aktiv · Fehler/Anmeldung nötig · abgeschaltet.
+- Icon-Zustand: normal · Lauf aktiv · Fehler/Anmeldung nötig · abgeschaltet. Logo ist eine orange Bandspule auf
+  schwarzer Kachel, deren Band rechts aus der Kachel läuft; Lauf aktiv: Kachel orange, Spule schwarz; Fehler: Spule
+  weiß ohne Band mit oranger Marke „!“; abgeschaltet: grau. Vorlagen und ICO-Dateien in `src/NewsPlug.App/Assets/`,
+  erzeugt mit `node tools/icons/build-icons.mjs`.
 
 ## Hauptfenster
 

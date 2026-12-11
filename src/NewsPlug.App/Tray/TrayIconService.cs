@@ -1,6 +1,7 @@
+using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using NewsPlug.Core.Tray;
@@ -19,6 +20,8 @@ public sealed class TrayIconService : IDisposable
     private MenuItem? _playLatest;
     private MenuItem? _enabled;
     private TrayIconState? _state;
+
+    private const int SmallIconMetric = 49; // SM_CXSMICON
 
     /// <summary>Linksklick oder „Öffnen“.</summary>
     public event EventHandler? OpenRequested;
@@ -119,30 +122,32 @@ public sealed class TrayIconService : IDisposable
             return;
         }
 
+        // TaskbarIcon übernimmt das Icon und gibt das vorige beim Wechsel frei; daher je Wechsel neu laden.
+        _icon.Icon = LoadIcon(state);
         _state = state;
-        _icon.IconSource = CreateIconSource(state);
     }
 
-    private static GeneratedIconSource CreateIconSource(TrayIconState state)
+    private static Icon LoadIcon(TrayIconState state)
     {
-        // Platzhalter bis zum gestalteten Icon unter Assets/: „N“ auf der Farbe des Zustands.
-        var (text, background) = state switch
+        var name = state switch
         {
-            TrayIconState.Running => ("N", Color.FromRgb(0x16, 0xA3, 0x4A)),
-            TrayIconState.Error => ("!", Color.FromRgb(0xDC, 0x26, 0x26)),
-            TrayIconState.Disabled => ("N", Color.FromRgb(0x9C, 0xA3, 0xAF)),
-            _ => ("N", Color.FromRgb(0x25, 0x63, 0xEB)),
+            TrayIconState.Running => "tray-running",
+            TrayIconState.Error => "tray-error",
+            TrayIconState.Disabled => "tray-disabled",
+            _ => "tray-normal",
         };
-        return new GeneratedIconSource
+        var resource = Application.GetResourceStream(new Uri($"/Assets/{name}.ico", UriKind.Relative))
+            ?? throw new InvalidOperationException($"Ressource Assets/{name}.ico fehlt.");
+        using (resource.Stream)
         {
-            Text = text,
-            Foreground = Brushes.White,
-            Background = new SolidColorBrush(background),
-            FontWeight = FontWeights.Bold,
-            FontSize = 72,
-            CornerRadius = new CornerRadius(20),
-        };
+            // Die passende Größe für den Infobereich (16 px bei 100 %, 24 px bei 150 % …) statt einer verkleinerten.
+            var size = GetSystemMetrics(SmallIconMetric);
+            return new Icon(resource.Stream, size, size);
+        }
     }
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 
     private static MenuItem CreateItem(string header, Action action, bool isDefault = false)
     {

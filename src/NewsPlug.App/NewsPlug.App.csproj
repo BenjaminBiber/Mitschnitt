@@ -10,6 +10,7 @@
     <RootNamespace>NewsPlug.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>NewsPlug.App.Program</StartupObject>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,11 @@
 
   <ItemGroup>
     <Content Include="Web\wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Logo und Tray-Zustände; erzeugt aus den SVG-Vorlagen daneben mit tools/icons/build-icons.mjs. -->
+    <Resource Include="Assets\*.ico" />
   </ItemGroup>
 
   <ItemGroup>

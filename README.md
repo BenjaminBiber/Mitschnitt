@@ -1,3 +1,5 @@
+<img src="src/NewsPlug.App/Assets/logo.svg" alt="" width="96" height="96">
+
 # Mitschnitt
 
 Dein persönlicher KI-Nachrichtendienst als Windows-Tray-App: Zweimal pro Woche sammelt Mitschnitt
