@@ -21,6 +21,23 @@ export function tipStatusBadge(tip) {
   }
 }
 
+/** Adresse für die Kachel: { host, path }; „www.“ und ein Schrägstrich am Ende fallen weg. Unlesbares steht ganz in host. */
+export function tipParts(url) {
+  try {
+    const parsed = new URL(String(url ?? "").trim());
+    const path = (parsed.pathname + parsed.search).replace(/\/$/, "");
+    return { host: parsed.hostname.replace(/^www\./, ""), path };
+  } catch {
+    return { host: String(url ?? ""), path: "" };
+  }
+}
+
+/** Zählung für den Kopf des Bereichs: ["2 offen", "1 übernommen", "0 abgelehnt"]. */
+export function tipCounts(items) {
+  const count = (status) => (items ?? []).filter((tip) => tip.status === status).length;
+  return [`${count("OPEN")} offen`, `${count("TAKEN")} übernommen`, `${count("REJECTED")} abgelehnt`];
+}
+
 /** Nur offene Tipps sind löschbar. */
 export const canDeleteTip = (tip) => tip?.status === "OPEN";
 

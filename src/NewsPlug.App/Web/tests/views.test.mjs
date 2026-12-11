@@ -27,8 +27,28 @@ class FakeElement extends FakeNode {
   addEventListener(type, handler) { (this.listeners[type] ??= []).push(handler); }
   click() { for (const h of this.listeners.click ?? []) h(); }
 }
+/** Dialog-Element aus index.html: merkt sich, ob es offen ist und ob es sich gerade schließt. */
+class FakeDialog extends FakeElement {
+  constructor() {
+    super("dialog");
+    this.open = false;
+    const names = new Set();
+    this.classList = { add: (name) => names.add(name), remove: (name) => names.delete(name), contains: (name) => names.has(name) };
+  }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+}
+const dialogHost = new FakeDialog();
 globalThis.Node = FakeNode;
-globalThis.document = { createElement: (tag) => new FakeElement(tag), createTextNode: (text) => new FakeText(text) };
+globalThis.document = {
+  createElement: (tag) => new FakeElement(tag), createTextNode: (text) => new FakeText(text),
+  getElementById: (id) => (id === "dialog" ? dialogHost : null),
+};
+
+const { dismissDialog } = await import("../wwwroot/js/dialog.js");
+/** Schickt das Formular im offenen Dialog ab und wartet auf die Antwort der Aktion. */
+const submitDialog = () => dialogHost.querySelector("form").listeners.submit[0]({ preventDefault() {} });
+const dialogError = () => dialogHost.querySelector("p[role=alert]");
 
 const { overviewView } = await import("../wwwroot/js/views/overview.js");
 const { episodesView } = await import("../wwwroot/js/views/episodes.js");
@@ -48,15 +68,31 @@ const started = [];
 const ctx = () => ({ players: createPlayerCache(), actions: { startRun: () => started.push(true), loadStatus() {}, openFolder() {}, deleteEpisode() {} } });
 const links = (node) => node.querySelectorAll("a").map((a) => a.attributes.href);
 
-test("Übersicht mit Kacheln und letzter Folge samt Player", () => {
+test("Übersicht mit Kennzahlen und letzter Folge als Kassette, die in den Beitrag führt", () => {
   const status = { enabled: true, nextRunAt: null, activeRun: { runId: 3, status: "RUNNING", step: "ANALYZE", item: "2/6" },
     lastRun: { id: 3, status: "RUNNING", startedAt: "2026-12-08T05:00:00Z" }, latestEpisode: episode };
   const node = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(status) }, ctx());
-  assert.match(node.textContent, /Analysiere 2\/6/);
+  assert.match(node.textContent, /Aktueller LaufAnalysiere 2\/6Lauf 3/);
   assert.match(node.textContent, /KI-Woche/);
   assert.match(node.textContent, /Ersatzstimme/);
-  assert.equal(node.querySelector("audio").attributes.src, "https://media.newsplug.invalid/2026/9.mp3");
-  assert.ok(links(node).includes("#/episodes/9"));
+  // Gespielt wird im Archiv: kein Player auf der Übersicht, die Kassette ist ein Link zur Folge.
+  assert.equal(node.querySelector("audio"), null);
+  assert.equal(links(node).filter((href) => href === "#/episodes/9").length, 2);
+  assert.match(node.textContent, /009/);
+  assert.match(node.textContent, /Folge öffnen/);
+  assert.ok(links(node).includes("#/overview/run/3"));
+});
+
+test("Übersicht: Kennzahlen führen in ihre Bereiche", () => {
+  const status = { enabled: true, nextRunAt: "2026-12-11T05:00:00Z", activeRun: null, lastRun: { id: 3, status: "SUCCEEDED", finishedAt: "2026-12-08T05:41:00Z" },
+    latestEpisode: null, openTips: 0 };
+  const node = overviewView.render({ route: { tab: "overview", params: [] }, status: ready(status) }, ctx());
+  assert.deepEqual(links(node), ["#/settings/schedule", "#/overview/run/3", "#/usage", "#/tips"]);
+  assert.match(node.textContent, /Nächster Termin/);
+  assert.match(node.textContent, /Keiner wartet/);
+  const off = overviewView.render({ route: { tab: "overview", params: [] }, status: ready({ ...status, enabled: false }) }, ctx());
+  assert.match(off.textContent, /AbgeschaltetHauptschalter ist aus/);
+  assert.ok(links(off).includes("#/settings/general"));
 });
 
 test("Übersicht zeigt Monatsverbrauch und offene Tipps", () => {
@@ -236,15 +272,19 @@ const usage = {
   ],
 };
 
-test("Verbrauch: Dienste gegen Limit, Claude je Lauf und Schritt", () => {
+test("Verbrauch: Dienste als Füllstand, Claude mit Kennzahlen, Diagrammen und Läufen zum Aufklappen", () => {
   const node = usageView.render({ route: { tab: "usage", params: [] }, usage: ready(usage) }, ctx());
   const text = node.textContent.replace(/[  ]/g, " ");
   for (const expected of ["März 2026", "ElevenLabs", "82 %", "Warnschwelle 80 % erreicht", "X (API)", "25 %", "Lauf 7", "erfolgreich", "Bewerte vor", "Analysiere",
-    "Außerhalb eines Laufs", "3 Aufrufe", "Summe"]) {
+    "Außerhalb eines Laufs", "2 Aufrufe", "Summe", "Warnung ab 80 %", "10.000 Credits frei", "Aufrufe3", "Kosten je Lauf", "Kosten je Schritt"]) {
     assert.ok(text.includes(expected), expected);
   }
-  assert.equal(node.querySelectorAll("progress").length, 2);
-  assert.equal(node.querySelector("section[data-service=X_API]").querySelector("progress").attributes.class, "meter meter--ok");
+  assert.equal(node.querySelector("section[data-service=ELEVENLABS]").attributes.class, "gauge gauge--warn");
+  assert.equal(node.querySelector("section[data-service=X_API]").attributes.class, "gauge gauge--ok");
+  // Zwei Säulen (Lauf 7 und die Aufrufe außerhalb), dazu je Lauf eine aufklappbare Zeile mit Tabelle.
+  assert.deepEqual(node.querySelectorAll("a[role=listitem]").map((a) => a.attributes.href), ["#/overview/run/7"]);
+  assert.equal(node.querySelectorAll("span[role=listitem]").length, 1);
+  assert.equal(node.querySelectorAll("details").length, 2);
   assert.ok(links(node).includes("#/overview/run/7"));
   assert.ok(links(node).includes("#/usage/2026-02"));
   assert.equal(node.querySelector("span[aria-disabled=true]").tagName, "span");
@@ -319,21 +359,29 @@ test("Quellen gruppiert nach Typ mit Abruf, Fehler, Abrufweg; Schalten, Löschen
   groups[1].querySelector("button[data-action=delete]").click();
   assert.deepEqual(calls, [["toggle", 2, true], ["delete", 1, "@simonw"]]);
 
-  const select = node.querySelector("select");
-  const value = node.querySelector("input[id=source-value]");
-  const message = node.querySelector("p[role=alert]");
+  assert.match(node.textContent, /2 Quellen1 an1 mit Fehler/);
+
+  // Hinzufügen läuft über den Dialog: erst die Prüfung je Typ, dann die Antwort der App.
+  assert.equal(node.querySelector("select"), null);
+  node.querySelector("button[data-action=source-add]").click();
+  assert.equal(dialogHost.open, true);
+  assert.match(dialogHost.textContent, /Quelle hinzufügen/);
+  const select = dialogHost.querySelector("select");
+  const value = dialogHost.querySelector("input[id=source-value]");
   select.value = "FEED";
   value.value = "kein link";
-  node.querySelector("button[data-action=add]").click();
-  assert.match(message.textContent, /http/);
+  await submitDialog();
+  assert.match(dialogError().textContent, /http/);
   assert.equal(calls.length, 2);
 
   value.value = " https://a.example/feed ";
-  node.querySelector("input[id=source-label]").value = "";
-  node.querySelector("button[data-action=add]").click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  dialogHost.querySelector("input[id=source-label]").value = "";
+  await submitDialog();
   assert.deepEqual(calls[2], ["add", { type: "FEED", value: "https://a.example/feed", label: null }]);
-  assert.equal(message.textContent, "Diese Quelle gibt es schon.");
+  assert.match(dialogError().textContent, /Diese Quelle gibt es schon\./);
+  assert.equal(dialogHost.open, true);
+  dismissDialog();
+  assert.equal(dialogHost.open, false);
 });
 
 test("Quellen: Laden, Fehler und leerer Zustand", () => {
@@ -343,24 +391,60 @@ test("Quellen: Laden, Fehler und leerer Zustand", () => {
   assert.match(sourcesView.render({ sources: ready({ items: [] }) }, c).textContent, /Noch keine Quelle/);
 });
 
-test("Projekte: Steckbrief, Zustand, Notizen und Aktionen", () => {
+test("Projekte: Karte mit Steckbrief und Fußleiste, Notizen und Hinzufügen im Dialog", async () => {
   const calls = [];
+  let addResult = "Der Ordner ist schon eingetragen.";
   const actions = {
-    addProject: () => calls.push("add"), loadProjects() {}, saveProjectNotes: (id, notes) => calls.push(["notes", id, notes]),
+    loadProjects() {}, pickProjectFolder: async () => "D:\\Code\\Neu",
+    addProject: async (input) => { calls.push(["add", input]); return addResult; },
+    saveProjectNotes: async (id, notes) => { calls.push(["notes", id, notes]); return null; },
     refreshBrief: (id) => calls.push(["refresh", id]), removeProject: (id, name) => calls.push(["remove", id, name]),
   };
   const project = {
-    id: 4, name: "NewsPlug", path: "C:\Code\NewsPlug", enabled: true, notes: "Meine Notiz", briefStatus: "READY",
+    id: 4, name: "NewsPlug", path: "C:\\Code\\NewsPlug", enabled: true, notes: "Meine Notiz", briefStatus: "READY",
     briefUpdatedAt: "2026-12-08T05:00:00Z", brief: { purpose: "Podcast-App", stack: "C#, WPF", structure: "Core und App", openIssues: ["Tests"] },
   };
-  const node = projectsView.render({ route: { tab: "projects", params: [] }, projects: ready({ items: [project] }) }, { actions });
+  const pending = { id: 5, name: "Neu", path: "D:\\Code\\Neu", enabled: true, notes: null, briefStatus: "PENDING", briefUpdatedAt: null, brief: null };
+  const node = projectsView.render({ route: { tab: "projects", params: [] }, projects: ready({ items: [project, pending] }) }, { actions });
   const text = node.textContent;
-  for (const expected of ["NewsPlug", "Steckbrief aktuell", "Podcast-App", "C#, WPF", "Baustellen", "Tests", "Jetzt aktualisieren", "Entfernen"]) {
+  for (const expected of ["2 Projekte", "1 mit Steckbrief", "NewsPlug", "Steckbrief aktuell", "Podcast-App", "C#, WPF", "Baustellen", "Tests", "Meine Notiz",
+    "Steckbrief wird erstellt …"]) {
     assert.ok(text.includes(expected), expected);
   }
-  assert.equal(node.querySelector("textarea").value, "Meine Notiz");
-  for (const button of node.querySelectorAll("button")) button.click();
-  assert.deepEqual(calls, ["add", ["notes", 4, "Meine Notiz"], ["refresh", 4], ["remove", 4, "NewsPlug"]]);
+  // Je Karte dieselben drei Aktionen in der Fußleiste; das Notizfeld steht nicht mehr in der Karte.
+  const feet = node.querySelectorAll("footer");
+  assert.deepEqual(feet.map((foot) => foot.querySelectorAll("button").map((b) => b.attributes["data-action"])), [["notes", "refresh", "remove"], ["notes", "refresh", "remove"]]);
+  assert.equal(node.querySelector("textarea"), null);
+  feet[0].querySelector("button[data-action=refresh]").click();
+  feet[0].querySelector("button[data-action=remove]").click();
+  assert.deepEqual(calls, [["refresh", 4], ["remove", 4, "NewsPlug"]]);
+
+  feet[0].querySelector("button[data-action=notes]").click();
+  assert.match(dialogHost.textContent, /Notizen zu NewsPlug/);
+  const notes = dialogHost.querySelector("textarea");
+  assert.equal(notes.textContent, "Meine Notiz");
+  notes.value = "Neue Notiz";
+  await submitDialog();
+  assert.deepEqual(calls.at(-1), ["notes", 4, "Neue Notiz"]);
+  assert.ok(dialogHost.classList.contains("is-closing"));
+  dismissDialog();
+
+  node.querySelector("button[data-action=project-add]").click();
+  assert.match(dialogHost.textContent, /Projekt hinzufügen/);
+  await submitDialog();
+  assert.match(dialogError().textContent, /Bitte einen Ordner angeben oder wählen/);
+  dialogHost.querySelector("button[data-action=project-pick]").listeners.click[0]();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const path = dialogHost.querySelector("input[id=project-path]");
+  assert.equal(path.value, "D:\\Code\\Neu");
+  dialogHost.querySelector("textarea").value = "Hinweis";
+  await submitDialog();
+  assert.deepEqual(calls.at(-1), ["add", { path: "D:\\Code\\Neu", notes: "Hinweis" }]);
+  assert.match(dialogError().textContent, /schon eingetragen/);
+  addResult = null;
+  await submitDialog();
+  assert.ok(dialogHost.classList.contains("is-closing"));
+  dismissDialog();
 
   const empty = projectsView.render({ route: { tab: "projects", params: [] }, projects: ready({ items: [] }) }, { actions });
   assert.match(empty.textContent, /Noch kein Projekt/);
@@ -374,14 +458,15 @@ const interestItems = [
 const interestCtx = () => {
   const calls = [];
   const record = (name) => (...args) => { calls.push([name, ...args]); };
+  const result = { save: null }; // Antwort der App auf saveInterest: Meldung oder null
   const actions = {
-    loadInterests: record("load"), closeInterestForm: record("close"), openInterestForm: record("open"),
+    loadInterests: record("load"),
     toggleInterest: (item, selected) => { calls.push(["toggle", item.id, selected]); return Promise.resolve(); },
-    saveInterest: record("save"), deleteInterest: record("delete"),
+    saveInterest: async (input) => { calls.push(["save", input]); return result.save; }, deleteInterest: record("delete"),
   };
-  return { calls, ctx: { actions } };
+  return { calls, result, ctx: { actions } };
 };
-const interestState = (extra = {}) => ({ route: { tab: "interests", params: [] }, interests: ready({ items: interestItems }), interestForm: null, ...extra });
+const interestState = (extra = {}) => ({ route: { tab: "interests", params: [] }, interests: ready({ items: interestItems }), ...extra });
 
 test("Themen: Kacheln mit Zustand, Gewicht und Umschalten", () => {
   const { calls, ctx: c } = interestCtx();
@@ -396,38 +481,66 @@ test("Themen: Kacheln mit Zustand, Gewicht und Umschalten", () => {
   assert.deepEqual(calls, [["toggle", 2, true], ["toggle", 1, false]]);
 });
 
-test("Themen: eigene Themen mit Bearbeiten und Löschen, leerer Zustand", () => {
+test("Themen: eigene Themen bearbeiten im Dialog, löschen in der Liste, leerer Zustand", async () => {
   const { calls, ctx: c } = interestCtx();
   const node = interestsView.render(interestState(), c);
-  node.querySelector("button[aria-label=\"Barrierefreiheit bearbeiten\"]");
   const own = node.querySelectorAll("li");
   assert.equal(own.length, 1);
   assert.match(own[0].textContent, /Barrierefreiheit/);
   assert.match(own[0].textContent, /Aus/);
+  assert.match(node.textContent, /1 eigenes/);
   const [edit, remove] = own[0].querySelectorAll("button").slice(-2);
-  edit.click();
   remove.click();
-  assert.deepEqual(calls, [["open", 3], ["delete", interestItems[2]]]);
+  assert.deepEqual(calls, [["delete", interestItems[2]]]);
+
+  edit.click();
+  assert.equal(dialogHost.open, true);
+  assert.match(dialogHost.textContent, /Thema bearbeiten/);
+  const input = dialogHost.querySelector("input");
+  assert.equal(input.attributes.value, "Barrierefreiheit");
+  assert.equal(dialogHost.querySelector("textarea").textContent, "Screenreader");
+  input.value = "Zugänglichkeit";
+  dialogHost.querySelector("textarea").value = "x";
+  await submitDialog();
+  assert.deepEqual(calls.at(-1), ["save", { id: 3, name: "Zugänglichkeit", description: "x" }]);
+  assert.ok(dialogHost.classList.contains("is-closing"));
+  dismissDialog();
 
   const empty = interestsView.render(interestState({ interests: ready({ items: [interestItems[0]] }) }), c);
   assert.match(empty.textContent, /Noch keine eigenen Themen/);
 });
 
-test("Themen: Formular zeigt Entwurf und Fehler und sendet die Eingaben", () => {
-  const { calls, ctx: c } = interestCtx();
-  const form = { id: null, draft: { name: "MCP-Server", description: "x" }, busy: false, error: "Es gibt schon ein Thema „MCP-Server“." };
-  const node = interestsView.render(interestState({ interestForm: form }), c);
-  assert.match(node.textContent, /Eigenes Thema anlegen/);
-  assert.match(node.textContent, /Es gibt schon ein Thema/);
-  const input = node.querySelector("input");
-  assert.equal(input.attributes.value, "MCP-Server");
+test("Themen: Dialog zum Anlegen prüft den Namen, zeigt die Ablehnung der App und behält die Eingaben", async () => {
+  const { calls, result, ctx: c } = interestCtx();
+  const node = interestsView.render(interestState(), c);
+  assert.equal(node.querySelector("form"), null);
+  node.querySelector("button[data-action=interest-add]").click();
+  assert.match(dialogHost.textContent, /Eigenes Thema anlegen/);
+  const input = dialogHost.querySelector("input");
+
+  input.value = "  ";
+  await submitDialog();
+  assert.match(dialogError().textContent, /Bitte einen Namen angeben/);
+  assert.equal(calls.length, 0);
+
+  result.save = "Es gibt schon ein Thema „MCP-Server“.";
+  input.value = "MCP-Server";
+  dialogHost.querySelector("textarea").value = "x";
+  await submitDialog();
+  assert.deepEqual(calls, [["save", { id: null, name: "MCP-Server", description: "x" }]]);
+  assert.match(dialogError().textContent, /Es gibt schon ein Thema/);
+  assert.equal(dialogError().attributes.hidden, undefined);
+  assert.equal(dialogHost.open, true);
+  assert.equal(input.value, "MCP-Server");
+
+  result.save = null;
   input.value = "Neu";
-  node.querySelector("textarea").value = "x";
-  const formNode = node.querySelector("form");
-  let prevented = false;
-  formNode.listeners.submit[0]({ preventDefault: () => { prevented = true; } });
-  assert.ok(prevented);
-  assert.deepEqual(calls, [["save", { id: null, name: "Neu", description: "x" }]]);
+  await submitDialog();
+  assert.deepEqual(calls.at(-1), ["save", { id: null, name: "Neu", description: "x" }]);
+  assert.ok(dialogHost.classList.contains("is-closing"));
+  dismissDialog();
+  assert.equal(dialogHost.open, false);
+  assert.equal(dialogHost.querySelector("form"), null);
 });
 
 test("Themen: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
@@ -435,7 +548,7 @@ test("Themen: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
   assert.match(interestsView.render({ interests: { status: "loading", data: null } }, c).textContent, /Lade Themen/);
   const failed = interestsView.render({ interests: { status: "error", data: null, error: { message: "kaputt" } } }, c);
   assert.match(failed.textContent, /Themen nicht verfügbar: kaputt/);
-  assert.deepEqual(interestsView.keys(), ["interests", "interestForm"]);
+  assert.deepEqual(interestsView.keys(), ["interests"]);
 });
 
 const onboardingData = {
@@ -463,7 +576,13 @@ const button = (node, action) => node.querySelector(`button[data-action=${action
 test("Ersteinrichtung: Claude-Konto wählen, prüfen und Fehler mit Anleitung", () => {
   const { calls, ctx: c } = onboardingCtx();
   let node = onboardingView.render(onboardingState(wizardOf()), c);
-  assert.match(node.textContent, /Schritt 1 von 6 · Claude-Konto/);
+  assert.match(node.textContent, /01Schritt 1 von 6Claude-Konto wählen und prüfen/);
+  // Schrittleiste: sechs nummerierte Zeilen, die erste ist die aktuelle; kein Material Icon in der Leiste.
+  const steps = node.querySelectorAll("li");
+  assert.deepEqual(steps.map((li) => li.attributes.class), ["wizard__step is-current", ...Array(5).fill("wizard__step is-todo")]);
+  assert.equal(steps[0].attributes["aria-current"], "step");
+  assert.match(steps[1].textContent, /02Themen/);
+  assert.equal(node.querySelector("aside").querySelectorAll("span[class=material-icons]").length, 0);
   assert.match(node.textContent, /Standard-Anmeldung/);
   assert.equal(button(node, "onboarding-next").attributes.disabled, "");
   assert.equal(button(node, "onboarding-back").attributes.disabled, "");
@@ -488,7 +607,8 @@ test("Ersteinrichtung: Claude-Konto wählen, prüfen und Fehler mit Anleitung", 
 test("Ersteinrichtung: Themen erst ab drei ausgewählten weiter", () => {
   const { ctx: c } = onboardingCtx();
   let node = onboardingView.render(onboardingState(wizardOf({ step: 1 })), c);
-  assert.match(node.textContent, /ausgewählt sind 1/);
+  assert.match(node.textContent, /Wähle mindestens 3 Themen/);
+  assert.match(node.textContent, /1 von 3 ausgewählt/);
   assert.match(node.textContent, /Noch 2 Themen auswählen/);
   assert.equal(node.querySelectorAll("button[role=switch]").length, 3);
   assert.equal(button(node, "onboarding-next").attributes.disabled, "");
@@ -499,9 +619,18 @@ test("Ersteinrichtung: Themen erst ab drei ausgewählten weiter", () => {
 });
 
 test("Ersteinrichtung: Quellen, Projekte und Stimmen", () => {
-  const { ctx: c } = onboardingCtx();
-  assert.match(onboardingView.render(onboardingState(wizardOf({ step: 2 })), c).textContent, /Hacker News – 1 aktiv/);
-  assert.match(onboardingView.render(onboardingState(wizardOf({ step: 3 })), c).textContent, /Projekte \(optional\)/);
+  const { calls, ctx: c } = onboardingCtx();
+  const sources = onboardingView.render(onboardingState(wizardOf({ step: 2 })), c);
+  assert.match(sources.textContent, /Hacker News1 aktivHacker News/);
+  // Erledigte Schritte tragen einen Haken und führen zurück.
+  const done = sources.querySelectorAll("button[data-action=onboarding-goto]");
+  assert.equal(done.length, 2);
+  assert.equal(done[0].querySelectorAll("use")[0].attributes.href, "#i-check");
+  done[0].click();
+  assert.deepEqual(calls, [["set", { step: 0, error: null }]]);
+  const projects = onboardingView.render(onboardingState(wizardOf({ step: 3 })), c);
+  assert.match(projects.textContent, /04Schritt 4 von 6 · optionalProjekte/);
+  assert.match(projects.textContent, /Noch keine Projekte/);
 
   let node = onboardingView.render(onboardingState(wizardOf({ step: 4 })), c);
   assert.match(node.textContent, /Microsoft Katja/);
@@ -586,27 +715,49 @@ test("Über/Updates: Laden, Fehler und Neuzeichnen-Schlüssel", () => {
 
 const { tipsView } = await import("../wwwroot/js/views/tips.js");
 
-test("Tipps: Zustand, Grund, Folgenlink und Löschen nur für offene", () => {
-  const deleted = [];
-  const c = { actions: { loadTips() {}, addTip() {}, deleteTip: (item) => deleted.push(item.id) } };
+test("Tipps: Kacheln mit Zustand, Grund und Folgenlink; Löschen nur für offene; Einreichen im Dialog", async () => {
+  const deleted = [], added = [];
+  let addResult = "Diesen Tipp gibt es schon.";
+  const c = { actions: { loadTips() {}, addTip: async (input) => { added.push(input); return addResult; }, deleteTip: (item) => deleted.push(item.id) } };
   const items = [
     { id: 3, url: "https://example.com/neu", note: "schau", status: "OPEN", createdAt: "2026-12-08T05:00:00Z" },
     { id: 2, url: "https://example.com/gut", status: "TAKEN", episodeId: 9, createdAt: "2026-12-07T05:00:00Z" },
     { id: 1, url: "https://example.com/weg", status: "REJECTED", reason: "keine belegte Aussage.", createdAt: "2026-12-06T05:00:00Z" },
   ];
-  const node = tipsView.render({ tips: ready({ items }), tipForm: null }, c);
-  assert.match(node.textContent, /Offen/);
-  assert.match(node.textContent, /Übernommen/);
-  assert.match(node.textContent, /Grund: keine belegte Aussage\./);
-  assert.ok(links(node).includes("#/episodes/9"));
+  const node = tipsView.render({ tips: ready({ items }) }, c);
+  assert.match(node.textContent, /1 offen1 übernommen1 abgelehnt/);
+  const cards = node.querySelectorAll("article");
+  assert.deepEqual(cards.map((card) => card.attributes.class), ["card tip-card tip-card--open", "card tip-card tip-card--taken", "card tip-card tip-card--rejected"]);
+  assert.match(cards[0].textContent, /Offen.*example\.com\/neuschau/);
+  assert.match(cards[1].textContent, /Übernommen/);
+  assert.match(cards[2].textContent, /Grund: keine belegte Aussage\./);
+  assert.deepEqual(links(cards[1]), ["#/episodes/9"]);
   const removeButtons = node.querySelectorAll("button").filter((b) => /Löschen/.test(b.textContent));
   assert.equal(removeButtons.length, 1);
   removeButtons[0].click();
   assert.deepEqual(deleted, [3]);
 
-  const failed = tipsView.render({ tips: ready({ items: [] }), tipForm: { draft: { url: "x", note: "" }, error: "Die Adresse muss mit http:// oder https:// beginnen und vollständig sein." } }, c);
-  assert.match(failed.textContent, /Noch keine Tipps/);
-  assert.match(failed.textContent, /http:\/\/ oder https:\/\//);
+  // Einreichen: die Adresse wird im Dialog geprüft; eine Ablehnung der App bleibt mit den Eingaben stehen.
+  assert.equal(node.querySelector("form"), null);
+  node.querySelector("button[data-action=tip-add]").click();
+  assert.match(dialogHost.textContent, /Tipp einreichen/);
+  const url = dialogHost.querySelector("input[id=tip-url]");
+  url.value = "kein-link";
+  await submitDialog();
+  assert.match(dialogError().textContent, /http:\/\/ oder https:\/\//);
+  assert.equal(added.length, 0);
+  url.value = "https://example.com/doppelt";
+  dialogHost.querySelector("textarea").value = "schau";
+  await submitDialog();
+  assert.deepEqual(added, [{ url: "https://example.com/doppelt", note: "schau" }]);
+  assert.match(dialogError().textContent, /Diesen Tipp gibt es schon/);
+  addResult = null;
+  await submitDialog();
+  assert.ok(dialogHost.classList.contains("is-closing"));
+  dismissDialog();
+
+  const empty = tipsView.render({ tips: ready({ items: [] }) }, c);
+  assert.match(empty.textContent, /Noch keine Tipps/);
   assert.match(tipsView.render({ tips: { status: "loading", data: null } }, c).textContent, /Lade Tipps/);
-  assert.deepEqual(tipsView.keys(), ["tips", "tipForm"]);
+  assert.deepEqual(tipsView.keys(), ["tips"]);
 });

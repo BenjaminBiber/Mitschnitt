@@ -1,6 +1,7 @@
-// Übersicht: Kacheln nächster Termin, letzter Lauf, Monatsverbrauch, offene Tipps, letzte Folge mit Player; Detail eines Laufs unter #/overview/run/<id>.
-import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js";
-import { cassetteInfo } from "../cassette.js";
+// Übersicht: flache Kennzahlen-Leiste (nächster Termin, letzter Lauf, Monatsverbrauch, offene Tipps) und die letzte Folge
+// als Kassette, die in den Beitrag führt; Detail eines Laufs unter #/overview/run/<id>.
+import { el, icon, badge, sprite, kpi, emptyState, loadingState, errorState } from "../ui.js";
+import { buildCassette, cassetteInfo } from "../cassette.js";
 import { buildRoute } from "../router.js";
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../format.js";
 import { canRetryRun, headerStatus, isProblemRunStatus, progressText, runStatusLabel, stepLabel, stepStatusLabel } from "../run-status.js";
@@ -22,11 +23,11 @@ export const overviewView = {
 
   render(state, ctx) {
     const id = runId(state.route);
-    return id ? renderRun(state.run, id, ctx) : renderTiles(state.status, ctx);
+    return id ? renderRun(state.run, id, ctx) : renderOverview(state.status, ctx);
   },
 };
 
-function renderTiles(loadable, ctx) {
+function renderOverview(loadable, ctx) {
   const status = loadable?.data;
   if (!status) {
     if (loadable?.status === "error") {
@@ -37,20 +38,9 @@ function renderTiles(loadable, ctx) {
 
   const latest = status.latestEpisode;
   return el("div", { class: "overview" },
-    el("div", { class: "tiles" }, nextTile(status, ctx), lastRunTile(status, ctx), usageTile(status.usage), tipsTile(status.openTips)),
-    latest ? latestEpisode(latest, ctx)
+    el("div", { class: "kpis" }, nextKpi(status, ctx), lastRunKpi(status, ctx), usageKpi(status.usage), tipsKpi(status.openTips)),
+    latest ? latestEpisode(latest)
       : emptyState("Noch keine Folge – jetzt erzeugen", status.activeRun ? null : { label: "Folge jetzt erzeugen", run: ctx.actions.startRun }));
-}
-
-function nextTile(status, ctx) {
-  let value;
-  if (status.activeRun?.status === "PAUSED") value = `Pausiert${status.activeRun.message ? `: ${status.activeRun.message}` : ""}`;
-  else if (status.activeRun) value = progressText(status.activeRun);
-  else if (!status.enabled) value = "Abgeschaltet";
-  else value = status.nextRunAt ? formatDateTime(status.nextRunAt) : "Kein Termin";
-  const label = status.activeRun ? "Aktueller Lauf" : "Nächster Termin";
-  return el("section", { class: "tile" }, el("span", { class: "tile__label" }, label), el("span", { class: "tile__value tile__value--small" }, value),
-    canRetryRun(status.activeRun?.status) ? retryButton(ctx) : null);
 }
 
 /** Knopf „Lauf erneut anstoßen“ (run.retry). */
@@ -59,53 +49,77 @@ function retryButton(ctx) {
     icon("replay"), " Lauf erneut anstoßen");
 }
 
-function lastRunTile(status, ctx) {
-  const last = status.lastRun;
-  if (!last) {
-    return el("section", { class: "tile" }, el("span", { class: "tile__label" }, "Letzter Lauf"), el("span", { class: "tile__value tile__value--small" }, "Noch keiner"));
+/** Ohne Lauf der nächste Termin, sonst der aktive Schritt; ein laufender Lauf zeigt unten den wandernden Strich. */
+function nextKpi(status, ctx) {
+  const active = status.activeRun;
+  if (active) {
+    const paused = active.status === "PAUSED";
+    return kpi({
+      label: "Aktueller Lauf",
+      value: paused ? `Pausiert${active.message ? `: ${active.message}` : ""}` : progressText(active),
+      sub: `Lauf ${active.runId}`,
+      href: buildRoute("overview", "run", active.runId),
+      extra: [paused ? null : el("i", { class: "kpi__bar", "aria-hidden": "true" }), canRetryRun(active.status) ? retryButton(ctx) : null],
+    });
   }
+  return kpi({
+    label: "Nächster Termin",
+    value: !status.enabled ? "Abgeschaltet" : status.nextRunAt ? formatDateTime(status.nextRunAt) : "Kein Termin",
+    sub: status.enabled ? "Nach Zeitplan" : "Hauptschalter ist aus",
+    href: buildRoute("settings", status.enabled ? "schedule" : "general"),
+  });
+}
+
+function lastRunKpi(status, ctx) {
+  const last = status.lastRun;
+  if (!last) return kpi({ label: "Letzter Lauf", value: "Noch keiner", sub: "Der erste Lauf startet zum Termin" });
   const problem = isProblemRunStatus(last.status);
-  return el("section", { class: `tile${problem ? " tile--error" : ""}` },
-    el("span", { class: "tile__label" }, "Letzter Lauf"),
-    el("span", { class: "tile__value tile__value--small" }, runStatusLabel(last.status)),
-    el("span", { class: "muted" }, formatDateTime(last.finishedAt ?? last.startedAt)),
-    last.message ? el("span", { class: problem ? "tile__error" : "muted" }, last.message) : null,
-    el("a", { href: buildRoute("overview", "run", last.id) }, "Lauf ansehen"),
-    canRetryRun(last.status, status.activeRun) ? retryButton(ctx) : null);
+  const when = last.finishedAt ?? last.startedAt;
+  return kpi({
+    label: "Letzter Lauf",
+    value: runStatusLabel(last.status),
+    sub: [when ? formatDateTime(when) : null, last.message].filter(Boolean).join(" · "),
+    href: buildRoute("overview", "run", last.id),
+    kind: problem ? "error" : null,
+    extra: canRetryRun(last.status, status.activeRun) ? retryButton(ctx) : null,
+  });
 }
 
-function usageTile(usage) {
-  const tile = (...children) => el("section", { class: "tile" }, el("span", { class: "tile__label" }, "Monatsverbrauch"), ...children);
-  if (!usage) return tile(el("span", { class: "tile__value tile__value--small" }, "–"));
+function usageKpi(usage) {
+  if (!usage) return kpi({ label: "Monatsverbrauch", value: "–", href: buildRoute("usage") });
   const percent = (value) => (value === null || value === undefined ? "kein Limit" : formatPercent(value / 100));
-  return tile(
-    el("span", { class: "tile__value tile__value--small" }, `Claude ${formatUsd(usage.claudeCostUsd)}`),
-    el("span", { class: "muted" }, `${formatNumber(usage.claudeCalls)} Aufrufe`),
-    el("span", { class: "muted" }, `ElevenLabs ${percent(usage.elevenlabsPercent)} · X ${percent(usage.xPercent)}`),
-    el("a", { href: buildRoute("usage") }, "Verbrauch ansehen"));
+  return kpi({
+    label: "Monatsverbrauch",
+    value: `Claude ${formatUsd(usage.claudeCostUsd)}`,
+    sub: `${formatNumber(usage.claudeCalls)} Aufrufe · ElevenLabs ${percent(usage.elevenlabsPercent)} · X ${percent(usage.xPercent)}`,
+    href: buildRoute("usage"),
+  });
 }
 
-function tipsTile(openTips) {
-  return el("section", { class: "tile" },
-    el("span", { class: "tile__label" }, "Offene Tipps"),
-    el("span", { class: "tile__value" }, formatNumber(openTips ?? 0)),
-    el("a", { href: buildRoute("tips") }, "Tipps ansehen"));
+function tipsKpi(openTips) {
+  const count = openTips ?? 0;
+  return kpi({ label: "Offene Tipps", value: formatNumber(count), sub: count > 0 ? "Kommen in den nächsten Lauf" : "Keiner wartet", href: buildRoute("tips") });
 }
 
-/** Letzte Folge: links Bandnummer, Titel und Hook, rechts das Deck mit derselben Kassette wie im Archiv. */
-function latestEpisode(episode, ctx) {
+/** Letzte Folge: links Bandnummer, Titel und Hook, rechts dieselbe Kassette wie im Archiv. Ein Klick öffnet den Beitrag; gespielt wird dort. */
+function latestEpisode(episode) {
+  const info = cassetteInfo(episode), href = buildRoute("episodes", episode.id);
   return el("section", { class: "latest" },
     el("div", { class: "latest__meta" },
       el("span", { class: "tile__label" }, "Letzte Folge"),
-      el("span", { class: "latest__num", "aria-hidden": "true" }, cassetteInfo(episode).no),
-      el("h2", { class: "latest__title" }, el("a", { class: "latest__link", href: buildRoute("episodes", episode.id) }, episode.title)),
+      el("span", { class: "latest__num", "aria-hidden": "true" }, info.no),
+      el("h2", { class: "latest__title" }, el("a", { class: "latest__link", href }, episode.title)),
       el("div", { class: "card__meta" },
         el("span", {}, formatDateTime(episode.createdAt)),
         el("span", {}, topicCountLabel(episode.topicCount)),
         episode.durationSeconds ? el("span", {}, formatDuration(episode.durationSeconds)) : null,
         ...episodeBadges(episode).map(badge)),
       episode.hook ? el("p", { class: "latest__hook" }, episode.hook) : null),
-    episode.isNothing ? null : ctx.players.get(episode));
+    el("a", { class: "latest__tape", href, "aria-label": `Folge ${info.no} öffnen: ${episode.title}` },
+      el("span", { class: "well" },
+        el("i", { class: "crop tl" }), el("i", { class: "crop tr" }), el("i", { class: "crop bl" }), el("i", { class: "crop br" }),
+        el("span", { class: "tape" }, el("span", { class: "tape-shadow" }), buildCassette(info))),
+      el("span", { class: "latest__open" }, sprite("i-play", null), "Folge öffnen")));
 }
 
 function renderRun(loadable, id, ctx) {

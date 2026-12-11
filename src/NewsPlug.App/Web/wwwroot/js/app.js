@@ -7,6 +7,7 @@ import { applyFinished, applyProgress } from "./run-status.js";
 import { withoutEpisode, withTopicRating } from "./episode-format.js";
 import { withInterest, withoutInterest } from "./interest-format.js";
 import { createPlayerCache } from "./player.js";
+import { dismissDialog } from "./dialog.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
@@ -32,9 +33,9 @@ const NOTICE_MS = 6000;
 const bridge = createBridge(webviewTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
-  projects: idle(), projectBusy: false,
-  interests: idle(), interestForm: null, sources: idle(),
-  tips: idle(), tipForm: null,
+  projects: idle(),
+  interests: idle(), sources: idle(),
+  tips: idle(),
   usage: idle(), update: idle(),
   settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
   preview: null, previewText: null, claudeCheck: null, folderPick: null,
@@ -151,29 +152,47 @@ const actions = {
 
   loadProjects: () => loadInto(store, "projects", () => bridge.request("projects.list")),
 
-  async addProject() {
-    if (store.get().projectBusy) return;
-    store.set({ projectBusy: true });
+  /** Nativer Ordnerdialog für den Dialog „Projekt hinzufügen“; gibt den Pfad zurück oder null bei Abbruch. */
+  async pickProjectFolder() {
     try {
       const picked = await bridge.request("projects.pickFolder");
-      if (!picked?.path) return;
-      const project = await bridge.request("projects.add", { path: picked.path });
-      store.set((s) => ({ projects: { ...s.projects, data: withProject(s.projects.data, project) } }));
-      notify("idle", `Projekt „${project.name}“ eingetragen – der Steckbrief entsteht im Hintergrund.`);
+      return picked?.path ?? null;
     } catch (error) {
-      notify("error", `Projekt nicht eingetragen: ${error.message}`);
-    } finally {
-      store.set({ projectBusy: false });
+      notify("error", `Ordnerdialog nicht geöffnet: ${error.message}`);
+      return null;
     }
   },
 
+  /** Trägt ein Projekt ein, optional mit Notizen; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
+  async addProject({ path, notes }) {
+    let project;
+    try {
+      project = await bridge.request("projects.add", { path: String(path ?? "").trim() });
+    } catch (error) {
+      return error.message;
+    }
+    const text = String(notes ?? "").trim();
+    if (text !== "") {
+      try {
+        project = await bridge.request("projects.saveNotes", { id: project.id, notes: text });
+      } catch (error) {
+        notify("error", `Projekt eingetragen, Notizen nicht gespeichert: ${error.message}`);
+      }
+    }
+    store.set((s) => ({ projects: { ...s.projects, data: withProject(s.projects.data, project) } }));
+    notify("idle", `Projekt „${project.name}“ eingetragen – der Steckbrief entsteht im Hintergrund.`);
+    return null;
+  },
+
+  /** Speichert die Notizen; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
   async saveProjectNotes(id, notes) {
     try {
       const project = await bridge.request("projects.saveNotes", { id, notes });
       store.set((s) => ({ projects: { ...s.projects, data: withProject(s.projects.data, project) } }));
       notify("idle", "Notizen gespeichert.");
+      return null;
     } catch (error) {
-      notify("error", `Notizen nicht gespeichert: ${error.message}`);
+      return error.message;
     }
   },
 
@@ -225,9 +244,6 @@ const actions = {
     }
   },
 
-  openInterestForm: (id) => store.set({ interestForm: { id, draft: draftOf(id), busy: false, error: null } }),
-  closeInterestForm: () => store.get().interestForm && store.set({ interestForm: null }),
-
   async toggleInterest(item, selected) {
     try {
       const { item: updated } = await bridge.request("interests.toggle", { id: item.id, selected });
@@ -238,24 +254,20 @@ const actions = {
     }
   },
 
+  /** Legt ein eigenes Thema an (id null) oder ändert es; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
   async saveInterest({ id, name, description }) {
-    const form = store.get().interestForm;
-    if (!form || form.busy) return;
-    store.set({ interestForm: { ...form, draft: { name, description }, busy: true, error: null } });
     try {
       const { item } = await bridge.request(id === null ? "interests.add" : "interests.update", id === null ? { name, description } : { id, name, description });
-      store.set({ interestForm: null });
       replaceInterest(item);
       notify("idle", id === null ? `Thema „${item.name}“ angelegt.` : `Thema „${item.name}“ gespeichert.`);
+      return null;
     } catch (error) {
-      const current = store.get().interestForm;
-      if (current) store.set({ interestForm: { ...current, busy: false, error: error.message } });
       if (error.code === "NOT_FOUND") actions.loadInterests();
+      return error.message;
     }
   },
 
   async loadOnboarding() {
-    actions.closeInterestForm();
     actions.loadInterests();
     loadInto(store, "claudeProfiles", () => bridge.request("claude.profiles"));
     loadInto(store, "voices", () => bridge.request("speech.voices"));
@@ -303,22 +315,17 @@ const actions = {
     }
   },
 
+  /** Reicht einen Tipp ein; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
   async addTip({ url, note }) {
-    const form = store.get().tipForm ?? {};
-    if (form.busy) return;
-    const draft = { url, note };
     const invalid = tipUrlError(url);
-    if (invalid) {
-      store.set({ tipForm: { draft, busy: false, error: invalid } });
-      return;
-    }
-    store.set({ tipForm: { draft, busy: true, error: null } });
+    if (invalid) return invalid;
     try {
       const { item } = await bridge.request("tips.add", { url: url.trim(), note: note?.trim() || null });
-      store.set((s) => ({ tipForm: null, tips: { ...s.tips, data: withTip(s.tips.data, item) } }));
+      store.set((s) => ({ tips: { ...s.tips, data: withTip(s.tips.data, item) } }));
       notify("idle", "Tipp eingereicht – er kommt in den nächsten Lauf.");
+      return null;
     } catch (error) {
-      store.set({ tipForm: { draft, busy: false, error: error.message } });
+      return error.message;
     }
   },
 
@@ -339,7 +346,6 @@ const actions = {
     try {
       await bridge.request("interests.delete", { id: item.id });
       store.set((s) => ({ interests: { ...s.interests, data: withoutInterest(s.interests.data, item.id) } }));
-      if (store.get().interestForm?.id === item.id) actions.closeInterestForm();
       notify("idle", `Thema „${item.name}“ gelöscht.`);
     } catch (error) {
       notify("error", `Löschen fehlgeschlagen: ${error.message}`);
@@ -348,10 +354,6 @@ const actions = {
   },
 };
 
-const draftOf = (id) => {
-  const item = store.get().interests.data?.items.find((entry) => entry.id === id);
-  return { name: item?.name ?? "", description: item?.description ?? "" };
-};
 const replaceUpdate = (data) => store.set({ update: { status: "ready", data, error: null } });
 const replaceInterest =(item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
 
@@ -365,6 +367,7 @@ for (const tab of TABS) {
 }
 
 const router = createRouter(window, (route) => {
+  dismissDialog(); // ein offener Dialog gehört zum verlassenen Bereich
   store.set({ route });
   VIEWS[route.tab]?.enter(ctx, route);
 });
@@ -372,10 +375,10 @@ const router = createRouter(window, (route) => {
 bridge.on("navigate", (payload) => payload?.route && router.navigate(payload.route));
 // Hauptschalter im Tray umgeschaltet.
 bridge.on("status.changed", () => actions.loadStatus());
-// Tray „Letzte Folge abspielen“: Übersicht zeigt die Folge mit demselben Player.
+// Tray „Letzte Folge abspielen“: Die Folge kommt im Archiv ins Deck und spielt; das Deck dort nimmt denselben Player.
 bridge.on("player.play", (payload) => {
   if (!payload?.episode) return;
-  router.navigate(buildRoute("overview"));
+  router.navigate(buildRoute("episodes", payload.episode.id));
   players.play(payload.episode);
 });
 // Fortschritt und Ergebnis der Update-Suche (auch vom Tray ausgelöst).

@@ -52,16 +52,83 @@ export const settingsView = {
     if (tab === "about") ctx.actions.loadUpdate();
   },
 
+  /** Beim Verlassen vergisst die Ansicht den letzten Reiter: der nächste Besuch beginnt ohne Bewegung. */
+  leave() {
+    lastTab = null;
+    motion = null;
+  },
+
   render(state, ctx) {
     const tab = settingsTab(state.route.params);
-    return el("div", { class: "settings" },
-      subTabs(tab),
+    if (lastTab !== null && lastTab !== tab) motion = { from: lastTab, to: tab, start: now() };
+    lastTab = tab;
+    const nav = subTabs(tab);
+    const panel = el("div", { class: "settings__panel" },
       message(state.settingsMessage),
       FORM_TABS.has(tab) ? formTab(tab, state, ctx) : null,
       tab === "access" ? accessTab(state, ctx) : null,
       tab === "about" ? renderAbout(state, ctx) : null);
+    // Nach dem Einhängen, vor dem nächsten Bild: Marke setzen und einen laufenden Reiterwechsel fortsetzen.
+    queueMicrotask(() => placeInk(nav, panel, tab));
+    return el("div", { class: "settings" }, nav, panel);
   },
 };
+
+// ---------- Reiter: gleitende Tintenmarke ----------
+// Beim Reiterwechsel zeichnet die Ansicht mehrfach neu (Einstellungen laden nach). Die Bewegung hängt deshalb nicht an
+// einem Knoten: Sie merkt sich Start und Zeitpunkt des Wechsels und setzt auf jeder neuen Reiterleiste an der Stelle
+// fort, an der die alte aufgehört hat (Web Animations mit vorgestellter Zeit).
+
+const INK_MS = 460;
+const PANEL_MS = 420;
+let lastTab = null;
+let motion = null; // { from, to, start } des laufenden Reiterwechsels
+let inked = null; // { nav, tab } der gezeigten Reiterleiste, für die Neuberechnung bei geänderter Fensterbreite
+
+const now = () => globalThis.performance?.now?.() ?? Date.now();
+const reducedMotion = () => globalThis.window?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+
+/** Lage eines Reiters in der Leiste als Stil der Marke; null, wenn es ihn nicht gibt. */
+function inkFrame(nav, tab) {
+  const link = [...nav.querySelectorAll(".subtab")].find((a) => a.dataset.tab === tab);
+  return link ? { transform: `translate(${link.offsetLeft}px,${link.offsetTop}px)`, width: `${link.offsetWidth}px`, height: `${link.offsetHeight}px` } : null;
+}
+
+/**
+ * Setzt die Marke auf den aktiven Reiter. Läuft gerade ein Wechsel, gleitet sie vom alten Reiter herüber und der Inhalt
+ * fährt aus derselben Richtung ein – auch wenn die Leiste inzwischen neu gezeichnet wurde. Ohne Layout (Tests, nicht
+ * eingehängt) bleibt der aktive Reiter schlicht gefüllt.
+ */
+function placeInk(nav, panel, tab) {
+  if (!nav.isConnected) return;
+  const ink = nav.querySelector(".subtabs__ink");
+  const target = inkFrame(nav, tab);
+  if (!ink || !target) return;
+  Object.assign(ink.style, target);
+  nav.classList.add("has-ink");
+  inked = { nav, tab };
+
+  const elapsed = motion && motion.to === tab ? now() - motion.start : Infinity;
+  if (elapsed >= INK_MS || reducedMotion() || typeof ink.animate !== "function") {
+    motion = null;
+    return;
+  }
+  const origin = inkFrame(nav, motion.from);
+  if (!origin) return;
+  ink.animate([origin, target], { duration: INK_MS, easing: "cubic-bezier(.7,0,.15,1)" }).currentTime = elapsed;
+  if (elapsed < PANEL_MS) {
+    const order = SETTINGS_TABS.map((t) => t.id);
+    const shift = order.indexOf(tab) > order.indexOf(motion.from) ? 36 : -36;
+    panel.animate([{ opacity: 0, transform: `translateX(${shift}px)` }, { opacity: 1, transform: "none" }],
+      { duration: PANEL_MS, easing: "cubic-bezier(.2,.7,.2,1)" }).currentTime = elapsed;
+  }
+}
+
+globalThis.window?.addEventListener?.("resize", () => {
+  if (!inked?.nav.isConnected) return;
+  const frame = inkFrame(inked.nav, inked.tab);
+  if (frame) Object.assign(inked.nav.querySelector(".subtabs__ink").style, frame);
+});
 
 // ---------- Aktionen ----------
 
@@ -231,8 +298,10 @@ function subTabs(active) {
     SETTINGS_TABS.map((tab) => el("a", {
       class: `subtab${tab.id === active ? " subtab--active" : ""}`,
       href: buildRoute("settings", tab.id),
+      "data-tab": tab.id,
       "aria-current": tab.id === active ? "page" : null,
-    }, tab.label)));
+    }, tab.label)),
+    el("i", { class: "subtabs__ink", "aria-hidden": "true" }));
 }
 
 function message(notice) {

@@ -129,7 +129,7 @@ ein Lauf aus Zeitplan, Tray oder `--run-now` endet in `PRECHECK` mit `BLOCKED`.
 (`message` = Ursache bei Abbruch oder Pause), `episode.created`, `brief.updated`
 `{projectId}`, `usage.warning` `{service, percent}`, `navigate` `{route}` (z. B. nach Klick auf eine
 Benachrichtigung), `status.changed` `{enabled}` (Hauptschalter im Tray umgeschaltet), `player.play` `{episode: Folgenkarte}`
-(Tray „Letzte Folge abspielen“), `update.changed` `{UpdateState}` (Suche, Download-Fortschritt oder Ergebnis; auch vom
+(Tray „Letzte Folge abspielen“; die Oberfläche öffnet die Folge unter `#/episodes/<id>` im Deck und spielt sie), `update.changed` `{UpdateState}` (Suche, Download-Fortschritt oder Ergebnis; auch vom
 Tray „Nach Updates suchen“ ausgelöst).
 
 ### Updates

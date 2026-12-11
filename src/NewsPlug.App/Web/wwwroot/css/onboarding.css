@@ -1,29 +1,107 @@
-/* Ersteinrichtung: Schrittleiste, Inhalt, Prüfergebnis, Navigation. */
+/* Ersteinrichtung: Schrittleiste links, daneben der Schritt über die volle Breite; nur Fließtext bleibt auf Lesebreite.
+   Zeichen kommen aus dem eigenen SVG-Vorrat. */
 
-.onboarding{display:flex;flex-direction:column;gap:20px;max-width:1200px}
-.onboarding__steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap}
-.onboarding__step{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border:var(--line) solid var(--ink);color:var(--mute);font-size:11px;font-weight:700;font-stretch:108%;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
-.onboarding__step + .onboarding__step{margin-left:-1.5px}
-.onboarding__step .material-icons{font-size:15px}
-.onboarding__step--current{background:var(--ink);color:var(--paper)}
-.onboarding__step--current .material-icons{color:var(--orange)}
-.onboarding__step--done{color:var(--ink)}
-.onboarding__step--done .material-icons{color:var(--orange)}
+.onboarding{display:flex;flex-direction:column;gap:28px}
+.onboarding__lead{font-size:19px;font-weight:500;line-height:1.4;max-width:40em;text-wrap:pretty}
+.wizard{display:grid;grid-template-columns:272px minmax(0,1fr);gap:52px;align-items:start}
 
-.onboarding__content{display:flex;flex-direction:column;gap:14px}
-.onboarding__content h2{font-size:clamp(22px,2.1vw,30px);font-weight:700;line-height:1.14;letter-spacing:-.005em}
+/* ───────── Schrittleiste ─────────
+   Oranges Feld je Schritt wie in „Inhalt der Folge“: --f läuft von 0 (leer) bis 1 (voll), verankert am linken Rand.
+   Ohne Bewegung steht es über .is-current auf dem aktuellen Schritt; beim Wechsel setzt js/views/onboarding.js --f an
+   altem und neuem Schritt, das Feld läuft links aus und wächst beim neuen von links. */
+.wizard__rail{position:sticky;top:0}
+.wizard__steps{list-style:none;margin:0;padding:0;border-top:var(--line) solid var(--ink)}
+.wizard__step{position:relative;--f:0}
+.wizard__step.is-current{--f:1}
+.wizard__step::before{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--f) * 100%);background:var(--orange);pointer-events:none;transition:width .56s var(--slide)}
+.wizard__rail.is-static .wizard__step::before{transition:none}
+.wizard__step > *{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) 16px;gap:10px;align-items:center;width:100%;min-height:42px;padding:0 10px;border-bottom:1px solid var(--ink);font-size:12.5px;font-weight:600;font-stretch:104%;letter-spacing:.07em;text-transform:uppercase;text-align:left}
+.wizard__no{font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--mute);font-variant-numeric:tabular-nums;transition:color .15s}
+.wizard__mark{display:grid;place-items:center;width:16px;height:16px}
+.wizard__mark svg{width:15px;height:15px}
+.wizard__step.is-todo > *{color:var(--mute)}
+.wizard__step.is-current > *{font-weight:800}
+.wizard__step.is-current .wizard__no{color:var(--ink)}
+.wizard__step.is-current .wizard__mark{width:10px;height:10px;justify-self:center;background:var(--ink)}
+.wizard__step.is-done .wizard__mark{color:var(--orange-ink)}
+/* Wechsel: das Quadrat springt auf, wenn das orange Feld ankommt; die Haken der eben erledigten Schritte zeichnen sich nacheinander */
+.wizard__rail.is-moving .wizard__step.is-current .wizard__mark{animation:wz-mark .32s var(--ease) .4s both}
+.wizard__step.is-fresh .wizard__mark svg{stroke-dasharray:26;animation:wz-check .46s var(--ease) calc(.2s + var(--i,0) * .09s) both}
+@keyframes wz-mark{from{transform:scale(0) rotate(-90deg)}}
+@keyframes wz-check{from{stroke-dashoffset:26}to{stroke-dashoffset:0}}
+.wizard__step button{cursor:pointer;outline-offset:-3px;background:linear-gradient(var(--orange),var(--orange)) left/0 100% no-repeat;transition:background-size .26s var(--ease),padding .22s var(--ease),color .15s}
+.wizard__step button:hover{background-size:100% 100%;padding-left:15px;padding-right:5px}
+.wizard__step button:hover .wizard__no,.wizard__step button:hover .wizard__mark{color:var(--ink)}
+.wizard__step button:active{background-image:linear-gradient(var(--ink),var(--ink));color:var(--paper)}
+.wizard__step button:active .wizard__no,.wizard__step button:active .wizard__mark{color:var(--paper)}
+.wizard__step button:disabled{cursor:default;background-size:0 100%;padding:0 10px}
+
+/* ───────── Schritt ───────── */
+.wizard__panel{display:grid;gap:26px;min-width:0}
+.wizard__stage{display:grid;gap:22px;min-width:0}
+.wizard__head{display:flex;align-items:flex-end;gap:20px;padding-bottom:20px;border-bottom:var(--line) solid var(--ink)}
+.wizard__big{flex:none;font-size:92px;font-weight:800;font-stretch:66%;line-height:.76;color:var(--paper);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;font-variant-numeric:tabular-nums}
+.wizard__head > div{display:grid;gap:10px;min-width:0}
+.wizard__head .eyebrow{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--orange-ink)}
+.wizard__head .eyebrow i{width:9px;height:9px;background:var(--orange)}
+.wizard__head h2{font-size:clamp(26px,2.6vw,38px);font-weight:800;font-stretch:96%;line-height:1;letter-spacing:-.005em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
+.onboarding__content{display:flex;flex-direction:column;gap:18px;min-width:0}
 .onboarding__content > p{max-width:62ch}
+.onboarding__content > p:first-child{font-size:16.5px;line-height:1.55}
+.onboarding__content .interests{max-width:none}
+.onboarding__content .interest-tiles{grid-template-columns:repeat(auto-fill,minmax(236px,1fr))}
 
-.onboarding__choices{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;border:none}
-.onboarding__choice{display:inline-flex;align-items:center;gap:10px;cursor:pointer}
+/* Auswahlkacheln: Kästchen mit Haken statt Optionsfeld */
+.choices{display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0}
+.choice-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.choice{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;align-items:start;padding:14px;border:var(--line) solid var(--ink);cursor:pointer;box-shadow:0 0 0 var(--ink);background:var(--paper);
+  transition:transform .14s var(--ease),box-shadow .14s var(--ease),background-color .14s,color .14s}
+.choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.choice__mark{display:grid;place-items:center;width:18px;height:18px;margin-top:1px;border:var(--line) solid currentColor;transition:background-color .14s,border-color .14s}
+.choice__mark svg{width:12px;height:12px;opacity:0;transform:scale(.4);transition:opacity .14s,transform .2s var(--ease)}
+.choice__name{font-size:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;line-height:1.35;overflow-wrap:anywhere}
+.choice__text{grid-column:2;font-size:13px;line-height:1.4;color:var(--mute);transition:color .14s}
+.choice:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--ink)}
+.choice:hover .choice__mark{background:var(--orange)}
+.choice:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink);transition-duration:.05s}
+.choice:has(input:checked){background:var(--ink);color:var(--paper)}
+.choice:has(input:checked):hover{box-shadow:4px 4px 0 var(--orange)}
+.choice:has(input:checked) .choice__mark{background:var(--orange);border-color:var(--orange);color:var(--ink)}
+.choice:has(input:checked) .choice__mark svg{opacity:1;transform:none}
+.choice:has(input:checked) .choice__text{color:var(--hair)}
+.choice:has(input:focus-visible){outline:3px solid var(--orange);outline-offset:3px}
 
-.onboarding__check{display:flex;align-items:flex-start;gap:12px;padding:14px;border:var(--line) solid var(--ink)}
+.wizard__check{display:flex;flex-wrap:wrap;align-items:center;gap:14px 18px}
+.button .is-spin{animation:spin 1.6s linear infinite}
+.button:hover .is-spin{transform:none}
+/* Ergebnis der Claude-Prüfung */
+.onboarding__check{display:flex;align-items:flex-start;gap:12px;max-width:760px;padding:14px;border:var(--line) solid var(--ink);animation:rise .4s var(--ease) both}
 .onboarding__check p{margin:4px 0 0}
-.onboarding__check--ok > .material-icons{color:var(--orange)}
+.onboarding__check-mark{flex:none;display:grid;place-items:center;width:22px;height:22px;background:var(--orange)}
+.onboarding__check-mark svg{width:14px;height:14px}
 .onboarding__check--error{border-left:6px solid var(--orange)}
 .onboarding__check--error > .material-icons{color:var(--orange-ink)}
+.wizard__ok{display:flex;align-items:center;gap:12px;font-size:14px}
+.wizard__ok i{flex:none;display:grid;place-items:center;width:22px;height:22px;background:var(--orange)}
+.wizard__ok svg{width:14px;height:14px}
 
-.onboarding__sources{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.wizard__rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--ink)}
+.wizard__rows li{display:grid;grid-template-columns:190px 110px minmax(0,1fr);gap:14px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--ink);font-size:13.5px}
+.wizard__rows .muted{min-width:0;overflow-wrap:anywhere}
+.wizard__count{font-weight:700;font-variant-numeric:tabular-nums}
+.wizard__path{display:flex;align-items:center;max-width:760px;min-height:46px;padding:10px 14px;border:var(--line) solid var(--ink);font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.wizard__path.is-empty{border-style:dashed;color:var(--mute);font-weight:400}
+.wizard__key{max-width:480px;animation:rise .4s var(--ease) both}
 
-.onboarding__nav{display:flex;align-items:center;gap:14px;padding-top:16px;border-top:var(--line) solid var(--ink)}
+.onboarding__nav{display:flex;align-items:center;gap:14px;padding-top:18px;border-top:var(--line) solid var(--ink)}
 .onboarding__reason{flex:1;margin:0;text-align:right}
+.onboarding__nav .button[data-action="onboarding-back"]:hover svg{transform:translateX(-3px)}
+
+@media (max-width:1000px){
+  .wizard{grid-template-columns:1fr;gap:26px}
+  .wizard__rail{position:static}
+  .wizard__steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:0}
+  .wizard__step{display:grid;margin:0 -1.5px -1.5px 0}
+  .wizard__step > *{border:var(--line) solid var(--ink);width:auto}
+  .wizard__big{font-size:68px}
+}
