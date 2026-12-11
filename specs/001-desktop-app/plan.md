@@ -135,7 +135,8 @@ src/
     │   └── tests/                  # node --test: format, router, state, bridge, run-status, episode-format, player, views
     ├── Platform/                   # DpapiSecretStore, WindowsSpeechSynthesizer, MediaFoundationAudioEncoder,
     │                               # AutostartService, PowerEvents
-    ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService
+    ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService,
+    │                               # PipelineServices (verdrahtet Schritte, Quellen, Claude-Aufrufer, Hintergrunddienste)
     ├── Updates/                    # UpdateService (Velopack + GithubSource)
     └── Assets/                     # Logo: SVG-Vorlagen + app.ico, tray-{normal,running,error,disabled}.ico
                                     # (erzeugt mit tools/icons/build-icons.mjs)

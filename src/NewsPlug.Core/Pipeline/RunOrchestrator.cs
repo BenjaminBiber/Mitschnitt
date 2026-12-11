@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NewsPlug.Core.Abstractions;
+using NewsPlug.Core.Claude;
 using NewsPlug.Core.Storage.Repositories;
 
 namespace NewsPlug.Core.Pipeline;
@@ -11,7 +12,8 @@ namespace NewsPlug.Core.Pipeline;
 /// wird der Lauf <c>PAUSED</c> und nach der Wartezeit aus <see cref="RunPausePolicy"/> am Checkpoint fortgesetzt.
 /// Wird der Aufruf abgebrochen (App-Ende), bleibt der Lauf aktiv und wird mit <see cref="ResumeAsync"/> fortgesetzt.
 /// Abbruch, Blockade und Pause werden benachrichtigt (contracts/ui-contract.md › Benachrichtigungen); <see cref="RetryNow"/>
-/// beendet eine Pause vorzeitig.
+/// beendet eine Pause vorzeitig. Während die Schritte laufen, hält der Orchestrator das <see cref="ClaudeCallGate"/>, damit
+/// Steckbrief-Aktualisierungen nicht parallel zu den Claude-Aufrufen des Laufs laufen; in einer Pause ist es frei.
 /// </summary>
 public sealed class RunOrchestrator
 {
@@ -27,6 +29,7 @@ public sealed class RunOrchestrator
     private readonly TimeProvider _time;
     private readonly ILogger<RunOrchestrator> _logger;
     private readonly INotifier? _notifier;
+    private readonly ClaudeCallGate? _claudeGate;
     private readonly Lock _wakeGate = new();
     private CancellationTokenSource? _wake;
     private RunPauseReason? _pausedFor;
@@ -42,7 +45,8 @@ public sealed class RunOrchestrator
         RunPausePolicy? pausePolicy = null,
         TimeProvider? time = null,
         ILogger<RunOrchestrator>? logger = null,
-        INotifier? notifier = null)
+        INotifier? notifier = null,
+        ClaudeCallGate? claudeGate = null)
     {
         ArgumentNullException.ThrowIfNull(steps);
         _steps = Order(steps);
@@ -54,6 +58,7 @@ public sealed class RunOrchestrator
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<RunOrchestrator>.Instance;
         _notifier = notifier;
+        _claudeGate = claudeGate;
     }
 
     /// <summary>In diesem Prozess wird gerade ein Lauf ausgeführt.</summary>
@@ -157,9 +162,16 @@ public sealed class RunOrchestrator
             var notes = new RunNotes(_runs, runId, run.Notes);
             try
             {
-                // Kommt der Lauf nach einer Pause weiter, wird eine spätere Pause wieder gemeldet.
-                var (status, failedStep, failure) = await RunStepsAsync(run, notes, () => notifiedPause = null, cancellationToken)
-                    .ConfigureAwait(false);
+                RunStatus status;
+                string? failedStep;
+                string? failure;
+                using (_claudeGate is null ? null : await _claudeGate.EnterAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    // Kommt der Lauf nach einer Pause weiter, wird eine spätere Pause wieder gemeldet.
+                    (status, failedStep, failure) = await RunStepsAsync(run, notes, () => notifiedPause = null, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
                 var finalStatus = Finish(runId, status, failure);
                 if (status == RunStatus.Failed)
                 {

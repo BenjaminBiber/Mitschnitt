@@ -2,6 +2,7 @@ using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NewsPlug.App.Hosting;
 using NewsPlug.App.Platform;
 using NewsPlug.App.Shell;
 using NewsPlug.App.Tray;
@@ -148,7 +149,7 @@ public static class Program
             sp.GetRequiredService<ISecretStore>(),
             sp.GetRequiredService<ClaudeCheckService>().Resolve));
         builder.Services.AddSingleton<INetworkStatus, SystemNetworkStatus>();
-        builder.Services.AddSingleton<IRunStep, PrecheckStep>();
+        builder.Services.AddPipeline(paths);
         builder.Services.AddSingleton<RunCheckpointStore>();
         builder.Services.AddSingleton<RunLock>();
         builder.Services.AddSingleton<ProgressReporter>();
