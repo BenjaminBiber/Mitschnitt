@@ -6,6 +6,7 @@ import { buildRoute } from "../router.js";
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../format.js";
 import { canRetryRun, headerStatus, isProblemRunStatus, progressText, runStatusLabel, stepLabel, stepStatusLabel } from "../run-status.js";
 import { episodeBadges, topicCountLabel } from "../episode-format.js";
+import { runSourceName, sourceMark, typeInfo } from "../source-format.js";
 
 const TRIGGER_LABELS = { SCHEDULED: "Termin", CATCH_UP: "Nachgeholt", MANUAL: "Von Hand" };
 
@@ -160,8 +161,20 @@ function stepsSection(steps) {
     el("table", { class: "table" },
       el("thead", {}, el("tr", {}, el("th", {}, "Schritt"), el("th", {}, "Teil"), el("th", {}, "Zustand"), el("th", {}, "Versuche"), el("th", {}, "Hinweis"))),
       el("tbody", {}, steps.map((s) => el("tr", { class: s.status === "FAILED" ? "table__row--error" : null },
-        el("td", {}, stepLabel(s.step)), el("td", {}, s.itemKey || "–"), el("td", {}, stepStatusLabel(s.status)),
+        el("td", {}, stepLabel(s.step)), el("td", {}, stepItem(s)), el("td", {}, stepStatusLabel(s.status)),
         el("td", {}, formatNumber(s.attempts)), el("td", {}, s.error ?? ""))))));
+}
+
+/** Teil eines Schritts: bei Quellen Anbieter-Zeichen und Name, sonst der Schlüssel. */
+function stepItem(step) {
+  const source = step.source;
+  if (!source) return step.itemKey || "–";
+  const mark = sourceMark(source.type);
+  const type = typeInfo(source.type).label;
+  return el("span", { class: "step-source", title: type },
+    mark ? sprite(mark) : null,
+    el("span", { class: "visually-hidden" }, `${type}: `),
+    runSourceName(source));
 }
 
 function usageSection(usage) {

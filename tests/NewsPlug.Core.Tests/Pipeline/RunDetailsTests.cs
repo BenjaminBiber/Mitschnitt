@@ -48,6 +48,39 @@ public sealed class RunDetailsTests : TempDatabase
     }
 
     [Fact]
+    public void Quellen_Elemente_tragen_ihre_Quelle_mit()
+    {
+        var runs = new RunRepository(Database);
+        var steps = new RunStepRepository(Database);
+        var sources = new SourceRepository(Database);
+        var feedId = sources.Add(new Source { Type = SourceType.Feed, Value = "https://example.com/feed", Label = "Beispiel" });
+        var runId = runs.Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0, StartedAt = T0 });
+        steps.Start(runId, PipelineSteps.CollectDirect, "", T0);
+        steps.Start(runId, PipelineSteps.CollectDirect, $"source:{feedId}", T0);
+        steps.Start(runId, PipelineSteps.CollectDirect, "source:999999", T0);
+        steps.Start(runId, PipelineSteps.Analyze, "topic:1", T0);
+
+        var detail = new RunDetails(runs, steps, new ClaudeCallRepository(Database), new EpisodeRepository(Database), sources).Get(runId)!;
+
+        var bySource = detail.Steps.ToDictionary(s => s.ItemKey, s => s.Source);
+        Assert.Equal(new RunStepSource { Id = feedId, Type = "FEED", Value = "https://example.com/feed", Label = "Beispiel" }, bySource[$"source:{feedId}"]);
+        Assert.Null(bySource[""]);
+        Assert.Null(bySource["source:999999"]);
+        Assert.Null(bySource["topic:1"]);
+    }
+
+    [Theory]
+    [InlineData("source:12", 12L)]
+    [InlineData("source:", null)]
+    [InlineData("source:-1", null)]
+    [InlineData("topic:12", null)]
+    [InlineData("", null)]
+    public void Elementschluessel_einer_Quelle_wird_erkannt(string key, long? expected)
+    {
+        Assert.Equal(expected, NewsPlug.Core.Pipeline.Steps.SourceItems.ParseKey(key));
+    }
+
+    [Fact]
     public void Unbekannter_Lauf_ist_null()
     {
         Assert.Null(new RunDetails(new RunRepository(Database), new RunStepRepository(Database), new ClaudeCallRepository(Database),

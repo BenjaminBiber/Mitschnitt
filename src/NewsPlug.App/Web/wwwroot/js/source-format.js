@@ -36,6 +36,33 @@ export function sourceName(source) {
   return source.value;
 }
 
+/** Anbieter-Zeichen je Typ aus dem SVG-Vorrat in index.html. */
+const SOURCE_MARKS = {
+  HN_STORIES: "i-src-hn",
+  HN_SHOW: "i-src-hn",
+  GITHUB_SEARCH: "i-src-github",
+  YOUTUBE_CHANNEL: "i-src-youtube",
+  FEED: "i-src-feed",
+  PAGE_WATCH: "i-src-page",
+  REDDIT: "i-src-reddit",
+  X_ACCOUNT: "i-src-x",
+  X_SEARCH: "i-src-x",
+};
+
+/** Id des Anbieter-Zeichens oder null für unbekannte Typen. */
+export const sourceMark = (type) => SOURCE_MARKS[type] ?? null;
+
+/**
+ * Name einer Quelle in der Lauf-Ansicht, wo das Zeichen den Anbieter zeigt: wie sourceName, nur Hacker News nennt
+ * zusätzlich Stories oder Show HN, weil beide dasselbe Zeichen tragen.
+ */
+export function runSourceName(source) {
+  if (!source.label && (source.type === "HN_STORIES" || source.type === "HN_SHOW")) {
+    return `${typeInfo(source.type).label} ab ${source.value} Punkten`;
+  }
+  return sourceName(source);
+}
+
 /** Gruppen [{ type, label, items }] in Typ-Reihenfolge; leere Typen fehlen, unbekannte stehen am Ende. */
 export function groupSources(items) {
   const known = SOURCE_TYPES.map((t) => t.type);

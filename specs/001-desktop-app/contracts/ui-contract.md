@@ -4,7 +4,7 @@ Sprache Deutsch. Die App heißt für Nutzer „Mitschnitt“; technische Namen (
 bleiben `NewsPlug`. Gestaltung nach dem Mitschnitt-Entwurf: weißes Papier, schwarze Tinte, Orange als einzige
 Akzentfarbe, Schrift Archivo (gebündelt), Linien statt Flächen, keine Rundungen und Schatten außer dem harten
 Versatz beim Hover. Interaktionsregel: Hover hebt an und färbt orange, Klick drückt ein. Eigene Zeichen (Spule,
-Pfeile, Laufwerkstasten) als SVG-Vorrat in `index.html`, sonst Material Icons (gebündelt). Breite ab 900 px sauber;
+Pfeile, Laufwerkstasten, einfarbige Anbieter-Zeichen der Quellen) als SVG-Vorrat in `index.html`, sonst Material Icons (gebündelt). Breite ab 900 px sauber;
 Tastaturbedienung für alle Aktionen; `prefers-reduced-motion` schaltet die Bewegungen ab.
 
 ## Tray

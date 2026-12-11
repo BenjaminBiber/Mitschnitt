@@ -22,6 +22,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Statuszeile am unteren Rand.
 - Folgen als Kassetten-Archiv: Ein Klick legt die Kassette ins Deck; das Deck spielt die Folge ab, spult über
   Tasten, Bandlineal oder gedrehte Spulen und klappt beim Lesen zusammen.
+- Lauf-Ansicht: Bei den Sammelschritten steht statt `source:<id>` das Zeichen des Anbieters (Hacker News, GitHub,
+  YouTube, Feed, Seite, Reddit, X) mit dem Namen der Quelle.
 - Eigenes Logo statt Platzhalter: orange Bandspule auf schwarzer Kachel für Programmdatei, Fenster, Installer und
   Tray; der Tray zeigt die Zustände Lauf aktiv, Fehler und abgeschaltet in derselben Form.
 
