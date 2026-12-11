@@ -9,6 +9,9 @@ public sealed record RunStepView
     /// <summary>Teil des Schritts, leer für den ganzen Schritt.</summary>
     public required string ItemKey { get; init; }
 
+    /// <summary>Quelle hinter <see cref="ItemKey"/> <c>source:&lt;id&gt;</c>; null bei anderen Elementen und gelöschten Quellen.</summary>
+    public RunStepSource? Source { get; init; }
+
     /// <summary>Zustand wie <c>run_steps.status</c>.</summary>
     public required string Status { get; init; }
 

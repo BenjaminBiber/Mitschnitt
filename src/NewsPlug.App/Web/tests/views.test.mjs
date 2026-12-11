@@ -127,6 +127,23 @@ test("Lauf-Detail mit Schritten, Hinweisen und Verbrauch", () => {
   assert.deepEqual(overviewView.keys({ params: ["run", "3"] }), ["run"]);
 });
 
+test("Lauf-Detail zeigt bei Quellen Anbieter-Zeichen und Namen statt der Kennung", () => {
+  const run = { id: 2, trigger: "CATCH_UP", status: "RUNNING", startedAt: "2026-12-11T09:57:00Z", finishedAt: null, notes: [], usage: [],
+    steps: [
+      { step: "COLLECT_DIRECT", itemKey: "", status: "RUNNING", attempts: 1 },
+      { step: "COLLECT_DIRECT", itemKey: "source:6", status: "DONE", attempts: 1,
+        source: { id: 6, type: "REDDIT", value: "LocalLLaMA", label: null } },
+      { step: "COLLECT_DIRECT", itemKey: "source:9", status: "DONE", attempts: 1 },
+    ] };
+  const node = overviewView.render({ route: { tab: "overview", params: ["run", "2"] }, run: ready(run) }, ctx());
+  const cells = node.querySelectorAll("tr").slice(1).map((row) => row.querySelectorAll("td")[1]);
+  assert.equal(cells[1].querySelector("use").attributes.href, "#i-src-reddit");
+  assert.match(cells[1].textContent, /r\/LocalLLaMA/);
+  assert.doesNotMatch(cells[1].textContent, /source:6/);
+  assert.equal(cells[0].textContent, "–");
+  assert.equal(cells[2].textContent, "source:9");
+});
+
 test("Abgebrochener oder pausierter Lauf lässt sich erneut anstoßen", () => {
   const retried = [];
   const c = { ...ctx(), actions: { ...ctx().actions, retryRun: () => retried.push(true) } };

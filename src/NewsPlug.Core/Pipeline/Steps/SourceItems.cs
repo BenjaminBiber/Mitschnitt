@@ -12,6 +12,14 @@ public static class SourceItems
     /// <summary><c>item_key</c> einer Quelle.</summary>
     public static string Key(Source source) => $"source:{source.Id}";
 
+    /// <summary>Kennung der Quelle aus einem <c>item_key</c> <c>source:&lt;id&gt;</c>; null bei anderen Elementen.</summary>
+    public static long? ParseKey(string? itemKey) =>
+        itemKey is not null
+        && itemKey.StartsWith("source:", StringComparison.Ordinal)
+        && long.TryParse(itemKey.AsSpan("source:".Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id)
+            ? id
+            : null;
+
     /// <summary>Name der Quelle in Hinweisen.</summary>
     public static string Label(Source source) =>
         string.IsNullOrWhiteSpace(source.Label) ? $"{source.Type} {source.Value}" : source.Label;

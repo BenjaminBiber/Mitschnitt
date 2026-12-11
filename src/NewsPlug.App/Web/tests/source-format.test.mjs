@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SOURCE_TYPES, fetchPathLabel, groupSources, sourceName, sourceStatus, validateSource, withSource, withoutSource,
+  SOURCE_TYPES, fetchPathLabel, groupSources, runSourceName, sourceMark, sourceName, sourceStatus, validateSource, withSource, withoutSource,
 } from "../wwwroot/js/source-format.js";
 
 const source = (patch) => ({
@@ -69,4 +69,19 @@ test("Liste nach Änderung und Löschung", () => {
   assert.deepEqual(withSource(data, source({ id: 3 })).items.map((s) => s.id), [1, 2, 3]);
   assert.deepEqual(withoutSource(data, 1).items.map((s) => s.id), [2]);
   assert.deepEqual(withSource(null, source({ id: 5 })).items.map((s) => s.id), [5]);
+});
+
+test("Jeder Typ hat ein Anbieter-Zeichen, unbekannte keins", () => {
+  for (const { type } of SOURCE_TYPES) assert.match(sourceMark(type), /^i-src-/);
+  assert.equal(sourceMark("HN_STORIES"), sourceMark("HN_SHOW"));
+  assert.equal(sourceMark("X_ACCOUNT"), "i-src-x");
+  assert.equal(sourceMark("GOPHER"), null);
+});
+
+test("Name in der Lauf-Ansicht unterscheidet Hacker News und Show HN", () => {
+  assert.equal(runSourceName(source({ type: "HN_STORIES", value: "100" })), "Hacker News ab 100 Punkten");
+  assert.equal(runSourceName(source({ type: "HN_SHOW", value: "30" })), "Show HN ab 30 Punkten");
+  assert.equal(runSourceName(source({ type: "HN_SHOW", value: "30", label: "Show HN klein" })), "Show HN klein");
+  assert.equal(runSourceName(source({ type: "REDDIT", value: "LocalLLaMA" })), "r/LocalLLaMA");
+  assert.equal(runSourceName(source({ label: "Anthropic News" })), "Anthropic News");
 });

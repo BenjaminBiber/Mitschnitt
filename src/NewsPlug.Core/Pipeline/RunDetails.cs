@@ -1,9 +1,14 @@
+using NewsPlug.Core.Pipeline.Steps;
 using NewsPlug.Core.Storage.Repositories;
 
 namespace NewsPlug.Core.Pipeline;
 
-/// <summary>Liest einen Lauf mit Schritten, Hinweisen, Claude-Verbrauch und Folge für <c>runs.get</c>.</summary>
-public sealed class RunDetails(RunRepository runs, RunStepRepository steps, ClaudeCallRepository calls, EpisodeRepository episodes)
+/// <summary>
+/// Liest einen Lauf mit Schritten, Hinweisen, Claude-Verbrauch und Folge für <c>runs.get</c>. Elemente <c>source:&lt;id&gt;</c>
+/// der Sammelschritte tragen ihre Quelle mit, damit die Oberfläche Anbieter und Namen statt der Kennung zeigt.
+/// </summary>
+public sealed class RunDetails(
+    RunRepository runs, RunStepRepository steps, ClaudeCallRepository calls, EpisodeRepository episodes, SourceRepository? sources = null)
 {
     private readonly RunRepository _runs = runs ?? throw new ArgumentNullException(nameof(runs));
     private readonly RunStepRepository _steps = steps ?? throw new ArgumentNullException(nameof(steps));
@@ -19,6 +24,11 @@ public sealed class RunDetails(RunRepository runs, RunStepRepository steps, Clau
             return null;
         }
 
+        var stepRecords = _steps.ListByRun(runId);
+        var sourcesById = stepRecords.Any(s => SourceItems.ParseKey(s.ItemKey) is not null) && sources is not null
+            ? sources.List().ToDictionary(s => s.Id)
+            : [];
+
         return new RunDetail
         {
             Id = run.Id,
@@ -29,10 +39,13 @@ public sealed class RunDetails(RunRepository runs, RunStepRepository steps, Clau
             FinishedAt = run.FinishedAt,
             ClaudeProfile = run.ClaudeProfile,
             Notes = RunNotes.Read(run.Notes),
-            Steps = [.. _steps.ListByRun(runId).Select(s => new RunStepView
+            Steps = [.. stepRecords.Select(s => new RunStepView
             {
                 Step = s.Step,
                 ItemKey = s.ItemKey,
+                Source = SourceItems.ParseKey(s.ItemKey) is { } id && sourcesById.TryGetValue(id, out var source)
+                    ? new RunStepSource { Id = source.Id, Type = DbValue.FromEnum(source.Type), Value = source.Value, Label = source.Label }
+                    : null,
                 Status = DbValue.FromEnum(s.Status),
                 Error = s.Error,
                 Attempts = s.Attempts,

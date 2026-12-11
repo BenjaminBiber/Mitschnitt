@@ -43,11 +43,14 @@ Zustände und Arten wie in data-model.md (`RUNNING`, `FULL`, …); Zeitpunkte al
 |---|---|---|
 | `status.get` | – | `{enabled, onboardingCompleted, nextRunAt?, activeRun?: {runId, status, step?, item?, stepStatus?, message?}, lastRun?: {id, status, startedAt, finishedAt?, message?, episodeId?}, latestEpisode?: Folgenkarte, usage?: {month, claudeCalls, claudeCostUsd, elevenlabsPercent?, xPercent?}, openTips}` |
 | `run.start` | – | `{started: true}`; `CONFLICT`, solange ein Lauf `RUNNING`/`PAUSED` ist oder gerade startet |
-| `runs.get` | `{id}` | `{id, trigger, status, scheduledFor?, startedAt, finishedAt?, claudeProfile?, notes[], steps: [{step, itemKey, status, error?, attempts, startedAt?, finishedAt?}], usage: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}], episodeId?}` |
+| `runs.get` | `{id}` | `{id, trigger, status, scheduledFor?, startedAt, finishedAt?, claudeProfile?, notes[], steps: [{step, itemKey, source?, status, error?, attempts, startedAt?, finishedAt?}], usage: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}], episodeId?}` |
 | `episodes.list` | – | `{items: Folgenkarte[]}`, neueste zuerst |
 | `episodes.get` | `{id}` | `{episode: Folgenkarte, script: {dialogue, closing?}, topics: [{id, position, title, summary, isMain, isShowcase, isUpdate, updateOfEpisodeId?, isTip, imageUrl?, facts, openQuestions, links, sourceUrls, suggestion?, rating?}], notes[], exportPath?, exportStatus?}` |
 | `episodes.delete` | `{id}` | `{id}`; löscht Folge und Audio im Archiv, nie die Kopie im Ausgabeordner (FR-036) |
 | `episodes.openFolder` | `{id}` | `{path}`; Explorer zeigt die Kopie im Ausgabeordner, sonst die Audio im Archiv, sonst den Medienordner |
+
+`source` nur bei `itemKey` `source:<id>` einer noch vorhandenen Quelle: `{id, type, value, label?}` wie in `sources.list`;
+die Lauf-Ansicht zeigt dafür Anbieter-Zeichen und Namen statt der Kennung.
 
 Folgenkarte: `{id, runId, kind, title, hook, createdAt, durationSeconds?, topicCount, isNothing, usesFallbackVoice, audioUrl?}`.
 Fehlende oder ungültige `id` → `VALIDATION`, unbekannte → `NOT_FOUND`. `nextRunAt` ist der nächste Termin laut Zeitplan (`null` bei
