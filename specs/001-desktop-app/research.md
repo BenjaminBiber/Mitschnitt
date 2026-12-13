@@ -213,6 +213,15 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   Zugangsschlüssel als Cookie, nur GET/HEAD, Host-Kopf geprüft; gestartet erst beim ersten Zeigen des Fensters.
   Die Bridge läuft über `invokeCSharpAction` bzw. `window.__mitschnittReceive`. Endet der Dienst-Host (SIGTERM,
   Abmelden), endet auch die Fensterschleife und umgekehrt.
+- **Ergänzung (Avalonia-Hülle unter Windows, Schritt 8)**: Standard ist auch unter Windows der lokale Server. Die
+  Ordnerzuordnung wie in der WPF-App (`https://app.mitschnitt.invalid/`, ohne Port) ist über
+  `IWindowsWebView2PlatformHandle` und `CoreWebView2.CreateFromComICoreWebView2` eingebaut, aber nur mit
+  `MITSCHNITT_WEBVIEW_CONTENT=folder` aktiv, bis sie unter Windows geprüft ist (F6). Das WebView2 bekommt dieselben
+  Einstellungen und denselben Datenordner (`%AppData%\Mitschnitt\webview`) wie in der WPF-App. Benachrichtigungen
+  zeigt `WindowsToastNotifier` als Windows-Toast über WinRT (`ToastNotificationManager`), angemeldet mit der
+  AppUserModelID `de.benjaminbiber.mitschnitt` unter `HKCU\Software\Classes\AppUserModelId`; ein Klick öffnet die
+  Route, solange die App läuft (kein COM-Aktivator). `Avalonia.Labs.Notifications` (12.2, „unstable“) wurde nicht
+  genommen, weil es sich ohne Windows-Rechner nicht prüfen ließ und einen COM-Server anmeldet.
 - **Alternatives considered**: Native WPF-Oberfläche (mehr Aufwand für Karten/Player, keine
   Wiederverwendung der Gestaltung); Windows-App-SDK-Toasts (Paketierung/AUMID-Aufwand).
 

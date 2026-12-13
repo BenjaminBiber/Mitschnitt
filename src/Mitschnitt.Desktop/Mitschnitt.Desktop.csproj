@@ -3,11 +3,13 @@
     Avalonia-Hülle für macOS und Windows (docs/plan-mac-windows.md › 4): ein Prozess mit Generic Host, Symbol im
     Infobereich bzw. in der Menüleiste und einem Fenster mit NativeWebView, das die unveränderte Oberfläche aus
     src/Mitschnitt.App/Web/wwwroot über den lokalen Server zeigt.
-    Unter Windows mit dem Windows-Ziel (DPAPI, Registry, Ersatzstimme); MitschnittWindows=true erzwingt es auch auf
-    dem Mac, um den Windows-Teil zu übersetzen.
+    Unter Windows mit dem Windows-Ziel (DPAPI, Registry, Ersatzstimme, Toasts); ein Windows-RID oder
+    MitschnittWindows=true erzwingt es auch auf dem Mac, um den Windows-Teil zu übersetzen.
   -->
   <PropertyGroup>
     <MitschnittWindows Condition="'$(MitschnittWindows)' == '' and '$(OS)' == 'Windows_NT'">true</MitschnittWindows>
+    <!-- Ein Windows-RID (z. B. dotnet publish -r win-x64 auf dem Mac) heißt ebenfalls Windows-Ziel. -->
+    <MitschnittWindows Condition="'$(MitschnittWindows)' == '' and $(RuntimeIdentifier.StartsWith('win'))">true</MitschnittWindows>
     <OutputType>WinExe</OutputType>
     <TargetFramework Condition="'$(MitschnittWindows)' == 'true'">net10.0-windows10.0.19041.0</TargetFramework>
     <TargetFramework Condition="'$(MitschnittWindows)' != 'true'">net10.0</TargetFramework>
@@ -22,7 +24,15 @@
 
   <PropertyGroup Condition="'$(MitschnittWindows)' == 'true'">
     <DefineConstants>$(DefineConstants);MITSCHNITT_WINDOWS</DefineConstants>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(MitschnittWindows)' == 'true'">
+    <!-- Nur der Core-Teil: Einstellungen und Ordnerzuordnung über das WebView2 hinter dem Avalonia-WebView. -->
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <!-- Absender-Symbol der Windows-Toasts (WindowsToastNotifier). -->
+    <Content Include="..\Mitschnitt.App\Assets\app.png" Link="Assets\app.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Eine Quelle für die Oberfläche: wwwroot bleibt bis zur Umstellung in der WPF-App und wird hierher kopiert. -->
@@ -56,4 +66,11 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Mitschnitt.Desktop.Tests" />
   </ItemGroup>
+
+  <!-- Das WebView2-Paket verweist auch auf seine WPF- und WinForms-Steuerelemente; die Hülle braucht nur Core. -->
+  <Target Name="MitschnittDropWebView2UiAssemblies" BeforeTargets="ResolveAssemblyReferences" Condition="'$(MitschnittWindows)' == 'true'">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 </Project>

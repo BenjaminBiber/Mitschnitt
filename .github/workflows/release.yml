@@ -7,6 +7,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      windows_shell:
+        description: "Windows-Hülle: wpf (bisher) oder desktop (Avalonia, Mitschnitt.Desktop)"
+        type: choice
+        options: [wpf, desktop]
+        default: wpf
 
 permissions:
   contents: write
@@ -70,6 +76,10 @@ jobs:
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Welche Hülle Windows ausliefert: bis der Test unter Windows bestanden ist die WPF-App. Umschalten über die
+      # Repository-Variable MITSCHNITT_WINDOWS_SHELL=desktop oder beim manuellen Start; Rückweg: wieder wpf.
+      # Beide liefern Mitschnitt.exe mit Paket-ID Mitschnitt im Kanal win, bestehende Installationen bekommen ein Update.
+      WINDOWS_SHELL: ${{ inputs.windows_shell || vars.MITSCHNITT_WINDOWS_SHELL || 'wpf' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -82,9 +92,17 @@ jobs:
           name: release-notes
           path: notes
 
-      # Bis zur Umstellung (Schritt 8) liefert Windows weiter die WPF-App aus.
       - name: dotnet publish
-        run: dotnet publish src/Mitschnitt.App -c Release -r win-x64 --self-contained -o publish
+        shell: pwsh
+        run: |
+          $project = switch ($env:WINDOWS_SHELL) {
+            'desktop' { 'src/Mitschnitt.Desktop' }
+            'wpf' { 'src/Mitschnitt.App' }
+            default { throw "Unbekannte Windows-Hülle '$($env:WINDOWS_SHELL)' (wpf oder desktop)." }
+          }
+          Write-Host "Windows-Hülle: $($env:WINDOWS_SHELL) ($project)"
+          dotnet publish $project -c Release -r win-x64 --self-contained -o publish
+          if (-not (Test-Path publish/Mitschnitt.exe)) { throw 'publish/Mitschnitt.exe fehlt.' }
 
       - name: vpk installieren
         run: dotnet tool install -g vpk

@@ -7,6 +7,13 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Added
+
+- Mitschnitt für macOS (Apple Silicon) mit der neuen Avalonia-Hülle `Mitschnitt.Desktop`: gleiche Oberfläche,
+  Symbol in der Menüleiste, Schlüssel im Schlüsselbund, Autostart als LaunchAgent, ad hoc signiertes Bündel.
+- Die Avalonia-Hülle läuft auch unter Windows (Toast-Benachrichtigungen, gleicher Datenordner, gleiche Schlüssel).
+  Ausgeliefert wird unter Windows weiter die WPF-App, bis die neue Hülle dort geprüft ist.
+
 ### Fixed
 
 - Läufe erzeugen wieder Folgen: Die App führte nur die Vorprüfung aus und meldete den Lauf danach als erfolgreich, weil

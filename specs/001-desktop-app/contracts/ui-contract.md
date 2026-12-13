@@ -66,6 +66,9 @@ erzeugen“).
 | Blockiert (sonst) | „Lauf nicht möglich: <Ursache>“ (z. B. Claude fehlt, Hauptschalter aus) | Lauf |
 | Limit 80 % | „ElevenLabs: 82 % des Monatslimits verbraucht“ bzw. „X (API): …“; einmal je Monat und Dienst | Verbrauch |
 
+Windows (Avalonia-Hülle): Benachrichtigungen als Windows-Toast mit Absender „Mitschnitt“; ein Klick zeigt das Fenster
+und springt zur Route (solange die App läuft). Fehler bleiben stehen, bis sie weggeklickt werden.
+
 macOS (Avalonia-Hülle): Benachrichtigungen über `osascript` (`display notification`, Titel „Mitschnitt“, Anlass als
 Untertitel) ohne Klickziel; ein Klick öffnet nur die Mitteilungszentrale. Ohne Fenster verschwindet das Dock-Symbol,
 das Symbol in der Menüleiste bleibt; ein Klick darauf öffnet immer das Menü. Es ist eine schwarze Vorlage

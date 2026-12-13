@@ -130,6 +130,11 @@ mkdir -p /tmp/mitschnitt-dev && echo '{"enabled": false}' > /tmp/mitschnitt-dev/
 MITSCHNITT_DATA_DIR=/tmp/mitschnitt-dev dotnet run --project src/Mitschnitt.Desktop
 ```
 
+Unter Windows startet die Avalonia-Hülle mit `dotnet run --project src/Mitschnitt.Desktop` (gleicher Datenordner,
+gleicher Mutex wie die WPF-App: diese vorher beenden). Sie lädt die Oberfläche standardmäßig über den lokalen Server
+auf `127.0.0.1`; `MITSCHNITT_WEBVIEW_CONTENT=folder` schaltet zum Testen auf die Ordnerzuordnung von WebView2 um
+(ohne Port, Adressen wie in der WPF-App).
+
 Das Bündel `artifacts/Mitschnitt.app` (ad hoc signiert) baut `./scripts/build-macos.sh --no-pack`; ohne
 `--no-pack` entstehen zusätzlich die Velopack-Pakete in `Releases/` (dafür muss `vpk` installiert sein).
 

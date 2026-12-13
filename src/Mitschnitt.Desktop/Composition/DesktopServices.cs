@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Mitschnitt.Core.Abstractions;
 using Mitschnitt.Core.Updates;
 using Mitschnitt.Content;
+using Mitschnitt.Desktop.Content;
 using Mitschnitt.Core.Hosting;
 using Mitschnitt.Desktop.Services;
 using Mitschnitt.Desktop.Shell;
@@ -38,14 +39,30 @@ public static class DesktopServices
     /// <param name="paths">Datenordner.</param>
     /// <param name="customDataFolder">Eigener Datenordner (<c>MITSCHNITT_DATA_DIR</c>): Autostart und Schlüsselbund-Eintrag der
     /// echten Installation bleiben dann unberührt.</param>
-    public static IServiceCollection AddMitschnittDesktop(this IServiceCollection services, AppPaths paths, bool customDataFolder = false)
+    /// <param name="contentMode">Inhaltsquelle; <see cref="WebViewContentMode.FolderMapping"/> nur unter Windows.</param>
+    public static IServiceCollection AddMitschnittDesktop(
+        this IServiceCollection services,
+        AppPaths paths,
+        bool customDataFolder = false,
+        WebViewContentMode contentMode = WebViewContentMode.LocalServer)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
         // Hülle
         services.AddSingleton<DesktopAppLifetime>();
-        services.AddSingleton<IContentSource>(sp =>
-            new LocalContentServer(WwwRoot, paths.Media, sp.GetRequiredService<ILogger<LocalContentServer>>()));
+#if MITSCHNITT_WINDOWS
+        if (contentMode == WebViewContentMode.FolderMapping)
+        {
+            services.AddSingleton<IContentSource>(sp =>
+                new FolderMappedContent(WwwRoot, paths.Media, sp.GetRequiredService<ILogger<FolderMappedContent>>()));
+        }
+        else
+#endif
+        {
+            services.AddSingleton<IContentSource>(sp =>
+                new LocalContentServer(WwwRoot, paths.Media, sp.GetRequiredService<ILogger<LocalContentServer>>()));
+        }
+
         services.AddSingleton<WebViewBridge>();
         services.AddSingleton<IUiEvents, AvaloniaUiEvents>();
         services.AddSingleton<IFolderPicker, AvaloniaFolderPicker>();
@@ -66,8 +83,11 @@ public static class DesktopServices
         services.AddSingleton<IPowerEvents, PowerEvents>();
         services.AddSingleton<IDockIcon, NoDockIcon>();
 
-        // Toast mit Klickziel kommt mit der Umstellung (plan-mac-windows.md › Schritt 8).
-        services.AddSingleton<INotifier, LogNotifier>();
+        services.AddSingleton(sp => new WindowsToastNotifier(
+            Path.Combine(AppContext.BaseDirectory, "Assets", "app.png"),
+            sp.GetRequiredService<ILogger<WindowsToastNotifier>>()));
+        services.AddSingleton<INotifier>(sp => sp.GetRequiredService<WindowsToastNotifier>());
+        services.AddSingleton<INotificationNavigation>(sp => sp.GetRequiredService<WindowsToastNotifier>());
 #else
         services.AddSingleton<IProcessRunner, SystemProcessRunner>();
         services.AddSingleton<ISecretStore>(sp => new KeychainSecretStore(

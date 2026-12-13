@@ -73,6 +73,19 @@ public sealed class App : Application
         _services.GetRequiredService<UsageEventForwarder>().Start();
         _services.GetRequiredService<UsageWarningNotifier>().Start();
 
+        // Klick auf einen Windows-Toast: Fenster zeigen und zur Route der Benachrichtigung springen.
+        if (_services.GetService<INotificationNavigation>() is { } notifications)
+        {
+            notifications.NavigateRequested += (_, route) => Dispatcher.UIThread.Post(() =>
+            {
+                lifetime.ShowWindow();
+                if (route is not null)
+                {
+                    events.Post("navigate", new { route });
+                }
+            });
+        }
+
         // Klick auf das Dock-Symbol, auch nachdem das Fenster versteckt wurde.
         if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
         {
