@@ -50,7 +50,8 @@ nach `%AppData%\Mitschnitt` um.
 
 ## Voraussetzungen
 
-- Windows 10 22H2 oder neuer bzw. Windows 11, x64, mit WebView2-Runtime (bei Windows 11 dabei).
+- Windows 10 22H2 oder neuer bzw. Windows 11, x64, mit WebView2-Runtime (bei Windows 11 dabei), oder macOS 14
+  oder neuer auf Apple Silicon (M1 und neuer; Intel-Macs werden nicht unterstützt).
 - Die **`claude`-CLI** (Claude Code, Version 2.1 oder neuer) mit einem angemeldeten Profil, siehe unten.
 - Optional: ElevenLabs-Schlüssel für die Dialogstimmen, X-API-Token, GitHub-Token.
 
@@ -60,6 +61,20 @@ Unter [Releases](https://github.com/BenjaminBiber/Mitschnitt/releases/latest) de
 (`Mitschnitt-win-Setup.exe`) laden und ausführen. Die App installiert sich ohne Adminrechte nach
 `%LocalAppData%\Mitschnitt`, startet im Tray und aktualisiert sich selbst; manuell über „Über/Updates“ oder
 Tray › „Nach Updates suchen“. Deinstallieren über die Windows-Einstellungen › Apps.
+
+**macOS:** Unter Releases `Mitschnitt-osx-arm64-Portable.zip` laden, entpacken und `Mitschnitt.app` nach
+„Programme“ ziehen. Die App ist nur ad hoc signiert und nicht notarisiert: Beim ersten Start meldet macOS, dass
+sie nicht geprüft werden kann. Dann unter Systemeinstellungen › Datenschutz & Sicherheit „Dennoch öffnen“ wählen,
+oder im Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Mitschnitt.app
+```
+
+Mitschnitt lebt danach in der Menüleiste; das Dock-Symbol erscheint nur, solange das Fenster offen ist. Den
+Autostart (LaunchAgent) setzt der Schalter in den Einstellungen. Das Release enthält auch ein
+`Mitschnitt-osx-arm64-Setup.pkg`; unsigniert blockiert macOS es aber ebenso. Daten liegen unter
+`~/Library/Application Support/Mitschnitt`, Schlüssel im Anmelde-Schlüsselbund.
 
 Beim ersten Start führt der Assistent „Ersteinrichtung“ durch Claude-Konto, Themen, Quellen, Projekte, Stimmen
 und Ausgabeordner. Vorher startet kein Lauf.
@@ -114,6 +129,9 @@ ersten Start ein Nachhol-Lauf:
 mkdir -p /tmp/mitschnitt-dev && echo '{"enabled": false}' > /tmp/mitschnitt-dev/settings.json
 MITSCHNITT_DATA_DIR=/tmp/mitschnitt-dev dotnet run --project src/Mitschnitt.Desktop
 ```
+
+Das Bündel `artifacts/Mitschnitt.app` (ad hoc signiert) baut `./scripts/build-macos.sh --no-pack`; ohne
+`--no-pack` entstehen zusätzlich die Velopack-Pakete in `Releases/` (dafür muss `vpk` installiert sein).
 
 Daten einer Entwicklungsinstanz liegen unter `%AppData%\Mitschnitt`; zum Zurücksetzen die App beenden und den
 Ordner umbenennen. Ein Release entsteht in GitHub Actions, sobald `<Version>` in `Directory.Build.props` auf

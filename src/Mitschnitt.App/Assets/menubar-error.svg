@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 64 64">
+  <!-- Menüleiste „Fehler/Anmeldung nötig“: Spule ohne Band, Marke mit Ausrufezeichen. -->
+  <circle cx="28" cy="28" r="20" fill="#000"/>
+  <circle cx="28" cy="28" r="8" fill="none"/>
+  <circle cx="28" cy="28" r="3" fill="#000"/>
+  <rect x="34" y="28" width="30" height="30" fill="none"/>
+  <rect x="38" y="32" width="26" height="26" fill="#000"/>
+  <rect x="48" y="36" width="6" height="11" fill="none"/>
+  <rect x="48" y="50" width="6" height="4" fill="none"/>
+</svg>

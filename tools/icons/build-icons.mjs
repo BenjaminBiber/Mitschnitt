@@ -1,7 +1,8 @@
-// Erzeugt die ICO-Dateien unter src/Mitschnitt.App/Assets/ aus den SVG-Vorlagen daneben.
+// Erzeugt die ICO-Dateien, app.icns (macOS) und die Menüleisten-Vorlagen (PNG) unter src/Mitschnitt.App/Assets/
+// aus den SVG-Vorlagen daneben. fill="none" stanzt ein Loch (für die Vorlagen der Menüleiste).
 // Aufruf: node tools/icons/build-icons.mjs
 // Ohne npm-Abhängigkeiten und ohne Browser: Die Vorlagen bestehen nur aus <rect>, <circle> und <g> mit Füllfarbe;
-// das Skript rastert sie je Größe selbst (8×8 Abtastpunkte je Pixel) und packt Größen unter 256 px als 32-Bit-DIB,
+// das Skript rastert sie je Größe selbst (8×8 Abtastpunkte je Pixel, ab 512 px 2×2) und packt Größen unter 256 px als 32-Bit-DIB,
 // 256 px als PNG. Andere SVG-Elemente lehnt es ab, statt sie still wegzulassen.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,6 +32,26 @@ for (const [name, frames] of Object.entries(ICONS)) {
   writeFileSync(join(assets, name), packIco(images));
   console.log(`${name}: ${frames.map((frame) => frame.size).join(", ")} px`);
 }
+
+// Menüleiste: 44 px = 22 pt auf Retina, schwarz auf transparent; macOS nutzt nur die Deckung.
+const MENUBAR_SIZE = 44;
+for (const state of ["normal", "running", "error", "disabled"]) {
+  const name = `menubar-${state}.png`;
+  writeFileSync(join(assets, name), encodePng(MENUBAR_SIZE, rasterize(parseSvg(`menubar-${state}.svg`), MENUBAR_SIZE)));
+  console.log(`${name}: ${MENUBAR_SIZE} px`);
+}
+
+// app.icns: PNG-Einträge je Typ; bis 40 px die vereinfachte Spule.
+const ICNS = [["icp4", 16], ["ic11", 32], ["icp5", 32], ["ic12", 64], ["ic07", 128], ["ic13", 256], ["ic08", 256], ["ic14", 512], ["ic09", 512], ["ic10", 1024]];
+const pngs = new Map();
+const icnsEntries = ICNS.map(([type, size]) => {
+  if (!pngs.has(size)) {
+    pngs.set(size, encodePng(size, rasterize(parseSvg(size <= 40 ? "logo-small.svg" : "app-mac.svg"), size)));
+  }
+  return { type, data: pngs.get(size) };
+});
+writeFileSync(join(assets, "app.icns"), packIcns(icnsEntries));
+console.log(`app.icns: ${[...pngs.keys()].join(", ")} px`);
 
 /** Liest eine Vorlage in { viewBox, shapes } mit Formen in Malreihenfolge. */
 function parseSvg(file) {
@@ -74,6 +95,9 @@ function parseSvg(file) {
 }
 
 function parseColor(file, value) {
+  if (value === "none") {
+    return null;
+  }
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value ?? "");
   if (!match) {
     throw new Error(`${file}: Füllfarbe als #rgb oder #rrggbb erwartet, nicht „${value}“.`);
@@ -87,18 +111,20 @@ function parseColor(file, value) {
 function rasterize({ viewBox: [vx, vy, vw], shapes }, size) {
   const rgba = Buffer.alloc(size * size * 4);
   const scale = vw / size;
+  // Große Bilder brauchen weniger Abtastpunkte für dieselbe Kantenglätte.
+  const samples = size >= 512 ? 2 : SAMPLES;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       let r = 0;
       let g = 0;
       let b = 0;
       let covered = 0;
-      for (let sy = 0; sy < SAMPLES; sy++) {
-        for (let sx = 0; sx < SAMPLES; sx++) {
-          const px = vx + (x + (sx + 0.5) / SAMPLES) * scale;
-          const py = vy + (y + (sy + 0.5) / SAMPLES) * scale;
+      for (let sy = 0; sy < samples; sy++) {
+        for (let sx = 0; sx < samples; sx++) {
+          const px = vx + (x + (sx + 0.5) / samples) * scale;
+          const py = vy + (y + (sy + 0.5) / samples) * scale;
           const shape = shapes.findLast((candidate) => candidate.hit(px, py));
-          if (shape) {
+          if (shape?.color) {
             r += shape.color[0];
             g += shape.color[1];
             b += shape.color[2];
@@ -111,11 +137,25 @@ function rasterize({ viewBox: [vx, vy, vw], shapes }, size) {
         rgba[at] = Math.round(r / covered);
         rgba[at + 1] = Math.round(g / covered);
         rgba[at + 2] = Math.round(b / covered);
-        rgba[at + 3] = Math.round((covered / (SAMPLES * SAMPLES)) * 255);
+        rgba[at + 3] = Math.round((covered / (samples * samples)) * 255);
       }
     }
   }
   return rgba;
+}
+
+/** Packt PNG-Einträge in eine ICNS-Datei: „icns“, Gesamtlänge, dann je Eintrag Typ, Länge, Daten. */
+function packIcns(entries) {
+  const parts = entries.map(({ type, data }) => {
+    const head = Buffer.alloc(8);
+    head.write(type, 0, "latin1");
+    head.writeUInt32BE(data.length + 8, 4);
+    return Buffer.concat([head, data]);
+  });
+  const header = Buffer.alloc(8);
+  header.write("icns", 0, "latin1");
+  header.writeUInt32BE(8 + parts.reduce((sum, part) => sum + part.length, 0), 4);
+  return Buffer.concat([header, ...parts]);
 }
 
 /** Packt quadratische RGBA-Bilder in eine ICO-Datei. */

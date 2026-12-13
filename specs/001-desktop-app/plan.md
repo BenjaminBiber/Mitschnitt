@@ -176,7 +176,12 @@ tests/
 
 .github/workflows/
 ├── build.yml                       # push/PR, Matrix Windows und macOS: restore, build, dotnet test, node --test
-└── release.yml                     # Version gestiegen auf main: publish win-x64 self-contained → vpk pack → vpk upload github
+└── release.yml                     # Version gestiegen auf main: prepare → windows (win-x64, Kanal win) und macos
+                                    # (Bündel osx-arm64, ad hoc signiert, Kanal osx-arm64) → publish (ein Release, --merge)
+
+scripts/build-macos.sh              # publish osx-arm64 → Mitschnitt.app (Info.plist, app.icns) → codesign ad hoc → vpk pack
+build/macos/Info.plist.template     # Bundle-ID de.benjaminbiber.mitschnitt, macOS 14+
+tools/icons/build-icons.mjs         # ICO (Windows), app.icns und Menüleisten-Vorlagen menubar-*.png (macOS) aus den SVGs
 
 README.md  LICENSE (MIT)  CHANGELOG.md  CLAUDE.md  SECURITY.md  THIRD-PARTY-NOTICES.md
 ```

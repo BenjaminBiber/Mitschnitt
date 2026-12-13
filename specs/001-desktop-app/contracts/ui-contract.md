@@ -68,7 +68,9 @@ erzeugen“).
 
 macOS (Avalonia-Hülle): Benachrichtigungen über `osascript` (`display notification`, Titel „Mitschnitt“, Anlass als
 Untertitel) ohne Klickziel; ein Klick öffnet nur die Mitteilungszentrale. Ohne Fenster verschwindet das Dock-Symbol,
-das Symbol in der Menüleiste bleibt; ein Klick darauf öffnet immer das Menü.
+das Symbol in der Menüleiste bleibt; ein Klick darauf öffnet immer das Menü. Es ist eine schwarze Vorlage
+(`menubar-<zustand>.png`, 22 pt), die macOS der hellen oder dunklen Leiste anpasst: Spule (normal), mit Punkt
+(Lauf), mit Ausrufezeichen (Fehler), Umriss (abgeschaltet).
 
 „Lauf erneut anstoßen“ (`run.retry`): Knopf in der Laufansicht und in den Übersicht-Kacheln bei pausiertem, abgebrochenem
 oder blockiertem Lauf.

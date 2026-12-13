@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 76 76">
+  <!-- Mitschnitt für macOS (app.icns): wie logo.svg, mit Rand nach dem Raster der Mac-Symbole. -->
+  <rect width="64" height="64" fill="#0c0c0c"/>
+  <rect x="28" y="41" width="36" height="7" fill="#e8541c"/>
+  <circle cx="28" cy="28" r="20" fill="#e8541c"/>
+  <circle cx="28" cy="28" r="12" fill="#0c0c0c"/>
+  <circle cx="28" cy="28" r="9.5" fill="#fff"/>
+  <circle cx="28" cy="28" r="3" fill="#0c0c0c"/>
+  <g fill="#0c0c0c">
+    <circle cx="28" cy="21.4" r="1.6"/>
+    <circle cx="33.7" cy="31.3" r="1.6"/>
+    <circle cx="22.3" cy="31.3" r="1.6"/>
+  </g>
+</svg>
