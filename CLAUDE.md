@@ -1,4 +1,4 @@
-# Mitschnitt (Repository NewsPlug)
+# Mitschnitt
 
 Windows-Tray-App, die zweimal pro Woche KI-Neuigkeiten sammelt, nach Interessenprofil auswählt, anhand der
 Originalquellen analysiert und daraus eine private deutsche Podcast-Folge erzeugt.
@@ -37,7 +37,7 @@ dotnet run --project src/NewsPlug.App
 - JS: ES-Module ohne Bundler und ohne npm-Abhängigkeiten; reine Logikmodule mit `node --test`.
 - Oberfläche Deutsch; Fachbegriffe und Projektnamen bleiben englisch.
 - Die App heißt für Nutzer „Mitschnitt“ (Oberfläche, Tray, Meldungen, MP3-Name). Technische Namen bleiben `NewsPlug`:
-  Projekte, Namespaces, `NewsPlug.exe`, `%AppData%\NewsPlug`, Autostart-Eintrag, Paket-ID und Repository.
+  Projekte, Namespaces, `NewsPlug.exe`, `%AppData%\NewsPlug`, Autostart-Eintrag und Paket-ID. Das Repository heißt `BenjaminBiber/Mitschnitt`.
 - Gestaltung: Papier, Tinte, Orange, Schrift Archivo; Folgen als Kassetten-Archiv mit Deck
   (`contracts/ui-contract.md`). Eigene Zeichen kommen aus dem SVG-Vorrat in `index.html`, sonst Material Icons.
 - Keine CDN-Ressourcen zur Laufzeit; Schriften und Icons liegen unter `src/NewsPlug.App/Web/wwwroot/`.

@@ -59,7 +59,7 @@ View-Belange.
   Medienordner für Audio; Logs mit Serilog unter `%AppData%\NewsPlug\logs`.
 - **Icons**: Google Material Icons als lokal gebündelte Schrift.
 - **Auslieferung**: Velopack-Installer mit Auto-Update aus GitHub Releases (öffentliches Repo
-  `BenjaminBiber/NewsPlug`, MIT), gebaut per GitHub Actions.
+  `BenjaminBiber/Mitschnitt`, MIT), gebaut per GitHub Actions.
 - **Sprache**: Oberfläche und Folgen Deutsch; Fachbegriffe und Projektnamen bleiben englisch.
 
 ## Entwicklungsablauf

@@ -2,7 +2,7 @@
 import { el, icon, badge, loadingState, errorState, externalLink } from "../ui.js";
 import { describeUpdate, releaseNoteLines } from "../update-format.js";
 
-const REPOSITORY_URL = "https://github.com/BenjaminBiber/NewsPlug";
+const REPOSITORY_URL = "https://github.com/BenjaminBiber/Mitschnitt";
 
 /** Inhalt des Reiters; state.update ist der geladene Zustand von `update.get`. */
 export function renderAbout(state, ctx) {
@@ -21,7 +21,7 @@ export function renderAbout(state, ctx) {
     el("section", { class: "section" },
       el("h3", {}, icon("info"), "Mitschnitt"),
       el("p", {}, "Version ", el("strong", { id: "about-version" }, data.currentVersion)),
-      el("p", { class: "muted" }, "Private KI-Neuigkeiten als Podcast. Quelltext und Releases: ", externalLink(REPOSITORY_URL, "github.com/BenjaminBiber/NewsPlug"), ".")),
+      el("p", { class: "muted" }, "Private KI-Neuigkeiten als Podcast. Quelltext und Releases: ", externalLink(REPOSITORY_URL, "github.com/BenjaminBiber/Mitschnitt"), ".")),
     el("section", { class: "section", "aria-live": "polite" },
       el("h3", {}, icon("system_update"), "Updates"),
       el("p", {}, badge({ label: summary.title, kind: summary.kind })),

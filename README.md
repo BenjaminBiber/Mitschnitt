@@ -9,7 +9,7 @@ Stimmen plus Schlussblock „Für deine Projekte“. Archiv, Player, Tipps und V
 die MP3 wird zusätzlich in einen Ausgabeordner kopiert. Die Folgen stehen als Kassetten im Archiv; ein Klick legt
 eine ins Deck.
 
-Repository, Programmdatei (`NewsPlug.exe`) und Datenordner (`%AppData%\NewsPlug`) tragen weiter den
+Programmdatei (`NewsPlug.exe`) und Datenordner (`%AppData%\NewsPlug`) tragen weiter den
 Arbeitsnamen NewsPlug.
 
 > **English summary** – Mitschnitt is a Windows tray app that collects AI news twice a week, selects it by
@@ -55,7 +55,7 @@ Arbeitsnamen NewsPlug.
 
 ## Installation
 
-Unter [Releases](https://github.com/BenjaminBiber/NewsPlug/releases/latest) den Installer
+Unter [Releases](https://github.com/BenjaminBiber/Mitschnitt/releases/latest) den Installer
 (`NewsPlug-win-Setup.exe`) laden und ausführen. Die App installiert sich ohne Adminrechte nach
 `%LocalAppData%\NewsPlug`, startet im Tray und aktualisiert sich selbst; manuell über „Über/Updates“ oder
 Tray › „Nach Updates suchen“. Deinstallieren über die Windows-Einstellungen › Apps.

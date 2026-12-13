@@ -5,13 +5,13 @@ using Velopack.Sources;
 namespace NewsPlug.App.Updates;
 
 /// <summary>
-/// Velopack gegen die GitHub Releases von <c>BenjaminBiber/NewsPlug</c>. Ohne Installer (Entwicklungsordner)
+/// Velopack gegen die GitHub Releases von <c>BenjaminBiber/Mitschnitt</c>. Ohne Installer (Entwicklungsordner)
 /// ist <see cref="IsInstalled"/> falsch und es wird nichts abgefragt.
 /// </summary>
 public sealed class UpdateService : IUpdateClient
 {
     /// <summary>Repository mit den Velopack-Releases.</summary>
-    public const string RepositoryUrl = "https://github.com/BenjaminBiber/NewsPlug";
+    public const string RepositoryUrl = "https://github.com/BenjaminBiber/Mitschnitt";
 
     private readonly UpdateManager _manager = new(new GithubSource(RepositoryUrl, accessToken: null, prerelease: false));
     private UpdateInfo? _pending;
