@@ -269,7 +269,10 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 **Privatsphäre**
 
 - **FR-051**: Das System DARF KEINE Telemetrie senden und KEINE Inhalte veröffentlichen; Netzwerkzugriffe gehen nur zu den Quellen, den Seiten, die für die Recherche gelesen werden, den eingerichteten Diensten (ElevenLabs, X-API), dem Claude-Dienst über den Claude-Prozess und der Update-Quelle.
-- **FR-052**: Das System DARF KEINEN Netzwerk-Port öffnen.
+- **FR-052**: Das System DARF KEINEN von außen erreichbaren Netzwerk-Port öffnen. Ausnahme: Die Avalonia-Hülle
+  (macOS) liefert die Oberfläche über einen Server aus, der nur an `127.0.0.1` gebunden ist, einen Zufallsport
+  nutzt, nur mit Zugangsschlüssel antwortet und erst beim ersten Zeigen des Fensters startet
+  (docs/plan-mac-windows.md › 3.2).
 
 ### Key Entities
 

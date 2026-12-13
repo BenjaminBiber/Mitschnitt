@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Avalonia-Hülle für macOS und Windows (docs/plan-mac-windows.md › 4): ein Prozess mit Generic Host, Symbol im
+    Infobereich bzw. in der Menüleiste und einem Fenster mit NativeWebView, das die unveränderte Oberfläche aus
+    src/Mitschnitt.App/Web/wwwroot über den lokalen Server zeigt.
+    Unter Windows mit dem Windows-Ziel (DPAPI, Registry, Ersatzstimme); MitschnittWindows=true erzwingt es auch auf
+    dem Mac, um den Windows-Teil zu übersetzen.
+  -->
+  <PropertyGroup>
+    <MitschnittWindows Condition="'$(MitschnittWindows)' == '' and '$(OS)' == 'Windows_NT'">true</MitschnittWindows>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework Condition="'$(MitschnittWindows)' == 'true'">net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework Condition="'$(MitschnittWindows)' != 'true'">net10.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>Mitschnitt</AssemblyName>
+    <AssemblyTitle>Mitschnitt</AssemblyTitle>
+    <Product>Mitschnitt</Product>
+    <RootNamespace>Mitschnitt.Desktop</RootNamespace>
+    <ApplicationIcon>..\Mitschnitt.App\Assets\app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MitschnittWindows)' == 'true'">
+    <DefineConstants>$(DefineConstants);MITSCHNITT_WINDOWS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Eine Quelle für die Oberfläche: wwwroot bleibt bis zur Umstellung in der WPF-App und wird hierher kopiert. -->
+    <Content Include="..\Mitschnitt.App\Web\wwwroot\**" Exclude="..\Mitschnitt.App\Web\wwwroot\**\.DS_Store" LinkBase="Web\wwwroot" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Symbolzustände aus der WPF-App (tools/icons/build-icons.mjs). -->
+    <AvaloniaResource Include="..\Mitschnitt.App\Assets\tray-*.ico;..\Mitschnitt.App\Assets\app.ico" Link="Assets\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mitschnitt.Core\Mitschnitt.Core.csproj" />
+    <ProjectReference Include="..\Mitschnitt.Host\Mitschnitt.Host.csproj" />
+    <ProjectReference Include="..\Mitschnitt.Platform\Mitschnitt.Platform.csproj" />
+    <ProjectReference Include="..\Mitschnitt.Content\Mitschnitt.Content.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mitschnitt.Desktop.Tests" />
+  </ItemGroup>
+</Project>

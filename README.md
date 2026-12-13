@@ -83,7 +83,8 @@ Variablen wie `ANTHROPIC_*` werden aus der Umgebung des Prozesses entfernt. Deta
 ## Datenschutz
 
 - Alles bleibt lokal: Datenbank, Folgen, Logs und Arbeitsordner liegen unter `%AppData%\Mitschnitt`. Keine
-  Telemetrie, kein eigener Server, kein lauschender Port.
+  Telemetrie, kein eigener Server, kein von außen erreichbarer Port. Die Mac-Fassung zeigt ihre Oberfläche über
+  einen Server, der nur auf `127.0.0.1` lauscht und nur mit einem Zugangsschlüssel antwortet.
 - Schlüssel (ElevenLabs, X, GitHub) werden mit Windows-DPAPI für dein Benutzerkonto verschlüsselt gespeichert und
   nie protokolliert.
 - Nach außen gehen nur Anfragen an die gewählten Quellen, an ElevenLabs (Sprechertext) und über `claude` an
@@ -95,13 +96,22 @@ Variablen wie `ANTHROPIC_*` werden aus der Umgebung des Prozesses entfernt. Deta
 
 ## Entwicklung
 
-Benötigt: Windows, .NET 10 SDK, Node.js 22 oder neuer (nur für die JS-Tests).
+Benötigt: Windows oder macOS, .NET 10 SDK, Node.js 22 oder neuer (nur für die JS-Tests).
 
 ```powershell
 dotnet build Mitschnitt.slnx -c Debug
 dotnet test Mitschnitt.slnx
 node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"
 dotnet run --project src/Mitschnitt.App
+```
+
+Auf dem Mac (Apple Silicon) läuft die Avalonia-Hülle `src/Mitschnitt.Desktop`; der WPF-Teil wird dort nur
+übersetzt. Zum Entwickeln einen eigenen Datenordner mit ausgeschaltetem Hauptschalter nehmen, sonst startet beim
+ersten Start ein Nachhol-Lauf:
+
+```bash
+mkdir -p /tmp/mitschnitt-dev && echo '{"enabled": false}' > /tmp/mitschnitt-dev/settings.json
+MITSCHNITT_DATA_DIR=/tmp/mitschnitt-dev dotnet run --project src/Mitschnitt.Desktop
 ```
 
 Daten einer Entwicklungsinstanz liegen unter `%AppData%\Mitschnitt`; zum Zurücksetzen die App beenden und den
