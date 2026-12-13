@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Mitschnitt.Core.Episodes;
 using Mitschnitt.Core.Hosting;
 using Mitschnitt.Desktop.Composition;
+using Mitschnitt.Desktop.Content;
 using Mitschnitt.Desktop.Services;
 using Mitschnitt.Host;
 using Mitschnitt.Host.Composition;
@@ -139,7 +140,10 @@ public static class Program
         builder.Logging.ClearProviders();
         builder.Logging.AddSerilog(dispose: false);
         builder.Services.AddMitschnittHost(paths, options);
-        builder.Services.AddMitschnittDesktop(paths, customDataFolder: !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DataFolderVariable)));
+        builder.Services.AddMitschnittDesktop(
+            paths,
+            customDataFolder: !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DataFolderVariable)),
+            contentMode: WebViewContentModes.FromEnvironment());
         return builder.Build();
     }
 }

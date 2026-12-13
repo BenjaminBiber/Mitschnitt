@@ -134,17 +134,20 @@ src/
 │
 ├── Mitschnitt.Platform/              # net10.0 und net10.0-windows10.0.19041.0 – alle Zugriffe auf das Betriebssystem
 │   ├── Windows/                    # DpapiSecretStore, WindowsSpeechSynthesizer/WindowsSystemVoice, MediaFoundationAudioEncoder,
-│   │                               # RegistryRunKeyStore/RunKeyLoginItem, PowerEvents, ExplorerFileRevealer (nur Windows-Ziel)
+│   │                               # RegistryRunKeyStore/RunKeyLoginItem, PowerEvents, ExplorerFileRevealer,
+│   │                               # WindowsToastNotifier (Toast über WinRT, für die Avalonia-Hülle) (nur Windows-Ziel)
 │   ├── MacOS/                      # KeychainSecretStore (security -i, Base64), MacLoginItem/LaunchAgentPlist, MacDockIcon,
 │   │                               # MacFileRevealer (open -R), MacNotifier (osascript), LoginShellPath (claude-PATH)
-│   ├── Common/                     # NoPowerEvents, LogNotifier, NoDockIcon (Ersatz ohne Systemweg)
+│   ├── Common/                     # NoPowerEvents, LogNotifier, NoDockIcon (Ersatz ohne Systemweg), ToastXml
 │   └── Updates/                    # UpdateService (Velopack + GithubSource)
 │
 ├── Mitschnitt.Desktop/               # Avalonia-Hülle, AssemblyName Mitschnitt; unter Windows Windows-Ziel, sonst net10.0
 │   ├── Program.cs                  # Velopack, Single-Instance, Generic Host, Avalonia; Host-Ende ⇄ App-Ende verknüpft
 │   ├── App.cs                      # Lebenslauf nach MCACC: Symbol, Fenster kommt und geht, Befehle zweiter Starts
 │   ├── Composition/                # DesktopServices.AddMitschnittDesktop: Hülle und Plattformdienste je System
-│   ├── Shell/                      # MainWindow (NativeWebView), WebViewBridge, ConfirmDialog
+│   ├── Content/                    # WebViewContentMode (Schalter MITSCHNITT_WEBVIEW_CONTENT), FolderMappedContent
+│   │                               # (Windows: Ordnerzuordnung über das WebView2-Handle, nur per Schalter)
+│   ├── Shell/                      # MainWindow (NativeWebView), WebViewBridge, ConfirmDialog, WebView2Defaults (Windows)
 │   ├── Services/                   # DesktopAppLifetime, AvaloniaFolderPicker, AvaloniaUiEvents
 │   └── Tray/                       # TrayMenuModel (getestet), TrayController; Symbole aus Mitschnitt.App/Assets
 │                                   # wwwroot wird aus Mitschnitt.App/Web/wwwroot in die Ausgabe kopiert
@@ -176,7 +179,8 @@ tests/
 
 .github/workflows/
 ├── build.yml                       # push/PR, Matrix Windows und macOS: restore, build, dotnet test, node --test
-└── release.yml                     # Version gestiegen auf main: prepare → windows (win-x64, Kanal win) und macos
+└── release.yml                     # Version gestiegen auf main: prepare → windows (win-x64, Kanal win; Hülle per
+                                    # MITSCHNITT_WINDOWS_SHELL, Standard wpf, desktop = Avalonia) und macos
                                     # (Bündel osx-arm64, ad hoc signiert, Kanal osx-arm64) → publish (ein Release, --merge)
 
 scripts/build-macos.sh              # publish osx-arm64 → Mitschnitt.app (Info.plist, app.icns) → codesign ad hoc → vpk pack

@@ -24,7 +24,7 @@ node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"
 dotnet run --project src/Mitschnitt.App
 ```
 
-Avalonia-Hülle (macOS, später auch Windows; `docs/plan-mac-windows.md`), beim Entwickeln mit eigenem Datenordner
+Avalonia-Hülle (macOS und Windows; `docs/plan-mac-windows.md`), beim Entwickeln mit eigenem Datenordner
 und ausgeschaltetem Hauptschalter (`{"enabled": false}` in dessen `settings.json`), sonst startet ein Nachhol-Lauf:
 
 ```bash

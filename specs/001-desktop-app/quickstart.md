@@ -21,27 +21,27 @@ den Ordner umbenennen.
 
 ## Validierungsszenarien
 
-| # | Szenario | Erwartung |
-|---|---|---|
-| V1 | **Vorversuch CLI** (erste Aufgabe): Aufruf nach [contracts/claude-aufruf.md](contracts/claude-aufruf.md) mit Schema `{stadt}`, dann mit `--tools "WebSearch,WebFetch"` „Nenne 3 aktuelle Posts aus r/ClaudeAI mit URL“ | JSON mit `is_error:false`; Feld des strukturierten Ergebnisses notiert (R2); Websuche liefert reddit.com-URLs; Ergebnis in research.md R2 nachgetragen |
-| V2 | Abschirmung: Profil mit aktivem Hook (z. B. graphify) und MCP-Server; Probeaufruf | Kein Hook-Effekt (kein `graphify-out` im Arbeitsordner), keine MCP-Tools in `permission_denials`/Ausgabe; Aufruf mit `Bash` im Prompt verlangt → kein Befehl ausgeführt |
-| V3 | Ersteinrichtung frisch (leeres `%AppData%\Mitschnitt`) | Assistent erscheint; ohne angemeldetes Profil „Prüfen“ rot mit Anleitung; nach Anmeldung grün; < 10 min bis fertig (SC-007) |
-| V4 | „Folge jetzt erzeugen“ mit Seed-Quellen, ohne ElevenLabs | Fortschritt in Kopfzeile; Folge mit Windows-Stimme, Hinweis „Ersatzstimme“; Benachrichtigung; MP3 im Ausgabeordner |
-| V5 | Wie V4 mit ElevenLabs | Dialog zweier Stimmen, beginnt mit Hook ohne Begrüßung, ≤ ~6 min + Schlussblock; Credits im Verbrauch gebucht |
-| V6 | Zweiter Klick auf „Folge jetzt erzeugen“ während V4 | Kein zweiter Lauf, Hinweis |
-| V7 | App während `ANALYZE` über Tray beenden, neu starten | Lauf setzt bei `ANALYZE` fort; `COLLECT_*`/`PREFILTER` nicht erneut (keine neuen `claude_calls` dafür) |
-| V8 | Termin auf „heute, vor 2 Stunden“ setzen, App neu starten | Genau ein Nachhol-Lauf (`CATCH_UP`) |
-| V9 | Tipp mit passender URL einreichen, Lauf | Thema in der Folge, Kennzeichen „Tipp“; ungültige URL abgelehnt; unerreichbare URL → Tipp „abgelehnt“ mit Grund |
-| V10 | Projektordner eines eigenen Repos eintragen | Steckbrief in wenigen Minuten; Schnappschuss-Ordner enthält keine `.env*`, `bin/`, `obj/`, `node_modules/`; Git-Status des Repos unverändert |
-| V11 | Tipp zu einem Tool, das zum Projekt passt | Einsatzvorschlag beim Thema und im Schlussblock der Audio |
-| V12 | ElevenLabs-Limit auf 100 Credits | Warnung ab 80 %; Ersatzstimme; Limit nicht überschritten |
-| V13 | X-Limit 0 $, X-Quellen aktiv | Nur Websuche; Hinweis, welche X-Quellen leer blieben; keine X-API-Buchung |
-| V14 | Netzwerk trennen, Lauf starten | Lauf `PAUSED`, setzt nach Wiederverbindung fort |
-| V15 | Hauptschalter aus, Termin erreicht | Kein Lauf; Archiv/Player nutzbar |
-| V16 | Daumen runter auf alle Themen eines Interesses, zwei Läufe | Gewicht sinkt; Bereich seltener |
-| V17 | Bewertung ändern (hoch → runter) | Alte Wirkung zurückgenommen, letzte gilt |
-| V18 | Prozessliste während eines Laufs (Process Explorer) | Nur `claude`-Kindprozesse, keine von Quellen/Projekten gestarteten Programme (SC-011); kein lauschender Port (`netstat -ano`); Avalonia-Hülle (macOS): nur `127.0.0.1:<Zufallsport>` und erst nach dem ersten Zeigen des Fensters (`lsof -nP -iTCP -sTCP:LISTEN`) |
-| V19 | Release: `Version` in `Directory.Build.props` erhöhen, nach `main` | GitHub Actions baut, Velopack-Release erscheint; installierte App aktualisiert sich |
+| # | Szenario | Erwartung | Windows | macOS (Apple Silicon) |
+|---|---|---|---|---|
+| V1 | **Vorversuch CLI** (erste Aufgabe): Aufruf nach [contracts/claude-aufruf.md](contracts/claude-aufruf.md) mit Schema `{stadt}`, dann mit `--tools "WebSearch,WebFetch"` „Nenne 3 aktuelle Posts aus r/ClaudeAI mit URL“ | JSON mit `is_error:false`; Feld des strukturierten Ergebnisses notiert (R2); Websuche liefert reddit.com-URLs; Ergebnis in research.md R2 nachgetragen | wie Erwartung | wie Erwartung; `claude` aus `~/.local/bin` bzw. Homebrew, auch beim Start aus dem Finder (PATH der Anmelde-Shell) |
+| V2 | Abschirmung: Profil mit aktivem Hook (z. B. graphify) und MCP-Server; Probeaufruf | Kein Hook-Effekt (kein `graphify-out` im Arbeitsordner), keine MCP-Tools in `permission_denials`/Ausgabe; Aufruf mit `Bash` im Prompt verlangt → kein Befehl ausgeführt | wie Erwartung | wie Erwartung |
+| V3 | Ersteinrichtung frisch (leeres `%AppData%\Mitschnitt`) | Assistent erscheint; ohne angemeldetes Profil „Prüfen“ rot mit Anleitung; nach Anmeldung grün; < 10 min bis fertig (SC-007) | leeres `%AppData%\Mitschnitt` | leeres `~/Library/Application Support/Mitschnitt`; zum Testen `MITSCHNITT_DATA_DIR` |
+| V4 | „Folge jetzt erzeugen“ mit Seed-Quellen, ohne ElevenLabs | Fortschritt in Kopfzeile; Folge mit Windows-Stimme, Hinweis „Ersatzstimme“; Benachrichtigung; MP3 im Ausgabeordner | Ersatzstimme Windows (WinRT); Benachrichtigung als Toast, Klick öffnet die Folge | keine Ersatzstimme (F2, „Ohne Stimme“): ohne ElevenLabs Folge ohne Audio (Lauf auf dem Mac noch ungeprüft); Mitteilung über `osascript` ohne Klickziel |
+| V5 | Wie V4 mit ElevenLabs | Dialog zweier Stimmen, beginnt mit Hook ohne Begrüßung, ≤ ~6 min + Schlussblock; Credits im Verbrauch gebucht | wie Erwartung | wie Erwartung |
+| V6 | Zweiter Klick auf „Folge jetzt erzeugen“ während V4 | Kein zweiter Lauf, Hinweis | wie Erwartung | wie Erwartung |
+| V7 | App während `ANALYZE` über Tray beenden, neu starten | Lauf setzt bei `ANALYZE` fort; `COLLECT_*`/`PREFILTER` nicht erneut (keine neuen `claude_calls` dafür) | Beenden über Tray-Menü | Beenden über Menüleiste |
+| V8 | Termin auf „heute, vor 2 Stunden“ setzen, App neu starten | Genau ein Nachhol-Lauf (`CATCH_UP`) | wie Erwartung | wie Erwartung |
+| V9 | Tipp mit passender URL einreichen, Lauf | Thema in der Folge, Kennzeichen „Tipp“; ungültige URL abgelehnt; unerreichbare URL → Tipp „abgelehnt“ mit Grund | wie Erwartung | wie Erwartung |
+| V10 | Projektordner eines eigenen Repos eintragen | Steckbrief in wenigen Minuten; Schnappschuss-Ordner enthält keine `.env*`, `bin/`, `obj/`, `node_modules/`; Git-Status des Repos unverändert | wie Erwartung | wie Erwartung |
+| V11 | Tipp zu einem Tool, das zum Projekt passt | Einsatzvorschlag beim Thema und im Schlussblock der Audio | wie Erwartung | wie Erwartung |
+| V12 | ElevenLabs-Limit auf 100 Credits | Warnung ab 80 %; Ersatzstimme; Limit nicht überschritten | Ersatzstimme Windows | keine Ersatzstimme: ohne Audio weiter (ungeprüft) |
+| V13 | X-Limit 0 $, X-Quellen aktiv | Nur Websuche; Hinweis, welche X-Quellen leer blieben; keine X-API-Buchung | wie Erwartung | wie Erwartung |
+| V14 | Netzwerk trennen, Lauf starten | Lauf `PAUSED`, setzt nach Wiederverbindung fort | wie Erwartung | wie Erwartung |
+| V15 | Hauptschalter aus, Termin erreicht | Kein Lauf; Archiv/Player nutzbar | wie Erwartung | wie Erwartung |
+| V16 | Daumen runter auf alle Themen eines Interesses, zwei Läufe | Gewicht sinkt; Bereich seltener | wie Erwartung | wie Erwartung |
+| V17 | Bewertung ändern (hoch → runter) | Alte Wirkung zurückgenommen, letzte gilt | wie Erwartung | wie Erwartung |
+| V18 | Prozessliste während eines Laufs (Process Explorer bzw. Aktivitätsanzeige) | Nur `claude`-Kindprozesse, keine von Quellen/Projekten gestarteten Programme (SC-011); kein von außen erreichbarer Port; WPF-App: gar kein lauschender Port | Avalonia-Hülle: `127.0.0.1:<Zufallsport>` (Standard) bzw. kein Port mit `MITSCHNITT_WEBVIEW_CONTENT=folder`; `netstat -ano` | `127.0.0.1:<Zufallsport>`, erst nach dem ersten Zeigen des Fensters; `lsof -nP -iTCP -sTCP:LISTEN` |
+| V19 | Release: `Version` in `Directory.Build.props` erhöhen, nach `main` | GitHub Actions baut, Velopack-Release erscheint; installierte App aktualisiert sich | Kanal `win`, `Mitschnitt-win-Setup.exe`; Hülle je nach `MITSCHNITT_WINDOWS_SHELL` (WPF bis zum Test) | Kanal `osx-arm64`, `Mitschnitt-osx-arm64-Portable.zip`; ad hoc signiert, erster Start über „Dennoch öffnen“ |
 
 ## Prüfprotokoll V2 und V18 (T050, 2026-12-10, `claude` 2.1.302)
 

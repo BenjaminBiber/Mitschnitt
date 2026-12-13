@@ -3,6 +3,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Microsoft.Extensions.Logging;
+using Mitschnitt.Core.Hosting;
+using Mitschnitt.Desktop.Content;
 using Mitschnitt.Desktop.Services;
 using Mitschnitt.Host.Content;
 
@@ -21,11 +23,14 @@ public sealed class MainWindow : Window
     private bool _loading;
     private bool _allowClose;
 
+    private static readonly TimeSpan _adapterTimeout = TimeSpan.FromSeconds(30);
     private readonly DesktopAppLifetime _lifetime;
+    private readonly AppPaths _paths;
 
-    public MainWindow(WebViewBridge bridge, IContentSource content, DesktopAppLifetime lifetime, ILogger<MainWindow> logger)
+    public MainWindow(WebViewBridge bridge, IContentSource content, DesktopAppLifetime lifetime, AppPaths paths, ILogger<MainWindow> logger)
     {
         _lifetime = lifetime;
+        _paths = paths;
         _bridge = bridge;
         _content = content;
         _logger = logger;
@@ -59,6 +64,32 @@ public sealed class MainWindow : Window
         base.OnClosing(e);
     }
 
+    private void OnEnvironmentRequested(object? sender, WebViewEnvironmentRequestedEventArgs e)
+    {
+        e.EnableDevTools = IsDebugBuild;
+        if (e is WindowsWebView2EnvironmentRequestedEventArgs webView2)
+        {
+            // Derselbe Ordner wie bei der WPF-App (%AppData%\Mitschnitt\webview).
+            webView2.UserDataFolder = _paths.WebView;
+        }
+    }
+
+    private void ApplyPlatformDefaults(NativeWebView webView)
+    {
+#if MITSCHNITT_WINDOWS
+        if (!WebView2Defaults.TryApply(webView, IsDebugBuild))
+        {
+            _logger.LogWarning("Kein WebView2 hinter dem WebView; Einstellungen bleiben auf Standard.");
+        }
+#endif
+    }
+
+#if DEBUG
+    private const bool IsDebugBuild = true;
+#else
+    private const bool IsDebugBuild = false;
+#endif
+
     private async void OnOpened(object? sender, EventArgs e)
     {
         if (_loading)
@@ -71,8 +102,20 @@ public sealed class MainWindow : Window
         {
             await _content.StartAsync(CancellationToken.None);
             var webView = new NativeWebView();
+            webView.EnvironmentRequested += OnEnvironmentRequested;
+            var adapter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            webView.AdapterCreated += (_, _) => adapter.TrySetResult();
             _root.Children.Add(webView);
             _bridge.Attach(webView);
+
+            // Unter Windows erst das WebView2 einrichten (Einstellungen, ggf. Ordnerzuordnung), dann laden.
+            if (OperatingSystem.IsWindows() || _content is IWebViewAdapterSetup)
+            {
+                await adapter.Task.WaitAsync(_adapterTimeout);
+                ApplyPlatformDefaults(webView);
+                (_content as IWebViewAdapterSetup)?.Apply(webView);
+            }
+
             _logger.LogInformation("Oberfläche lädt von {Origin}.", _content.Origin);
             webView.Navigate(_content.StartUrl);
         }

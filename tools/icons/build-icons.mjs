@@ -1,4 +1,4 @@
-// Erzeugt die ICO-Dateien, app.icns (macOS) und die Menüleisten-Vorlagen (PNG) unter src/Mitschnitt.App/Assets/
+// Erzeugt die ICO-Dateien, app.png (Toast), app.icns (macOS) und die Menüleisten-Vorlagen (PNG) unter src/Mitschnitt.App/Assets/
 // aus den SVG-Vorlagen daneben. fill="none" stanzt ein Loch (für die Vorlagen der Menüleiste).
 // Aufruf: node tools/icons/build-icons.mjs
 // Ohne npm-Abhängigkeiten und ohne Browser: Die Vorlagen bestehen nur aus <rect>, <circle> und <g> mit Füllfarbe;
@@ -32,6 +32,10 @@ for (const [name, frames] of Object.entries(ICONS)) {
   writeFileSync(join(assets, name), packIco(images));
   console.log(`${name}: ${frames.map((frame) => frame.size).join(", ")} px`);
 }
+
+// Absender-Symbol der Windows-Toasts (Mitschnitt.Desktop): 256 px PNG.
+writeFileSync(join(assets, "app.png"), encodePng(256, rasterize(parseSvg("logo.svg"), 256)));
+console.log("app.png: 256 px");
 
 // Menüleiste: 44 px = 22 pt auf Retina, schwarz auf transparent; macOS nutzt nur die Deckung.
 const MENUBAR_SIZE = 44;
