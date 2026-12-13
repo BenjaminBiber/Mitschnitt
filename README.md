@@ -1,4 +1,4 @@
-<img src="src/NewsPlug.App/Assets/logo.svg" alt="" width="96" height="96">
+<img src="src/Mitschnitt.App/Assets/logo.svg" alt="" width="96" height="96">
 
 # Mitschnitt
 
@@ -9,8 +9,9 @@ Stimmen plus Schlussblock „Für deine Projekte“. Archiv, Player, Tipps und V
 die MP3 wird zusätzlich in einen Ausgabeordner kopiert. Die Folgen stehen als Kassetten im Archiv; ein Klick legt
 eine ins Deck.
 
-Programmdatei (`NewsPlug.exe`) und Datenordner (`%AppData%\NewsPlug`) tragen weiter den
-Arbeitsnamen NewsPlug.
+Bis Version 1.0.0 hieß die App technisch „NewsPlug“. Wer sie noch installiert hat: NewsPlug beenden und
+deinstallieren, dann Mitschnitt installieren. Beim ersten Start zieht Mitschnitt die Daten aus `%AppData%\NewsPlug`
+nach `%AppData%\Mitschnitt` um.
 
 > **English summary** – Mitschnitt is a Windows tray app that collects AI news twice a week, selects it by
 > your interests, analyzes the original sources through your local `claude` CLI (your subscription, no API
@@ -56,8 +57,8 @@ Arbeitsnamen NewsPlug.
 ## Installation
 
 Unter [Releases](https://github.com/BenjaminBiber/Mitschnitt/releases/latest) den Installer
-(`NewsPlug-win-Setup.exe`) laden und ausführen. Die App installiert sich ohne Adminrechte nach
-`%LocalAppData%\NewsPlug`, startet im Tray und aktualisiert sich selbst; manuell über „Über/Updates“ oder
+(`Mitschnitt-win-Setup.exe`) laden und ausführen. Die App installiert sich ohne Adminrechte nach
+`%LocalAppData%\Mitschnitt`, startet im Tray und aktualisiert sich selbst; manuell über „Über/Updates“ oder
 Tray › „Nach Updates suchen“. Deinstallieren über die Windows-Einstellungen › Apps.
 
 Beim ersten Start führt der Assistent „Ersteinrichtung“ durch Claude-Konto, Themen, Quellen, Projekte, Stimmen
@@ -81,7 +82,7 @@ Variablen wie `ANTHROPIC_*` werden aus der Umgebung des Prozesses entfernt. Deta
 
 ## Datenschutz
 
-- Alles bleibt lokal: Datenbank, Folgen, Logs und Arbeitsordner liegen unter `%AppData%\NewsPlug`. Keine
+- Alles bleibt lokal: Datenbank, Folgen, Logs und Arbeitsordner liegen unter `%AppData%\Mitschnitt`. Keine
   Telemetrie, kein eigener Server, kein lauschender Port.
 - Schlüssel (ElevenLabs, X, GitHub) werden mit Windows-DPAPI für dein Benutzerkonto verschlüsselt gespeichert und
   nie protokolliert.
@@ -97,13 +98,13 @@ Variablen wie `ANTHROPIC_*` werden aus der Umgebung des Prozesses entfernt. Deta
 Benötigt: Windows, .NET 10 SDK, Node.js 22 oder neuer (nur für die JS-Tests).
 
 ```powershell
-dotnet build NewsPlug.slnx -c Debug
-dotnet test NewsPlug.slnx
-node --test "src/NewsPlug.App/Web/tests/*.test.mjs"
-dotnet run --project src/NewsPlug.App
+dotnet build Mitschnitt.slnx -c Debug
+dotnet test Mitschnitt.slnx
+node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"
+dotnet run --project src/Mitschnitt.App
 ```
 
-Daten einer Entwicklungsinstanz liegen unter `%AppData%\NewsPlug`; zum Zurücksetzen die App beenden und den
+Daten einer Entwicklungsinstanz liegen unter `%AppData%\Mitschnitt`; zum Zurücksetzen die App beenden und den
 Ordner umbenennen. Ein Release entsteht in GitHub Actions, sobald `<Version>` in `Directory.Build.props` auf
 `main` steigt. Konventionen und Regeln stehen in [CLAUDE.md](CLAUDE.md), Änderungen im
 [CHANGELOG](CHANGELOG.md).

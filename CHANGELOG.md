@@ -16,8 +16,13 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 ### Changed
 
 - Die App heißt jetzt „Mitschnitt“: Fenstertitel, Tray, Meldungen, Texte der Oberfläche, MP3-Dateiname
-  (`Mitschnitt YYYY-MM-DD – Titel.mp3`) und Interpret im ID3-Tag. Programmdatei, Datenordner und Autostart-Eintrag
-  behalten den Namen NewsPlug; bestehende Daten und Updates bleiben erhalten.
+  (`Mitschnitt YYYY-MM-DD – Titel.mp3`) und Interpret im ID3-Tag.
+- Auch technisch heißt alles „Mitschnitt“: Programmdatei `Mitschnitt.exe`, Installer `Mitschnitt-win-Setup.exe`,
+  Datenordner `%AppData%\Mitschnitt`, Datenbank `mitschnitt.db`, Autostart-Eintrag, Paket-ID, Projekte und Namespaces.
+  Beim ersten Start übernimmt die App den Datenordner `%AppData%\NewsPlug` samt Datenbank und entfernt den alten
+  Autostart-Eintrag. Gespeicherte Schlüssel bleiben lesbar.
+- **Neu installieren nötig**: Wegen der neuen Paket-ID aktualisiert sich ein installiertes NewsPlug nicht von selbst
+  auf Mitschnitt. NewsPlug beenden und deinstallieren, dann `Mitschnitt-win-Setup.exe` installieren.
 - Das Repository heißt jetzt `BenjaminBiber/Mitschnitt`; Update-Quelle und Verweise zeigen auf die neue Adresse,
   die alte leitet GitHub weiter.
 - Neue Gestaltung nach dem Mitschnitt-Entwurf: Schrift Archivo, Papier/Tinte/Orange, Kopfleiste mit Bereichen,

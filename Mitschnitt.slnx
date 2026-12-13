@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mitschnitt.App/Mitschnitt.App.csproj" />
+    <Project Path="src/Mitschnitt.Core/Mitschnitt.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mitschnitt.Core.Tests/Mitschnitt.Core.Tests.csproj" />
+  </Folder>
+</Solution>

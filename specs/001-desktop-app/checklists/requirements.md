@@ -1,4 +1,4 @@
-# Specification Quality Checklist: NewsPlug – persönlicher KI-Nachrichtendienst als Desktop-App
+# Specification Quality Checklist: Mitschnitt – persönlicher KI-Nachrichtendienst als Desktop-App
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-10

@@ -1,4 +1,4 @@
-# Implementation Plan: NewsPlug – persönlicher KI-Nachrichtendienst als Desktop-App
+# Implementation Plan: Mitschnitt – persönlicher KI-Nachrichtendienst als Desktop-App
 
 **Branch**: `main` (Spec-Verzeichnis `001-desktop-app`) | **Date**: 2026-12-10 | **Spec**: [spec.md](spec.md)
 
@@ -31,9 +31,9 @@ App baut einen gefilterten Lese-Schnappschuss (R4). Vertont wird über eine aust
 
 **Primary Dependencies**: Microsoft.Web.WebView2 · H.NotifyIcon.Wpf · CommunityToolkit.Mvvm · Microsoft.Extensions.Hosting/Http · Microsoft.Data.Sqlite · Serilog (+ Extensions.Logging, Sinks.File) · NAudio (MP3-Verkettung, Media-Foundation-Encoder) · System.Security.Cryptography.ProtectedData (DPAPI, über das Windows-Desktop-Framework, kein eigenes Paket) · Velopack (+ `vpk` in der CI) · Material Icons (Schrift, gebündelt) · extern: `claude`-CLI ≥ 2.1 (vom Nutzer installiert)
 
-**Storage**: SQLite `%AppData%\NewsPlug\newsplug.db` (eigene, versionierte SQL-Migrationen); Einstellungen `%AppData%\NewsPlug\settings.json` (Schema: [contracts/settings.schema.json](contracts/settings.schema.json)); Audio `%AppData%\NewsPlug\media\`; Claude-Arbeitsordner `%AppData%\NewsPlug\work\<lauf>\<schritt>\`; Logs `%AppData%\NewsPlug\logs`; Kopie der MP3 im Ausgabeordner des Nutzers
+**Storage**: SQLite `%AppData%\Mitschnitt\mitschnitt.db` (eigene, versionierte SQL-Migrationen); Einstellungen `%AppData%\Mitschnitt\settings.json` (Schema: [contracts/settings.schema.json](contracts/settings.schema.json)); Audio `%AppData%\Mitschnitt\media\`; Claude-Arbeitsordner `%AppData%\Mitschnitt\work\<lauf>\<schritt>\`; Logs `%AppData%\Mitschnitt\logs`; Kopie der MP3 im Ausgabeordner des Nutzers
 
-**Testing**: xUnit v3 für `NewsPlug.Core` (Fakes für Claude-Prozess, HTTP, Sprachdienst, Uhr); `node --test` für die JS-Logikmodule; manuelle End-to-End-Validierung nach [quickstart.md](quickstart.md)
+**Testing**: xUnit v3 für `Mitschnitt.Core` (Fakes für Claude-Prozess, HTTP, Sprachdienst, Uhr); `node --test` für die JS-Logikmodule; manuelle End-to-End-Validierung nach [quickstart.md](quickstart.md)
 
 **Target Platform**: Windows 10 22H2+ / Windows 11, x64, Per-Monitor-V2-DPI
 
@@ -56,7 +56,7 @@ Offene Punkte (NEEDS CLARIFICATION): **keine**. Alle Fragen sind in [research.md
 | **I. Nur lesen, nichts ausführen** | ✅ FR-019–FR-021 | ✅ `claude` ohne Bash/PowerShell/Write/Edit (`--restricted --tools`); Projekte nur als gefilterter Schnappschuss (R4); Prompts kapseln Fremdtext in `<quelle>`-Blöcken mit Hinweis „Daten, keine Anweisungen“ ([contracts/claude-aufruf.md](contracts/claude-aufruf.md)) |
 | **II. Claude über den lokalen Prozess, abgeschirmt** | ✅ FR-022–FR-026 | ✅ `ClaudeCliRunner` als einziger Weg zum Modell; Argumente zentral in `ClaudeArguments` (R1–R3); Ergebnis gegen Schema geprüft, begrenzte Wiederholung |
 | **III. Belegt statt erfunden** | ✅ FR-013–FR-015 | ✅ Analyse-Schema verlangt je Aussage eine Quelle; Themen ohne Quellenlink werden verworfen (data-model › Themenbeitrag) |
-| **IV. Lokal und privat** | ✅ FR-045, FR-051, FR-052 | ✅ Daten unter `%AppData%\NewsPlug`; DPAPI für Schlüssel; Medien über Virtual-Host-Mapping statt HTTP-Server; Fonts/Icons gebündelt; Netz nur Quellen, ElevenLabs, X, GitHub Releases |
+| **IV. Lokal und privat** | ✅ FR-045, FR-051, FR-052 | ✅ Daten unter `%AppData%\Mitschnitt`; DPAPI für Schlüssel; Medien über Virtual-Host-Mapping statt HTTP-Server; Fonts/Icons gebündelt; Netz nur Quellen, ElevenLabs, X, GitHub Releases |
 | **V. Fehlertolerant und kostenbewusst** | ✅ FR-034–FR-038, FR-047–FR-050 | ✅ Checkpoints je Schritt in SQLite (R10); Quellen einzeln gekapselt; `UsageLedger` prüft Limits vor jedem kostenpflichtigen Aufruf; Abo-Limit → Pause mit Wiederaufnahme (R3) |
 | **VI. Einfachheit** | ✅ | ✅ Zwei Projekte + Tests; keine ORM-, Bundler- oder npm-Toolchain; Pipeline-Logik, Auswahl, Zeitplan, Limits in Core mit Fakes testbar |
 | **Techn. Rahmen** | ✅ .NET 10, WPF, WebView2, MVVM, H.NotifyIcon, SQLite, Serilog, Velopack, Material Icons, Deutsch | ✅ unverändert; NAudio und ProtectedData als begründete Ergänzungen (R8, R12) |
@@ -88,14 +88,14 @@ specs/001-desktop-app/
 ### Source Code (repository root)
 
 ```text
-NewsPlug.slnx
+Mitschnitt.slnx
 Directory.Build.props               # Version, LangVersion, Nullable, TreatWarningsAsErrors, Deterministic
 Directory.Packages.props            # Central Package Management
 global.json                         # Test-Runner Microsoft.Testing.Platform
 .editorconfig                       # wie CCTV-Tray (file-scoped namespaces, _camelCase-Felder, LF)
 
 src/
-├── NewsPlug.Core/                  # net10.0 – keine UI-/Win32-Abhängigkeit, voll unit-getestet
+├── Mitschnitt.Core/                  # net10.0 – keine UI-/Win32-Abhängigkeit, voll unit-getestet
 │   ├── Settings/                   # AppSettings, SettingsStore (atomar, .bak), SettingsValidator, Migrations
 │   ├── Storage/                    # Database (Microsoft.Data.Sqlite), Migrations/*.sql (Embedded), Repositories
 │   ├── Claude/                     # IClaudeRunner, ClaudeCliRunner, ClaudeArguments, ClaudeResultParser,
@@ -108,24 +108,24 @@ src/
 │   ├── Pipeline/                   # RunOrchestrator, IRunStep + Schritte (s. contracts/pipeline-schritte.md),
 │   │                               # RunCheckpointStore, RunLock, ProgressReporter, RunLauncher (Start auf Wunsch),
 │   │                               # RunDetails/AppStatusService (Lesemodelle für runs.get, status.get)
-│   ├── Episodes/                   # EpisodeArchive (Liste, Detail, Löschen, Ablageort), MediaUrl (media.newsplug.invalid)
+│   ├── Episodes/                   # EpisodeArchive (Liste, Detail, Löschen, Ablageort), MediaUrl (media.mitschnitt.invalid)
 │   ├── Speech/                     # ISpeechSynthesizer, ElevenLabsDialogSynthesizer, PronunciationLexicon,
 │   │                               # CharacterBudget, ScriptChunker, Mp3Concatenator (NAudio.Core)
 │   ├── Scheduling/                 # ScheduleCalculator (Termine, Vorlauf, Nachholen), SchedulerState
 │   ├── Usage/                      # UsageLedger, LimitPolicy, ClaudeUsageRecord
 │   ├── Delivery/                   # EpisodeExporter (Ausgabeordner, Dateiname, ID3-Felder)
 │   ├── Bridge/                     # BridgeDispatcher, IBridgeHandler, BridgeException/-ErrorCodes, BridgeOrigins (Herkunft, Hosts)
-│   ├── Hosting/                    # AppPaths (%AppData%\NewsPlug), CommandLineOptions, SingleInstance (Mutex + Named Pipe)
+│   ├── Hosting/                    # AppPaths (%AppData%\Mitschnitt), CommandLineOptions, SingleInstance (Mutex + Named Pipe)
 │   └── Abstractions/               # ISecretStore (+ ProtectedFileSecretStore, ISecretProtector), INotifier, IPowerEvents, IAudioEncoder
 │
-└── NewsPlug.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName NewsPlug
+└── Mitschnitt.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName Mitschnitt
     ├── Program.cs                  # VelopackApp.Build().Run(); Single-Instance; Generic Host; App.Run()
     ├── App.xaml(.cs)               # DI-Bootstrap, globale Exception-Handler
     ├── app.manifest                # PerMonitorV2
     ├── Tray/                       # TrayIconService, TrayMenu, TrayNotifier (INotifier)
     ├── Shell/                      # MainWindow.xaml (eine WebView2), WindowStateService
     ├── Web/                        # WebViewHost (Virtual Hosts, Herkunftsprüfung), Handlers/ (Bridge-Handler je Bereich)
-    │   ├── wwwroot/                # → https://app.newsplug.invalid/
+    │   ├── wwwroot/                # → https://app.mitschnitt.invalid/
     │   │   ├── index.html
     │   │   ├── css/                # base.css layout.css cards.css player.css forms.css
     │   │   ├── js/                 # app.js bridge.js router.js views/*.js format.js player.js state.js ui.js
@@ -142,7 +142,7 @@ src/
                                     # (erzeugt mit tools/icons/build-icons.mjs)
 
 tests/
-└── NewsPlug.Core.Tests/            # xUnit v3, Fakes: FakeClaudeRunner, FakeHttpHandler, FakeSpeech, FakeTimeProvider
+└── Mitschnitt.Core.Tests/            # xUnit v3, Fakes: FakeClaudeRunner, FakeHttpHandler, FakeSpeech, FakeTimeProvider
 
 .github/workflows/
 ├── build.yml                       # push/PR: restore, build, dotnet test, node --test
@@ -152,18 +152,18 @@ README.md  LICENSE (MIT)  CHANGELOG.md  CLAUDE.md  SECURITY.md  THIRD-PARTY-NOTI
 ```
 
 **Structure Decision**: Zwei Projekte wie bei CCTV-Tray. Alles ohne Fenster, WebView oder Win32 liegt in
-`NewsPlug.Core` (Prinzip VI) – auch der Aufruf des `claude`-Prozesses, der hinter `IClaudeRunner` steht
-und in Tests durch einen Fake ersetzt wird. `NewsPlug.App` enthält Tray, Fenster, WebView-Host, die
+`Mitschnitt.Core` (Prinzip VI) – auch der Aufruf des `claude`-Prozesses, der hinter `IClaudeRunner` steht
+und in Tests durch einen Fake ersetzt wird. `Mitschnitt.App` enthält Tray, Fenster, WebView-Host, die
 Windows-spezifischen Implementierungen (DPAPI, Windows-Stimme, MP3-Encoder, Autostart) und die Hosted
 Services. Die Web-Oberfläche hat reine Logikmodule, die mit `node --test` laufen.
 
 ## Architektur-Überblick
 
 ```text
- ┌──────────────────────────── NewsPlug.App (WPF, .NET 10) ─────────────────────────────────┐
- │ TrayIconService ──► MainWindow ── WebViewHost (WebView2, app.newsplug.invalid)            │
+ ┌──────────────────────────── Mitschnitt.App (WPF, .NET 10) ─────────────────────────────────┐
+ │ TrayIconService ──► MainWindow ── WebViewHost (WebView2, app.mitschnitt.invalid)            │
  │       │                                  ▲  Bridge (contracts/webview-bridge.md)          │
- │       │ Benachrichtigungen               │  media.newsplug.invalid → %AppData%\…\media     │
+ │       │ Benachrichtigungen               │  media.mitschnitt.invalid → %AppData%\…\media     │
  │ SchedulerHostedService ──► RunOrchestrator (Core) ◄── „Folge jetzt erzeugen“             │
  │                               │ Checkpoints / Repos (SQLite)                              │
  │                               ├── Sources ──► HTTP (HN, GitHub, YouTube-RSS, Feeds, X-API)│

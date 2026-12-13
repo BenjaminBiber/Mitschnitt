@@ -47,7 +47,7 @@ jobs:
 
       - name: dotnet publish
         if: steps.version.outputs.exists == 'false'
-        run: dotnet publish src/NewsPlug.App -c Release -r win-x64 --self-contained -o publish
+        run: dotnet publish src/Mitschnitt.App -c Release -r win-x64 --self-contained -o publish
 
       - name: vpk installieren
         if: steps.version.outputs.exists == 'false'
@@ -82,9 +82,9 @@ jobs:
         run: |
           $extraArgs = @()
           if ('${{ steps.notes.outputs.file }}') { $extraArgs += @('--releaseNotes', '${{ steps.notes.outputs.file }}') }
-          if (Test-Path src/NewsPlug.App/Assets/app.ico) { $extraArgs += @('--icon', 'src/NewsPlug.App/Assets/app.ico') }
-          vpk pack --packId NewsPlug --packTitle "NewsPlug" --packVersion ${{ steps.version.outputs.version }} `
-            --packDir publish --mainExe NewsPlug.exe --framework webview2 `
+          if (Test-Path src/Mitschnitt.App/Assets/app.ico) { $extraArgs += @('--icon', 'src/Mitschnitt.App/Assets/app.ico') }
+          vpk pack --packId Mitschnitt --packTitle "Mitschnitt" --packVersion ${{ steps.version.outputs.version }} `
+            --packDir publish --mainExe Mitschnitt.exe --framework webview2 `
             -o Releases @extraArgs
 
       - name: vpk upload github
@@ -92,4 +92,4 @@ jobs:
         run: >
           vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN -o Releases
           --publish --tag v${{ steps.version.outputs.version }}
-          --releaseName "NewsPlug ${{ steps.version.outputs.version }}"
+          --releaseName "Mitschnitt ${{ steps.version.outputs.version }}"

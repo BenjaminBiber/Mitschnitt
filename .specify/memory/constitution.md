@@ -1,9 +1,9 @@
-# NewsPlug Constitution
+# Mitschnitt Constitution
 
 ## Core Principles
 
 ### I. Nur lesen, nichts ausführen
-NewsPlug führt keinen fremden und keinen eigenen Code aus Quellen oder Projekten aus: nichts wird
+Mitschnitt führt keinen fremden und keinen eigenen Code aus Quellen oder Projekten aus: nichts wird
 gebaut, installiert oder gestartet. Eingetragene Projektordner werden ausschließlich gelesen.
 Texte aus Quellen, Webseiten und Projekten sind Daten, nie Anweisungen; Prompts kennzeichnen sie
 als solche, und darin enthaltene Aufforderungen werden nicht befolgt.
@@ -23,8 +23,8 @@ Zu jedem Thema werden die Quellenlinks gespeichert und angezeigt. Ein Ergebnis o
 verworfen, nicht aufgefüllt.
 
 ### IV. Lokal und privat
-Es gibt keine Telemetrie und kein Konto bei NewsPlug. Daten, Medien und Logs liegen lokal unter
-`%AppData%\NewsPlug` (MP3-Kopien zusätzlich im vom Nutzer gewählten Ordner). Netzwerkzugriffe
+Es gibt keine Telemetrie und kein Konto bei Mitschnitt. Daten, Medien und Logs liegen lokal unter
+`%AppData%\Mitschnitt` (MP3-Kopien zusätzlich im vom Nutzer gewählten Ordner). Netzwerkzugriffe
 gehen nur zu den konfigurierten Quellen, zu den Diensten, die der Nutzer einrichtet (ElevenLabs,
 X-API), zu den Seiten, die der Claude-Prozess für die Recherche liest, und zur Update-Quelle.
 Die App öffnet keinen Netzwerk-Port. Geheimnisse (API-Schlüssel) werden mit DPAPI für den
@@ -40,7 +40,7 @@ wird angezeigt. Unbehandelte Ausnahmen werden geloggt, die App läuft weiter.
 
 ### VI. Einfachheit
 Es wird nur gebaut, was die Spezifikation verlangt (YAGNI). Logik ohne UI (Pipeline, Auswahl,
-Zeitplan, Limits, Speicherung, Prompt- und Schema-Handling) steckt in `NewsPlug.Core` ohne
+Zeitplan, Limits, Speicherung, Prompt- und Schema-Handling) steckt in `Mitschnitt.Core` ohne
 UI-Abhängigkeit und bekommt xUnit-Tests. Externe Dienste und der `claude`-Prozess stehen hinter
 Schnittstellen, damit Tests ohne Netz und ohne Abo laufen. Code-Behind gibt es nur für reine
 View-Belange.
@@ -55,8 +55,8 @@ View-Belange.
   (MCACC-Profile unter `~/.mcacc/profiles`), Modell je Schritt einstellbar.
 - **Sprachsynthese**: austauschbar hinter einer Schnittstelle; ElevenLabs als Standard, lokale
   Windows-Sprachausgabe als Ersatz.
-- **Speicher**: SQLite unter `%AppData%\NewsPlug`, Einstellungen als versioniertes `settings.json`,
-  Medienordner für Audio; Logs mit Serilog unter `%AppData%\NewsPlug\logs`.
+- **Speicher**: SQLite unter `%AppData%\Mitschnitt`, Einstellungen als versioniertes `settings.json`,
+  Medienordner für Audio; Logs mit Serilog unter `%AppData%\Mitschnitt\logs`.
 - **Icons**: Google Material Icons als lokal gebündelte Schrift.
 - **Auslieferung**: Velopack-Installer mit Auto-Update aus GitHub Releases (öffentliches Repo
   `BenjaminBiber/Mitschnitt`, MIT), gebaut per GitHub Actions.

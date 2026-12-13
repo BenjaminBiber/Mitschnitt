@@ -1,4 +1,4 @@
-# Research: NewsPlug (Phase 0)
+# Research: Mitschnitt (Phase 0)
 
 Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-News im Portfolio
 (Branch `feature/biber-news`, `src/plugins/biber-news`, gesichert als Git-Bundle im Ordner
@@ -11,7 +11,7 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   `--safe-mode --restricted --strict-mcp-config --no-session-persistence --permission-mode dontAsk
   --permission-prompts none --output-format json`, dazu je Schritt `--model <alias>` (haiku, sonnet,
   opus), `--tools "<liste>"` (leer, `WebSearch,WebFetch` oder `Read,Glob,Grep`) und
-  `--json-schema <schema>`. Arbeitsordner ist ein frischer Ordner unter `%AppData%\NewsPlug\work\`.
+  `--json-schema <schema>`. Arbeitsordner ist ein frischer Ordner unter `%AppData%\Mitschnitt\work\`.
   Umgebung: `CLAUDE_CONFIG_DIR` = gewähltes Profil (fehlt bei „Standard-Login“); `ANTHROPIC_API_KEY`,
   `ANTHROPIC_AUTH_TOKEN` und `CLAUDE_CODE_USE_*` werden aus der Kindumgebung entfernt, damit immer das
   Abo genutzt wird (FR-022). Details: [contracts/claude-aufruf.md](contracts/claude-aufruf.md).
@@ -35,7 +35,7 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   expired…"` und `terminal_reason: "api_error"`. Die Argumentkombination aus R1 wird ohne Fehler
   angenommen.
 - **Vorversuch (Quickstart V1/V2, CLI 2.1.302, 2026-12-10, `tools/claude-probe.ps1`)**; rohe Antworten
-  anonymisiert unter `tests/NewsPlug.Core.Tests/Claude/Fixtures/`:
+  anonymisiert unter `tests/Mitschnitt.Core.Tests/Claude/Fixtures/`:
   - (a) **Strukturiertes Ergebnis** steht in `structured_output` (Objekt); `result` enthält dasselbe
     als JSON-Text. `subtype: "success"`, `stop_reason`, `permission_denials` kommen zusätzlich vor
     (`schema-ok.json`).
@@ -190,14 +190,14 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
 - **Decision**: `settings.json` (versioniert, atomar mit `.bak`, Schema
   [contracts/settings.schema.json](contracts/settings.schema.json)) für Skalare; Quellen, Themen,
   Projekte, Aussprache-Liste in SQLite. Schlüssel (ElevenLabs, X, Reddit, GitHub) liegen DPAPI-
-  verschlüsselt (`CurrentUser`) in `%AppData%\NewsPlug\secrets.dat`, nie in Logs oder in der Bridge;
+  verschlüsselt (`CurrentUser`) in `%AppData%\Mitschnitt\secrets.dat`, nie in Logs oder in der Bridge;
   die Oberfläche sieht nur „hinterlegt ja/nein“.
 - **Alternatives considered**: Windows Credential Manager (mehr Interop, kein Mehrwert).
 
 ## R13 – Oberfläche, Bridge, Medien, Benachrichtigungen
 
 - **Decision**: Ein `MainWindow` mit WebView2; `wwwroot` per `SetVirtualHostNameToFolderMapping` unter
-  `https://app.newsplug.invalid/`, der Medienordner unter `https://media.newsplug.invalid/` (Player
+  `https://app.mitschnitt.invalid/`, der Medienordner unter `https://media.mitschnitt.invalid/` (Player
   über `<audio>`, kein HTTP-Server, Constitution IV). Bridge über `postMessage` mit
   `{type, id, payload}` ([contracts/webview-bridge.md](contracts/webview-bridge.md)); Fortschritt
   eines Laufs als Push-Nachricht. Gestaltung nach dem Mitschnitt-Entwurf (Papier, Tinte, Orange,

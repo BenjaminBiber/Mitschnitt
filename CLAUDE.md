@@ -18,17 +18,17 @@ Weicht Code davon ab, wird das Dokument im selben Commit angepasst und die Abwei
 ## Befehle
 
 ```powershell
-dotnet build NewsPlug.slnx -c Debug
-dotnet test NewsPlug.slnx
-node --test "src/NewsPlug.App/Web/tests/*.test.mjs"
-dotnet run --project src/NewsPlug.App
+dotnet build Mitschnitt.slnx -c Debug
+dotnet test Mitschnitt.slnx
+node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"
+dotnet run --project src/Mitschnitt.App
 ```
 
 ## Regeln
 
 - .NET 10 (`net10.0` / `net10.0-windows10.0.19041.0`), C# mit Nullable, Warnungen sind Fehler.
 - Eine Klasse pro Datei, file-scoped namespaces, private Felder `_camelCase`.
-- Logik ohne UI gehört nach `src/NewsPlug.Core` und bekommt xUnit-Tests. Externe Dienste und der `claude`-Prozess
+- Logik ohne UI gehört nach `src/Mitschnitt.Core` und bekommt xUnit-Tests. Externe Dienste und der `claude`-Prozess
   stehen hinter Schnittstellen und werden in Tests durch Fakes ersetzt.
 - Sprachmodell ausschließlich über den lokalen `claude`-Prozess nach `contracts/claude-aufruf.md`; nie die
   Anthropic-API oder ein API-Schlüssel; nie Bash-, Write- oder Edit-Tools freigeben.
@@ -36,11 +36,13 @@ dotnet run --project src/NewsPlug.App
   gefilterter Lese-Schnappschuss gelesen, nie gebaut oder ausgeführt.
 - JS: ES-Module ohne Bundler und ohne npm-Abhängigkeiten; reine Logikmodule mit `node --test`.
 - Oberfläche Deutsch; Fachbegriffe und Projektnamen bleiben englisch.
-- Die App heißt für Nutzer „Mitschnitt“ (Oberfläche, Tray, Meldungen, MP3-Name). Technische Namen bleiben `NewsPlug`:
-  Projekte, Namespaces, `NewsPlug.exe`, `%AppData%\NewsPlug`, Autostart-Eintrag und Paket-ID. Das Repository heißt `BenjaminBiber/Mitschnitt`.
+- App, Repository (`BenjaminBiber/Mitschnitt`) und alle technischen Namen heißen „Mitschnitt“: Projekte, Namespaces,
+  `Mitschnitt.exe`, `%AppData%\Mitschnitt`, Autostart-Eintrag, Paket-ID. Der frühere Name NewsPlug steht nur noch
+  dort, wo alte Installationen übernommen werden (`AppPaths.AdoptLegacy`, `AutostartService.LegacyEntryName`) und als
+  DPAPI-Entropie (`NewsPlug.secrets.v1`, darf sich nicht ändern).
 - Gestaltung: Papier, Tinte, Orange, Schrift Archivo; Folgen als Kassetten-Archiv mit Deck
   (`contracts/ui-contract.md`). Eigene Zeichen kommen aus dem SVG-Vorrat in `index.html`, sonst Material Icons.
-- Keine CDN-Ressourcen zur Laufzeit; Schriften und Icons liegen unter `src/NewsPlug.App/Web/wwwroot/`.
+- Keine CDN-Ressourcen zur Laufzeit; Schriften und Icons liegen unter `src/Mitschnitt.App/Web/wwwroot/`.
 - Keine Schlüssel, Profile, Datenbanken oder Medien des Nutzers im Repository.
 - Commits nach Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `ci:`, `chore:`).
 - Nicht pushen, keine Tags setzen. Der Push von `main` nach GitHub geschieht außerhalb der Tickets.

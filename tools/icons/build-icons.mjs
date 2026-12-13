@@ -1,4 +1,4 @@
-// Erzeugt die ICO-Dateien unter src/NewsPlug.App/Assets/ aus den SVG-Vorlagen daneben.
+// Erzeugt die ICO-Dateien unter src/Mitschnitt.App/Assets/ aus den SVG-Vorlagen daneben.
 // Aufruf: node tools/icons/build-icons.mjs
 // Ohne npm-Abhängigkeiten und ohne Browser: Die Vorlagen bestehen nur aus <rect>, <circle> und <g> mit Füllfarbe;
 // das Skript rastert sie je Größe selbst (8×8 Abtastpunkte je Pixel) und packt Größen unter 256 px als 32-Bit-DIB,
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const assets = join(root, "src", "NewsPlug.App", "Assets");
+const assets = join(root, "src", "Mitschnitt.App", "Assets");
 const SAMPLES = 8;
 
 // Bis 40 px die vereinfachte Spule, darüber die mit Speichen.

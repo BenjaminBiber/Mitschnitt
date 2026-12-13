@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/NewsPlug.App/NewsPlug.App.csproj" />
-    <Project Path="src/NewsPlug.Core/NewsPlug.Core.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/NewsPlug.Core.Tests/NewsPlug.Core.Tests.csproj" />
-  </Folder>
-</Solution>
