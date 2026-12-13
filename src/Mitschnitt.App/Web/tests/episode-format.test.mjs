@@ -105,3 +105,15 @@ test("Bewertung wird nur am betroffenen Thema gesetzt", () => {
   assert.deepEqual(withTopicRating(detail, 2, null).topics, [{ id: 1, rating: null }, { id: 2, rating: null }]);
   assert.equal(withTopicRating(null, 1, "UP"), null);
 });
+
+test("Audio der Avalonia-Hülle nur unter /media/ des eigenen Ursprungs", () => {
+  const own = "http://127.0.0.1:52123";
+  assert.equal(safeMediaUrl("http://127.0.0.1:52123/media/2026/1.mp3", own), "http://127.0.0.1:52123/media/2026/1.mp3");
+  assert.equal(safeMediaUrl("/media/2026/1.mp3", own), "http://127.0.0.1:52123/media/2026/1.mp3");
+  assert.equal(safeMediaUrl("/media/", own), null);
+  assert.equal(safeMediaUrl("/js/app.js", own), null);
+  assert.equal(safeMediaUrl("http://127.0.0.1:9999/media/1.mp3", own), null);
+  assert.equal(safeMediaUrl("https://example.com/media/1.mp3", own), null);
+  assert.equal(safeMediaUrl("https://media.mitschnitt.invalid/2026/1.mp3", own), "https://media.mitschnitt.invalid/2026/1.mp3");
+  assert.equal(safeMediaUrl("/media/1.mp3"), null);
+});

@@ -72,6 +72,19 @@ public sealed partial class MitschnittServicesTests
         Assert.False(payload.GetProperty("elevenLabsConfigured").GetBoolean());
     }
 
+    [Fact]
+    public async Task App_Version_nennt_das_Betriebssystem()
+    {
+        using var host = new TestHost();
+        var dispatcher = host.Services.GetRequiredService<BridgeDispatcher>();
+
+        var response = await dispatcher.DispatchAsync("""{"type":"app.version","id":"r-3"}""", CancellationToken.None);
+
+        using var json = JsonDocument.Parse(response!);
+        var platform = json.RootElement.GetProperty("payload").GetProperty("platform").GetString();
+        Assert.Equal(OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsWindows() ? "windows" : "linux", platform);
+    }
+
     /// <summary>Typen aus der ersten Spalte der Nutzdaten-Tabellen in contracts/webview-bridge.md.</summary>
     private static List<string> DocumentedTypes()
     {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createBridge, BridgeError, webviewTransport } from "../wwwroot/js/bridge.js";
+import { createBridge, BridgeError, webviewTransport, hostTransport, selectTransport, HOST_RECEIVE } from "../wwwroot/js/bridge.js";
 
 function fakeTransport() {
   const sent = [];
@@ -112,4 +112,42 @@ test("webviewTransport nutzt postMessage und message-Ereignisse", () => {
   listener({ data: { type: "b" } });
   assert.deepEqual(posted, [{ type: "a" }]);
   assert.deepEqual(seen, [{ type: "b" }]);
+});
+
+test("hostTransport schickt JSON-Text an invokeCSharpAction und empfängt über die Empfangsfunktion", () => {
+  const sent = [];
+  const win = { invokeCSharpAction: (text) => sent.push(text) };
+  const transport = hostTransport(win);
+  const seen = [];
+  transport.subscribe((message) => seen.push(message));
+  transport.post({ type: "a", id: "r-1", payload: { text: "„Ä“ 😀" } });
+  win[HOST_RECEIVE]('{"type":"b","payload":{"x":1}}');
+  win[HOST_RECEIVE]("kein json");
+  assert.deepEqual(sent, ['{"type":"a","id":"r-1","payload":{"text":"„Ä“ 😀"}}']);
+  assert.deepEqual(seen, [{ type: "b", payload: { x: 1 } }]);
+});
+
+test("hostTransport sucht invokeCSharpAction erst beim Senden", async () => {
+  const win = {};
+  const bridge = createBridge(hostTransport(win), { timeoutMs: 1000 });
+  await assert.rejects(bridge.request("app.version"), (error) => error instanceof BridgeError && error.code === "UNAVAILABLE");
+  assert.equal(bridge.pendingCount, 0);
+
+  win.invokeCSharpAction = (text) => {
+    const message = JSON.parse(text);
+    queueMicrotask(() => win[HOST_RECEIVE](JSON.stringify({ type: `${message.type}.result`, id: message.id, ok: true, payload: { version: "1.0.0" } })));
+  };
+  assert.deepEqual(await bridge.request("app.version"), { version: "1.0.0" });
+});
+
+test("selectTransport nimmt die WebView2, sonst die Avalonia-Hülle", () => {
+  const posted = [];
+  const wpf = { chrome: { webview: { postMessage: (m) => posted.push(m), addEventListener: () => {} } }, invokeCSharpAction: () => assert.fail("falscher Transport") };
+  selectTransport(wpf).post({ type: "a" });
+  assert.deepEqual(posted, [{ type: "a" }]);
+
+  const sent = [];
+  selectTransport({ invokeCSharpAction: (text) => sent.push(text) }).post({ type: "b" });
+  assert.deepEqual(sent, ['{"type":"b"}']);
+  assert.equal(selectTransport(undefined), null);
 });

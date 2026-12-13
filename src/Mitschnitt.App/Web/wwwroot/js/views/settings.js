@@ -5,6 +5,7 @@ import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js"
 import { buildRoute } from "../router.js";
 import { safeMediaUrl } from "../episode-format.js";
 import { renderAbout } from "./about.js";
+import { platformOf, systemTexts } from "../platform.js";
 import {
   SETTINGS_TABS, DAYS, MODEL_STEPS, MODEL_SUGGESTIONS, SPEECH_STYLES, SPEECH_PROVIDERS, NUMBER_FIELDS,
   settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, tabOfPath, serverErrors, isDirty,
@@ -401,7 +402,7 @@ function generalFields(ctx, draft, invalidPaths, state) {
   return [
     el("h2", {}, "Allgemein"),
     checkbox(ctx, draft, "enabled", "Mitschnitt aktiv", "Hauptschalter: aus heißt keine Läufe nach Zeitplan; Archiv und Player bleiben nutzbar."),
-    checkbox(ctx, draft, "autostart", "Mit Windows starten", "Startet Mitschnitt beim Anmelden im Hintergrund."),
+    checkbox(ctx, draft, "autostart", systemTexts(platformOf(state.version)).autostart, "Startet Mitschnitt beim Anmelden im Hintergrund."),
     field("Ausgabeordner",
       el("div", { class: "field__row" },
         textInput(ctx, draft, "outputFolder", { placeholder: "leer = keine Kopie", invalid: invalidPaths.has("outputFolder") }),
@@ -478,7 +479,8 @@ function profileNames(data) {
   return items.map((item) => (typeof item === "string" ? item : item?.key ?? item?.name)).filter((name) => typeof name === "string" && name.length > 0);
 }
 
-function speechFields(ctx, draft, invalidPaths) {
+function speechFields(ctx, draft, invalidPaths, state) {
+  const texts = systemTexts(platformOf(state?.version));
   return [
     el("h2", {}, "Stimmen"),
     el("fieldset", { class: "field" },
@@ -488,13 +490,13 @@ function speechFields(ctx, draft, invalidPaths) {
           type: "radio", name: "speech-provider", value: provider.id, checked: getPath(draft, "speech.provider") === provider.id,
           onchange: (event) => event.target.checked && edit(ctx, "speech.provider", provider.id),
         }),
-        el("span", {}, provider.label))))),
-    el("p", { class: "muted" }, "Ohne ElevenLabs-Schlüssel (Reiter Zugänge) oder bei erreichtem Limit spricht automatisch die Windows-Stimme."),
+        el("span", {}, provider.id === "windows" ? texts.fallbackProvider : provider.label))))),
+    el("p", { class: "muted" }, texts.fallbackNote),
     el("div", { class: "field-grid" },
       field("ElevenLabs-Stimme A (erklärt)", textInput(ctx, draft, "speech.voiceA", { invalid: invalidPaths.has("speech.voiceA") }), "Voice-ID aus ElevenLabs.", invalidPaths.has("speech.voiceA")),
       field("ElevenLabs-Stimme B (hinterfragt)", textInput(ctx, draft, "speech.voiceB", { invalid: invalidPaths.has("speech.voiceB") }), "Voice-ID aus ElevenLabs.", invalidPaths.has("speech.voiceB")),
-      field("Windows-Stimme A", textInput(ctx, draft, "speech.windowsVoiceA", { placeholder: "leer = erste deutsche Stimme" })),
-      field("Windows-Stimme B", textInput(ctx, draft, "speech.windowsVoiceB", { placeholder: "leer = zweite deutsche Stimme" }))),
+      texts.hasSystemVoice ? field("Windows-Stimme A", textInput(ctx, draft, "speech.windowsVoiceA", { placeholder: "leer = erste deutsche Stimme" })) : null,
+      texts.hasSystemVoice ? field("Windows-Stimme B", textInput(ctx, draft, "speech.windowsVoiceB", { placeholder: "leer = zweite deutsche Stimme" })) : null),
   ];
 }
 
