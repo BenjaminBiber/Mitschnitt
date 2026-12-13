@@ -1,0 +1,34 @@
+using Mitschnitt.Core.Speech;
+using Mitschnitt.Core.Storage.Repositories;
+
+namespace Mitschnitt.Core.Tests.Speech;
+
+public sealed class PronunciationLexiconTests
+{
+    private static readonly PronunciationLexicon Lexicon = new(
+    [
+        new Pronunciation { Term = "Claude", Spoken = "Klohd" },
+        new Pronunciation { Term = "Claude Code", Spoken = "Klohd Kohd" },
+        new Pronunciation { Term = "MCP", Spoken = "Em Zeh Peh" },
+        new Pronunciation { Term = "GitHub", Spoken = "Gitt Habb", Enabled = false },
+    ]);
+
+    [Fact]
+    public void Ersetzt_ganze_Woerter_laengster_Begriff_zuerst()
+    {
+        Assert.Equal("Klohd Kohd nutzt Em Zeh Peh, Klohd auch.", Lexicon.Apply("Claude Code nutzt MCP, Claude auch."));
+    }
+
+    [Fact]
+    public void Beachtet_Gross_Kleinschreibung_und_Wortgrenzen()
+    {
+        Assert.Equal("claude, Claudette, MCPs", Lexicon.Apply("claude, Claudette, MCPs"));
+    }
+
+    [Fact]
+    public void Ausgeschaltete_Eintraege_greifen_nicht()
+    {
+        Assert.Equal("GitHub", Lexicon.Apply("GitHub"));
+        Assert.Equal("Claude", PronunciationLexicon.Empty.Apply("Claude"));
+    }
+}

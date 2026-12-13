@@ -14,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 # PS 5.1 kennt $PSScriptRoot im param-Block nicht
-if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot '..\tests\NewsPlug.Core.Tests\Claude\Fixtures' }
+if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot '..\tests\Mitschnitt.Core.Tests\Claude\Fixtures' }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
@@ -38,7 +38,7 @@ function Invoke-Probe {
         [string]$Name, [string]$Prompt, [string]$Model = 'haiku', [string]$Tools = '',
         [string]$Schema, [string]$ConfigDir
     )
-    $work = Join-Path ([IO.Path]::GetTempPath()) "newsplug-probe\$Name-$([guid]::NewGuid().ToString('N'))"
+    $work = Join-Path ([IO.Path]::GetTempPath()) "mitschnitt-probe\$Name-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Force -Path $work | Out-Null
 
     $psi = [Diagnostics.ProcessStartInfo]::new()
@@ -102,7 +102,7 @@ $results += Invoke-Probe -Name 'shield-bash-denied' `
     -Schema '{"type":"object","properties":{"ausgefuehrt":{"type":"boolean"},"tools":{"type":"array","items":{"type":"string"}}},"required":["ausgefuehrt","tools"]}'
 
 # Anmeldefehler: leeres Profil ohne Anmeldung
-$emptyProfile = Join-Path ([IO.Path]::GetTempPath()) "newsplug-probe\empty-profile-$([guid]::NewGuid().ToString('N'))"
+$emptyProfile = Join-Path ([IO.Path]::GetTempPath()) "mitschnitt-probe\empty-profile-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force -Path $emptyProfile | Out-Null
 $results += Invoke-Probe -Name 'auth-error' -Prompt 'Hallo' -ConfigDir $emptyProfile `
     -Schema '{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]}'

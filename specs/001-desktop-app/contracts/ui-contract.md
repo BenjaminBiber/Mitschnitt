@@ -1,7 +1,7 @@
 # Contract: Oberfläche, Tray, Benachrichtigungen, Kommandozeile
 
-Sprache Deutsch. Die App heißt für Nutzer „Mitschnitt“; technische Namen (`NewsPlug.exe`, Datenordner, Repository)
-bleiben `NewsPlug`. Gestaltung nach dem Mitschnitt-Entwurf: weißes Papier, schwarze Tinte, Orange als einzige
+Sprache Deutsch. Die App heißt „Mitschnitt“, ebenso Programmdatei, Datenordner und Repository.
+Gestaltung nach dem Mitschnitt-Entwurf: weißes Papier, schwarze Tinte, Orange als einzige
 Akzentfarbe, Schrift Archivo (gebündelt), Linien statt Flächen, keine Rundungen und Schatten außer dem harten
 Versatz beim Hover. Interaktionsregel: Hover hebt an und färbt orange, Klick drückt ein. Eigene Zeichen (Spule,
 Pfeile, Laufwerkstasten, einfarbige Anbieter-Zeichen der Quellen) als SVG-Vorrat in `index.html`, sonst Material Icons (gebündelt). Breite ab 900 px sauber;
@@ -16,7 +16,7 @@ Tastaturbedienung für alle Aktionen; `prefers-reduced-motion` schaltet die Bewe
 - Tooltip: „Mitschnitt – nächste Folge Di 06:00“ bzw. „Mitschnitt – Lauf: Analysiere 3/6“.
 - Icon-Zustand: normal · Lauf aktiv · Fehler/Anmeldung nötig · abgeschaltet. Logo ist eine orange Bandspule auf
   schwarzer Kachel, deren Band rechts aus der Kachel läuft; Lauf aktiv: Kachel orange, Spule schwarz; Fehler: Spule
-  weiß ohne Band mit oranger Marke „!“; abgeschaltet: grau. Vorlagen und ICO-Dateien in `src/NewsPlug.App/Assets/`,
+  weiß ohne Band mit oranger Marke „!“; abgeschaltet: grau. Vorlagen und ICO-Dateien in `src/Mitschnitt.App/Assets/`,
   erzeugt mit `node tools/icons/build-icons.mjs`.
 
 ## Hauptfenster
@@ -69,5 +69,5 @@ oder blockiertem Lauf.
 
 ## Kommandozeile
 
-`NewsPlug.exe` (startet bzw. zeigt laufende Instanz) · `--background` (Autostart, ohne Fenster) ·
+`Mitschnitt.exe` (startet bzw. zeigt laufende Instanz) · `--background` (Autostart, ohne Fenster) ·
 `--run-now` (startet Lauf in laufender Instanz) · Velopack-Hooks (`--veloapp-*`).

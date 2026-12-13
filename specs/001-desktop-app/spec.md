@@ -1,4 +1,4 @@
-# Feature Specification: Mitschnitt (Arbeitsname NewsPlug) – persönlicher KI-Nachrichtendienst als Desktop-App
+# Feature Specification: Mitschnitt (früherer Arbeitsname NewsPlug) – persönlicher KI-Nachrichtendienst als Desktop-App
 
 **Feature Branch**: `001-desktop-app`
 

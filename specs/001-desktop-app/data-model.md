@@ -1,6 +1,6 @@
-# Data Model: NewsPlug (Phase 1)
+# Data Model: Mitschnitt (Phase 1)
 
-Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in `newsplug.db`
+Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in `mitschnitt.db`
 (Migrationen `Storage/Migrations/NNNN_name.sql`, Tabelle `schema_version`), Skalare in
 `settings.json` ([contracts/settings.schema.json](contracts/settings.schema.json)), Schlüssel in
 `secrets.dat` (DPAPI). Zeitstempel als UTC-ISO-8601-Text, IDs als `INTEGER PRIMARY KEY`.

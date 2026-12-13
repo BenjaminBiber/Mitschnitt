@@ -22,13 +22,13 @@ jobs:
           node-version: 24
 
       - name: Restore
-        run: dotnet restore NewsPlug.slnx
+        run: dotnet restore Mitschnitt.slnx
 
       - name: Build
-        run: dotnet build NewsPlug.slnx -c Release --no-restore
+        run: dotnet build Mitschnitt.slnx -c Release --no-restore
 
       - name: dotnet test
-        run: dotnet test NewsPlug.slnx -c Release --no-build
+        run: dotnet test Mitschnitt.slnx -c Release --no-build
 
       - name: node --test
-        run: node --test "src/NewsPlug.App/Web/tests/*.test.mjs"
+        run: node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"
