@@ -11,6 +11,8 @@ using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Storage.Repositories;
 using Mitschnitt.Core.Updates;
 using Mitschnitt.Core.Usage;
+using Mitschnitt.Host.Abstractions;
+using Mitschnitt.Host.Events;
 
 namespace Mitschnitt.App;
 
@@ -119,7 +121,7 @@ public partial class App : Application
     {
         try
         {
-            _services.GetRequiredService<AutostartService>().Apply(_services.GetRequiredService<SettingsStore>().Load().Autostart);
+            _services.GetRequiredService<ILoginItem>().Apply(_services.GetRequiredService<SettingsStore>().Load().Autostart);
         }
         catch (Exception ex)
         {
