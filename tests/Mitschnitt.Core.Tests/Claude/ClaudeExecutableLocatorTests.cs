@@ -67,18 +67,21 @@ public class ClaudeExecutableLocatorTests
     [Fact]
     public void Mac_findet_in_PATH_vor_festen_Orten()
     {
-        var locator = Mac("/bin/claude", "/opt/homebrew/bin/claude");
+        var inPath = Path.Combine("/bin", "claude");
+        var locator = Mac(inPath, Path.Combine("/opt/homebrew/bin", "claude"));
 
-        Assert.Equal("/bin/claude", locator.Locate());
+        Assert.Equal(inPath, locator.Locate());
     }
 
     [Theory]
-    [InlineData("/Users/u/.local/bin/claude")]
-    [InlineData("/Users/u/.claude/local/claude")]
-    [InlineData("/opt/homebrew/bin/claude")]
-    [InlineData("/usr/local/bin/claude")]
-    public void Mac_findet_an_festen_Orten_ohne_PATH(string expected)
+    [InlineData("/Users/u", ".local", "bin")]
+    [InlineData("/Users/u", ".claude", "local")]
+    [InlineData("/opt/homebrew/bin")]
+    [InlineData("/usr/local/bin")]
+    public void Mac_findet_an_festen_Orten_ohne_PATH(params string[] directory)
     {
+        // Path.Combine wie im Sucher: Unter Windows trennt es mit „\“, der Test läuft auf beiden Systemen.
+        var expected = Path.Combine([.. directory, "claude"]);
         var env = new Dictionary<string, string?> { ["HOME"] = "/Users/u" };
         var locator = new ClaudeExecutableLocator(name => env.GetValueOrDefault(name), new[] { expected }.Contains, isWindows: false);
 
@@ -94,13 +97,14 @@ public class ClaudeExecutableLocatorTests
     [Fact]
     public void Mac_fragt_zusaetzliche_Ordner_zuletzt()
     {
+        var expected = Path.Combine("/Users/u/.nvm/bin", "claude");
         var locator = new ClaudeExecutableLocator(
             name => _macEnv.GetValueOrDefault(name),
-            new[] { "/Users/u/.nvm/bin/claude" }.Contains,
+            new[] { expected }.Contains,
             isWindows: false,
             () => ["/Users/u/.nvm/bin"]);
 
-        Assert.Equal("/Users/u/.nvm/bin/claude", locator.Locate());
+        Assert.Equal(expected, locator.Locate());
     }
 
     private static ClaudeExecutableLocator Windows(params string[] existing) =>
