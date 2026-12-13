@@ -25,26 +25,15 @@ jobs:
         with:
           node-version: 24
 
-      # Windows baut die ganze Solution samt WPF-App; der Mac alles außer den Windows-Projekten.
-      - name: Restore (Windows)
-        if: runner.os == 'Windows'
+      # Auf dem Mac wird die WPF-App nur übersetzt (EnableWindowsTargeting), die Tests laufen auf beiden Systemen.
+      - name: Restore
         run: dotnet restore Mitschnitt.slnx
 
-      - name: Build (Windows)
-        if: runner.os == 'Windows'
+      - name: Build
         run: dotnet build Mitschnitt.slnx -c Release --no-restore
 
-      - name: dotnet test (Windows)
-        if: runner.os == 'Windows'
+      - name: dotnet test
         run: dotnet test Mitschnitt.slnx -c Release --no-build
-
-      - name: Build und Test (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          for project in tests/*/*.csproj; do
-            dotnet test "$project" -c Release
-          done
 
       - name: node --test
         run: node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"
