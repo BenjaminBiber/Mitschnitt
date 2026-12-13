@@ -1,8 +1,15 @@
 # Contract: Bridge Host ↔ WebView
 
-Transport: `window.chrome.webview.postMessage` (Web → Host) und `CoreWebView2.PostWebMessageAsJson`
-(Host → Web). Herkunft wird geprüft: nur `https://app.mitschnitt.invalid`. Unbekannte Nachrichten werden
-geloggt und ignoriert. Geheimnisse gehen nie über die Bridge.
+Transport (`js/bridge.js` wählt beim Start):
+
+- **WPF-App (WebView2):** `window.chrome.webview.postMessage` (Web → Host) und `CoreWebView2.PostWebMessageAsJson`
+  (Host → Web). Herkunft wird geprüft: nur `https://app.mitschnitt.invalid`.
+- **Avalonia-Hülle** (ohne `window.chrome.webview`): `invokeCSharpAction(JSON-Text)` (Web → Host); der Host ruft
+  `window.__mitschnittReceive(JSON-Text)` über `InvokeScript` auf und übergibt die Nachricht als JSON-kodiertes
+  Zeichenkettenliteral, nie als zusammengesetztes Skript. Eine Nachricht bringt hier keine Herkunft mit; stattdessen
+  darf der Hauptrahmen nur die Adresse des lokalen Servers laden (docs/plan-mac-windows.md › 3.3).
+
+Unbekannte Nachrichten werden geloggt und ignoriert. Geheimnisse gehen nie über die Bridge.
 
 ## Format
 
@@ -24,7 +31,7 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 |---|---|
 | Status | `status.get` (nächster Termin, aktiver Lauf, Hauptschalter, Claude-Prüfung) |
 | Lauf | `run.start` (→ `CONFLICT` wenn aktiv), `run.retry` („Lauf erneut anstoßen“: pausierter oder offener Lauf versucht es sofort am Checkpoint → `{result: "resumed"}`; ohne aktiven Lauf, z. B. nach `FAILED`/`BLOCKED`, neuer manueller Lauf → `{result: "started"}`; arbeitet ein Lauf gerade oder fehlt die Ersteinrichtung → `CONFLICT`), `runs.list`, `runs.get` (Schritte, Hinweise, Verbrauch) |
-| Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.mitschnitt.invalid/…`), `episodes.delete`, `episodes.openFolder` |
+| Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.mitschnitt.invalid/…` in der WPF-App, `/media/…` auf dem Ursprung des lokalen Servers in der Avalonia-Hülle), `episodes.delete`, `episodes.openFolder` |
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` (`value` muss vorhanden sein, `null` nimmt die Bewertung zurück; Antwort `{episodeTopicId, rating}`; unbekanntes Thema → `NOT_FOUND`, ungültiger Wert → `VALIDATION`) |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |
 | Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}` |
@@ -33,7 +40,7 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
 | Einstellungen | `settings.get`, `settings.save` (Validierung wie data-model), `secrets.status`, `secrets.set` `{service, value}` (Wert geht nur in diese Richtung), `secrets.clear`, `claude.profiles` (Standard + MCACC-Profile), `claude.check`, `speech.voices`, `speech.preview` `{text}`, `pronunciations.*`, `outputFolder.pick` |
 | Ersteinrichtung | `onboarding.state`, `onboarding.complete` |
-| Shell | `shell.openExternal` `{url}` (nur `http(s)`), `app.version`, `update.get`, `update.check`, `update.install` (siehe Updates) |
+| Shell | `shell.openExternal` `{url}` (nur `http(s)`), `app.version` (→ `{version, platform}`, `platform` = `windows`, `macos` oder `linux`), `update.get`, `update.check`, `update.install` (siehe Updates) |
 
 ### Nutzdaten Status, Lauf und Folgen
 
@@ -104,7 +111,7 @@ Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prü
 | `onboarding.complete` | `{claudeProfile, speechProvider: elevenlabs\|windows, elevenLabsKey?, outputFolder?}` | Stand wie `onboarding.state` mit `completed: true`; weniger als 3 ausgewählte Themen, unbekanntes Konto, ElevenLabs ohne Schlüssel oder fehlender Ordner → `VALIDATION` |
 | `claude.profiles` | – | `{items: [{key, label, isStandard}], selected}`; `key` ist der Wert für `settings.claude.profile` (`standard` oder MCACC-Profilname) |
 | `claude.check` | `{profile?}` (ohne: Konto aus den Einstellungen) | `{ok, status, profile, version?, message, hint?, detail?}`; `status` = Klassifikation (`Ok`, `Auth`, `NotInstalled`, `UsageLimit`, `Timeout`, `SchemaError`, `Error`), `hint` = Anleitung für den Nutzer; dauert bis gut 2 min |
-| `speech.voices` | – | `{windows: [{id, name, language}], elevenLabsConfigured}`; nur deutsche Windows-Stimmen |
+| `speech.voices` | – | `{windows: [{id, name, language}], elevenLabsConfigured}`; nur deutsche Windows-Stimmen, auf dem Mac immer leer |
 | `outputFolder.pick` | – | `{path}`; `null` bei Abbruch des Ordnerdialogs |
 
 Der ElevenLabs-Schlüssel aus `onboarding.complete` geht nur Richtung Host in den Schlüsselspeicher, nie zurück. Solange

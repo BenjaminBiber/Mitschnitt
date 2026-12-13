@@ -69,3 +69,9 @@ test("Abschluss sendet den Schlüssel nur für ElevenLabs", () => {
   assert.equal(completePayload({ ...wizard, speechProvider: "elevenlabs" }, " sk-1 ").elevenLabsKey, "sk-1");
   assert.equal(completePayload({ ...wizard, speechProvider: "elevenlabs" }, "").elevenLabsKey, null);
 });
+
+test("Stimmen-Schritt nennt auf dem Mac „Ohne Stimme“ statt der Windows-Stimme", () => {
+  const input = { wizard: { speechProvider: "elevenlabs" }, state: { elevenLabsConfigured: false }, elevenLabsKey: "" };
+  assert.match(stepGate("speech", input).reason, /Windows-Stimme/);
+  assert.match(stepGate("speech", { ...input, platform: "macos" }).reason, /Ohne Stimme/);
+});

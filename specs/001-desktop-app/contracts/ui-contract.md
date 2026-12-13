@@ -43,7 +43,9 @@ Kreuz, „Abbrechen“ und ein Klick neben den Dialog schließen ihn; ein Wechse
 
 Ersteinrichtung (beim ersten Start, vor jedem Lauf): 1. Claude-Konto wählen + Prüfen · 2. Themen
 (mind. 3) + eigene · 3. Quellen prüfen · 4. Projekte (optional) · 5. Stimmen/ElevenLabs (optional,
-sonst Windows-Stimme) · 6. Ausgabeordner · Fertig. Links stehen die Schritte als nummerierte Leiste (erledigte mit Haken,
+sonst Windows-Stimme; auf dem Mac „Ohne Stimme“, die Folge entsteht dann als Skript ohne Audio) · 6. Ausgabeordner · Fertig.
+Beschriftungen, die vom System abhängen („Mit Windows starten“ bzw. „Bei der Anmeldung starten“, Ersatzstimme), kommen aus
+`js/platform.js` nach `app.version` › `platform`. Links stehen die Schritte als nummerierte Leiste (erledigte mit Haken,
 sie führen zurück); beim Wechsel läuft das orange Feld beim alten Schritt nach links aus und wächst beim neuen von links,
 wie der Lesefortschritt in „Inhalt der Folge“. Rechts steht der Schritt über die volle Breite mit großer Nummer; Konto und
 Sprachdienst sind Auswahlkacheln. Die Zeichen kommen aus dem eigenen SVG-Vorrat.

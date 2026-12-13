@@ -1,4 +1,4 @@
-// Deck für Folgen: Audio nur von https://media.mitschnitt.invalid/, Abspielen/Pause, Spulen, Bandlineal, Tempo, per Tastatur bedienbar.
+// Deck für Folgen: Audio nur von der Medienadresse der Hülle (safeMediaUrl), Abspielen/Pause, Spulen, Bandlineal, Tempo, per Tastatur bedienbar.
 import { el, icon, sprite, svg } from "./ui.js";
 import { formatDuration } from "./format.js";
 import { safeMediaUrl } from "./episode-format.js";

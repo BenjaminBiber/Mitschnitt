@@ -37,8 +37,23 @@ public sealed class BridgeOriginsTests
     [InlineData("https://app.mitschnitt.invalid/", false)]
     [InlineData("https://media.mitschnitt.invalid/a.mp3", false)]
     [InlineData("kein link", false)]
+    [InlineData("http://127.0.0.1:5000/index.html", false)]
+    [InlineData("http://localhost/", false)]
     public void Externe_Weblinks_werden_erkannt(string url, bool expected)
     {
         Assert.Equal(expected, BridgeOrigins.IsExternalWebUrl(url));
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:5000/index.html?k=1", true)]
+    [InlineData("http://127.0.0.1:5000/media/a.mp3", true)]
+    [InlineData("http://127.0.0.1:5001/index.html", false)]
+    [InlineData("https://127.0.0.1:5000/", false)]
+    [InlineData("http://localhost:5000/", false)]
+    [InlineData("about:blank", false)]
+    [InlineData(null, false)]
+    public void Eigener_Ursprung_wird_genau_geprueft(string? url, bool expected)
+    {
+        Assert.Equal(expected, BridgeOrigins.IsSameOrigin(url, new Uri("http://127.0.0.1:5000")));
     }
 }

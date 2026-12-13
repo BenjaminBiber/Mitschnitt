@@ -6,6 +6,7 @@
 import { el, icon, sprite, loadingState, errorState } from "../ui.js";
 import { ONBOARDING_STEPS, checkView, sourceRows, stepGate } from "../onboarding-format.js";
 import { interestsView } from "./interests.js";
+import { platformOf, systemTexts } from "../platform.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 let lastStep = null; // zuletzt gezeigter Schritt; ein anderer Wert beim nächsten Zeichnen löst die Bewegung aus
@@ -36,7 +37,7 @@ export const onboardingView = {
     const index = ONBOARDING_STEPS[wizard.step] ? wizard.step : 0;
     const step = ONBOARDING_STEPS[index];
     const last = index === count - 1;
-    const gateInput = () => ({ wizard, interests: state.interests?.data, state: loadable.data, elevenLabsKey: ctx.drafts.elevenLabsKey });
+    const gateInput = () => ({ wizard, interests: state.interests?.data, state: loadable.data, elevenLabsKey: ctx.drafts.elevenLabsKey, platform: platformOf(state.version) });
     const gate = stepGate(step.id, gateInput());
     const reason = el("p", { class: "muted onboarding__reason", "data-role": "gate" }, gate.ok ? "" : gate.reason);
     const next = el("button", {
@@ -206,15 +207,16 @@ function speechStep(state, ctx, wizard, data, refreshGate) {
   const windowsVoices = voices?.windows ?? [];
   const configured = data.elevenLabsConfigured || voices?.elevenLabsConfigured === true;
   const eleven = wizard.speechProvider === "elevenlabs";
+  const texts = systemTexts(platformOf(state.version));
   const key = el("input", {
     id: "elevenlabs-key", class: "field__input", type: "password", autocomplete: "off", value: ctx.drafts.elevenLabsKey ?? "",
     oninput: (event) => { ctx.drafts.elevenLabsKey = event?.target?.value ?? key.value; refreshGate(); },
   });
   return { title: "Stimmen", optional: true, content: [
-    el("p", {}, "ElevenLabs klingt natürlicher und ist optional. Ohne Schlüssel spricht eine Windows-Stimme."),
+    el("p", {}, texts.onboardingIntro),
     choices("Sprachdienst",
-      choice("speech-provider", "windows", "Windows-Stimme", "Kostenlos und offline.", !eleven, () => ctx.actions.setWizard({ speechProvider: "windows", error: null })),
-      choice("speech-provider", "elevenlabs", "ElevenLabs", "Natürlicher Klang. Braucht einen Schlüssel; die Windows-Stimme bleibt Ersatz.", eleven,
+      choice("speech-provider", "windows", texts.fallbackProvider, texts.fallbackChoice, !eleven, () => ctx.actions.setWizard({ speechProvider: "windows", error: null })),
+      choice("speech-provider", "elevenlabs", "ElevenLabs", texts.elevenLabsChoice, eleven,
         () => ctx.actions.setWizard({ speechProvider: "elevenlabs", error: null }))),
     eleven
       ? (configured
@@ -222,7 +224,8 @@ function speechStep(state, ctx, wizard, data, refreshGate) {
         : el("label", { class: "field wizard__key", for: "elevenlabs-key" }, el("span", { class: "field__label" }, "ElevenLabs-Schlüssel"), key,
           el("span", { class: "field__hint" }, "Wird verschlüsselt gespeichert und nie wieder angezeigt.")))
       : null,
-    state.voices?.status === "error"
+    !texts.hasSystemVoice ? null
+      : state.voices?.status === "error"
       ? el("p", { class: "muted" }, `Windows-Stimmen nicht lesbar: ${state.voices.error.message}`)
       : el("p", { class: "muted" }, windowsVoices.length > 0
         ? `Deutsche Windows-Stimmen: ${windowsVoices.map((voice) => voice.name).join(", ")}${eleven ? " (Ersatz, falls ElevenLabs ausfällt)" : ""}.`

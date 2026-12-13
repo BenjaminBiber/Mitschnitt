@@ -1,5 +1,7 @@
 // Reine Logik der Ersteinrichtung: Schritte, Weiter-Bedingungen, Texte der Claude-Prüfung und Quellenübersicht.
 
+import { systemTexts } from "./platform.js";
+
 /** Schritte nach contracts/ui-contract.md › Ersteinrichtung; „Fertig“ ist der Abschluss im letzten Schritt. */
 export const ONBOARDING_STEPS = [
   { id: "claude", title: "Claude-Konto", icon: "smart_toy" },
@@ -37,9 +39,9 @@ export function selectedCount(interests, state) {
 
 /**
  * Ob der Schritt verlassen werden darf, und wenn nicht, warum.
- * ctx: { wizard, interests, state, elevenLabsKey }
+ * ctx: { wizard, interests, state, elevenLabsKey, platform }
  */
-export function stepGate(stepId, { wizard, interests, state, elevenLabsKey } = {}) {
+export function stepGate(stepId, { wizard, interests, state, elevenLabsKey, platform } = {}) {
   switch (stepId) {
     case "claude":
       if (wizard?.checking) return { ok: false, reason: "Die Prüfung läuft noch …" };
@@ -52,7 +54,7 @@ export function stepGate(stepId, { wizard, interests, state, elevenLabsKey } = {
     }
     case "speech":
       if (wizard?.speechProvider !== "elevenlabs" || state?.elevenLabsConfigured || String(elevenLabsKey ?? "").trim() !== "") return { ok: true };
-      return { ok: false, reason: "Für ElevenLabs einen Schlüssel eingeben – oder die Windows-Stimme wählen." };
+      return { ok: false, reason: systemTexts(platform).keyMissing };
     default:
       return { ok: true };
   }

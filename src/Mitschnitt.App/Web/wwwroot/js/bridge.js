@@ -21,6 +21,45 @@ export function webviewTransport(win = globalThis.window) {
   };
 }
 
+/** Name der Empfangsfunktion, über die die Avalonia-Hülle Antworten und Ereignisse als JSON-Text zustellt. */
+export const HOST_RECEIVE = "__mitschnittReceive";
+
+/**
+ * Transport der Avalonia-Hülle (docs/plan-mac-windows.md › 4.3): Web → Host über invokeCSharpAction(JSON-Text),
+ * Host → Web über window.__mitschnittReceive(JSON-Text). invokeCSharpAction stellt das WebView bereit; es wird erst
+ * beim Senden gesucht, weil es nicht in jedem WebView vor den Modulen da ist. null ohne Fenster.
+ */
+export function hostTransport(win = globalThis.window) {
+  if (!win) {
+    return null;
+  }
+  return {
+    post: (message) => {
+      if (typeof win.invokeCSharpAction !== "function") {
+        throw new BridgeError("UNAVAILABLE", "Keine Verbindung zur App.");
+      }
+      win.invokeCSharpAction(JSON.stringify(message));
+    },
+    subscribe: (handler) => {
+      win[HOST_RECEIVE] = (text) => {
+        let message;
+        try {
+          message = typeof text === "string" ? JSON.parse(text) : text;
+        } catch (error) {
+          console.error("Nachricht der App ist kein JSON:", error);
+          return;
+        }
+        handler(message);
+      };
+    },
+  };
+}
+
+/** Wählt den Transport beim Start: WebView2 der WPF-App, wenn vorhanden, sonst die Avalonia-Hülle. */
+export function selectTransport(win = globalThis.window) {
+  return webviewTransport(win) ?? hostTransport(win);
+}
+
 /**
  * Erzeugt eine Bridge über einen Transport { post(message), subscribe(handler) }.
  * Ohne Transport schlagen Anfragen mit UNAVAILABLE fehl.
@@ -77,7 +116,13 @@ export function createBridge(transport, { timeoutMs = 30000, prefix = "r" } = {}
         if (payload !== undefined) {
           message.payload = payload;
         }
-        transport.post(message);
+        try {
+          transport.post(message);
+        } catch (error) {
+          pending.delete(id);
+          clearTimeout(timer);
+          reject(error instanceof BridgeError ? error : new BridgeError("UNAVAILABLE", "Keine Verbindung zur App."));
+        }
       });
     },
 

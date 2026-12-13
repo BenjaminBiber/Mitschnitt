@@ -1,7 +1,9 @@
 // Aufbereitung von Folgen und Themen für Karten und Detail (contracts/ui-contract.md › Folgen). Ohne DOM.
 // Inhalte stammen aus Quellen und sind Daten: Links nur mit http(s), Audio nur vom Medien-Host.
 
+// WPF-App: eigener Host für den Medienordner. Avalonia-Hülle: derselbe Ursprung wie die Seite, Pfad /media/.
 const MEDIA_ORIGIN = "https://media.mitschnitt.invalid";
+const MEDIA_PATH = "/media/";
 
 const LINK_TYPES = {
   REPO: { label: "Repository", icon: "code" },
@@ -23,12 +25,17 @@ export function safeHttpUrl(value) {
   }
 }
 
-/** Audio-URL nur unter https://media.mitschnitt.invalid/; sonst null. */
-export function safeMediaUrl(value) {
-  if (typeof value !== "string") return null;
+/**
+ * Audio-URL nur unter https://media.mitschnitt.invalid/ oder unter /media/ des eigenen Ursprungs (pageOrigin,
+ * Standard: Ursprung der Seite); sonst null. Relative Adressen werden gegen den eigenen Ursprung aufgelöst.
+ */
+export function safeMediaUrl(value, pageOrigin = globalThis.location?.origin) {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const own = typeof pageOrigin === "string" && /^https?:\/\//.test(pageOrigin) ? pageOrigin : null;
   try {
-    const url = new URL(value);
-    return url.origin === MEDIA_ORIGIN && url.pathname.length > 1 ? url.href : null;
+    const url = own ? new URL(value, own) : new URL(value);
+    if (url.origin === MEDIA_ORIGIN) return url.pathname.length > 1 ? url.href : null;
+    return own && url.origin === own && url.pathname.startsWith(MEDIA_PATH) && url.pathname.length > MEDIA_PATH.length ? url.href : null;
   } catch {
     return null;
   }

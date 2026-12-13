@@ -1,5 +1,5 @@
 // Einstieg der Oberfläche: Kopfleiste mit Bereichen, Statuszeile, Router, Bridge und Ansichten. Bereiche ohne Ansicht zeigen einen Platzhalter.
-import { createBridge, webviewTransport } from "./bridge.js";
+import { createBridge, selectTransport } from "./bridge.js";
 import { createRouter, TABS, buildRoute } from "./router.js";
 import { createStore, idle, loadInto } from "./state.js";
 import { el, emptyState, loadingState, errorState } from "./ui.js";
@@ -30,7 +30,7 @@ const VIEWS = {
 };
 const NOTICE_MS = 6000;
 
-const bridge = createBridge(webviewTransport(window));
+const bridge = createBridge(selectTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   projects: idle(),
