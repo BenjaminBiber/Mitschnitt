@@ -38,7 +38,10 @@ ClaudeOutcome  { Kind (Ok | SchemaError | Auth | NotInstalled | UsageLimit | Tim
 - Umgebung: geerbte Umgebung **ohne** alle `ANTHROPIC_*` (u. a. `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`), alle `CLAUDE_CODE_USE_*` (Bedrock, Vertex, Foundry und
   künftige Anbieter) und `AWS_BEARER_TOKEN_BEDROCK`; `CLAUDE_CONFIG_DIR`
-  = `<profilordner>` bei MCACC-Profil (`~/.mcacc/profiles/<name>/claude`), sonst entfernt.
+  = `<profilordner>` bei MCACC-Profil (`~/.mcacc/profiles/<name>/claude`), sonst entfernt. macOS: Den `PATH`
+  ergänzen die Verzeichnisse aus dem `PATH` der Anmelde-Shell (`$SHELL -l -c`, ohne `SHELL` die zsh, Frist 5 s,
+  einmal je Start gelesen; `IClaudePathSource`), damit `claude` und seine Laufzeit auch beim Start aus dem Finder
+  oder einem LaunchAgent gefunden werden.
 - stdin: der Prompt (UTF-8), danach schließen. stdout/stderr vollständig asynchron lesen.
 
 ## Argumente (fest, Reihenfolge egal)

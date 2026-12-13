@@ -50,6 +50,29 @@ public class ClaudeEnvironmentTests
         Assert.False(env.ContainsKey("ANTHROPIC_API_KEY"));
     }
 
+    [Fact]
+    public void PATH_wird_um_fehlende_Verzeichnisse_ergaenzt()
+    {
+        var env = new Dictionary<string, string?> { ["PATH"] = "/usr/bin:/bin" };
+
+        ClaudeEnvironment.AppendPath(env, ["/opt/homebrew/bin", "/usr/bin", "", "/Users/b/.local/bin"], ':');
+
+        Assert.Equal("/usr/bin:/bin:/opt/homebrew/bin:/Users/b/.local/bin", env["PATH"]);
+    }
+
+    [Fact]
+    public void PATH_entsteht_wenn_er_fehlt_und_bleibt_ohne_Zusatz_gleich()
+    {
+        var empty = new Dictionary<string, string?>();
+        ClaudeEnvironment.AppendPath(empty, ["/a"], ':');
+        Assert.Equal("/a", empty["PATH"]);
+
+        var windows = new Dictionary<string, string?> { ["Path"] = @"C:in" };
+        ClaudeEnvironment.AppendPath(windows, [], ';');
+        Assert.Equal(@"C:in", windows["Path"]);
+        Assert.Single(windows);
+    }
+
     private static Dictionary<string, string?> Environment()
     {
         var env = new Dictionary<string, string?>

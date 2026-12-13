@@ -3,6 +3,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Microsoft.Extensions.Logging;
+using Mitschnitt.Desktop.Services;
 using Mitschnitt.Host.Content;
 
 namespace Mitschnitt.Desktop.Shell;
@@ -20,8 +21,11 @@ public sealed class MainWindow : Window
     private bool _loading;
     private bool _allowClose;
 
-    public MainWindow(WebViewBridge bridge, IContentSource content, ILogger<MainWindow> logger)
+    private readonly DesktopAppLifetime _lifetime;
+
+    public MainWindow(WebViewBridge bridge, IContentSource content, DesktopAppLifetime lifetime, ILogger<MainWindow> logger)
     {
+        _lifetime = lifetime;
         _bridge = bridge;
         _content = content;
         _logger = logger;
@@ -49,7 +53,7 @@ public sealed class MainWindow : Window
         if (!_allowClose && !e.IsProgrammatic)
         {
             e.Cancel = true;
-            Hide();
+            _lifetime.HideWindow();
         }
 
         base.OnClosing(e);

@@ -183,7 +183,9 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   minütlich und nach `PowerModeChanged`/Anmeldung. Beim App-Start: Ist der jüngste vergangene Termin
   ohne zugehörigen Lauf, startet genau ein Nachhol-Lauf (FR-034); das Sammelfenster reicht vom Ende
   des letzten Laufs bis jetzt, begrenzt durch das Aktualitätsfenster. Läufe starten unabhängig von
-  der Stromquelle. Autostart über `HKCU\…\Run` (abschaltbar).
+  der Stromquelle. Autostart über `HKCU\…\Run` (abschaltbar); macOS: LaunchAgent
+  `~/Library/LaunchAgents/de.benjaminbiber.mitschnitt.plist` mit `--background`, nur aus einem installierten Bündel.
+  Der Autostart wird beim Start und beim Speichern der Einstellungen angewandt.
 - **Alternatives considered**: Windows-Aufgabenplanung mit Wecken (Nutzer hat Nachholen gewählt).
 
 ## R12 – Einstellungen und Geheimnisse

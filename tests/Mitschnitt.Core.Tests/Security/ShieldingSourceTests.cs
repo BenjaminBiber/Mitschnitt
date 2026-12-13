@@ -18,6 +18,7 @@ public class ShieldingSourceTests
     [
         "src/Mitschnitt.Core/Claude/SystemClaudeProcessStarter.cs",
         "src/Mitschnitt.App/Web/WebViewHost.cs",
+        "src/Mitschnitt.Platform/MacOS/SystemProcessRunner.cs",
         "src/Mitschnitt.Platform/Windows/ExplorerFileRevealer.cs",
     ];
 

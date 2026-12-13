@@ -7,6 +7,20 @@ namespace Mitschnitt.Core.Claude;
 public sealed class SystemClaudeProcessStarter : IClaudeProcessStarter
 {
     private static readonly Encoding _utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    private readonly IClaudePathSource _path;
+
+    /// <summary>Ohne zusätzliche PATH-Verzeichnisse.</summary>
+    public SystemClaudeProcessStarter()
+        : this(new NoClaudePathSource())
+    {
+    }
+
+    /// <summary>Hängt die Verzeichnisse aus <paramref name="path"/> an den PATH des Kindprozesses an.</summary>
+    public SystemClaudeProcessStarter(IClaudePathSource path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        _path = path;
+    }
 
     /// <inheritdoc />
     public IClaudeProcess Start(ClaudeProcessStartInfo startInfo)
@@ -30,6 +44,7 @@ public sealed class SystemClaudeProcessStarter : IClaudeProcessStarter
         }
 
         ClaudeEnvironment.Apply(psi.Environment, startInfo.Profile);
+        ClaudeEnvironment.AppendPath(psi.Environment, _path.Directories(), Path.PathSeparator);
         var process = Process.Start(psi) ?? throw new InvalidOperationException("claude-Prozess wurde nicht gestartet.");
         return new SystemClaudeProcess(process);
     }

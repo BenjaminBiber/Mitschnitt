@@ -19,6 +19,28 @@ public static class ClaudeEnvironment
     /// <summary>Name der Variablen für den Profilordner.</summary>
     public const string ConfigDirVariable = "CLAUDE_CONFIG_DIR";
 
+    /// <summary>
+    /// Hängt <paramref name="directories"/> hinten an <c>PATH</c> an, soweit sie dort noch fehlen; so findet
+    /// <c>claude</c> auch beim Start aus dem Finder oder einem LaunchAgent seine Laufzeit (z. B. <c>node</c>).
+    /// </summary>
+    public static void AppendPath(IDictionary<string, string?> environment, IEnumerable<string> directories, char separator)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(directories);
+        var key = environment.Keys.FirstOrDefault(name => name.Equals("PATH", StringComparison.OrdinalIgnoreCase)) ?? "PATH";
+        var current = environment.TryGetValue(key, out var value) ? value ?? string.Empty : string.Empty;
+        var parts = current.Split(separator, StringSplitOptions.RemoveEmptyEntries).ToList();
+        foreach (var directory in directories)
+        {
+            if (!string.IsNullOrWhiteSpace(directory) && !parts.Contains(directory, StringComparer.Ordinal))
+            {
+                parts.Add(directory);
+            }
+        }
+
+        environment[key] = string.Join(separator, parts);
+    }
+
     /// <summary>Entfernt Schlüssel-Variablen und setzt bzw. entfernt <c>CLAUDE_CONFIG_DIR</c> je nach Profil.</summary>
     public static void Apply(IDictionary<string, string?> environment, ClaudeProfile profile)
     {

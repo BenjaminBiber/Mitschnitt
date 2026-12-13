@@ -66,6 +66,10 @@ erzeugen“).
 | Blockiert (sonst) | „Lauf nicht möglich: <Ursache>“ (z. B. Claude fehlt, Hauptschalter aus) | Lauf |
 | Limit 80 % | „ElevenLabs: 82 % des Monatslimits verbraucht“ bzw. „X (API): …“; einmal je Monat und Dienst | Verbrauch |
 
+macOS (Avalonia-Hülle): Benachrichtigungen über `osascript` (`display notification`, Titel „Mitschnitt“, Anlass als
+Untertitel) ohne Klickziel; ein Klick öffnet nur die Mitteilungszentrale. Ohne Fenster verschwindet das Dock-Symbol,
+das Symbol in der Menüleiste bleibt; ein Klick darauf öffnet immer das Menü.
+
 „Lauf erneut anstoßen“ (`run.retry`): Knopf in der Laufansicht und in den Übersicht-Kacheln bei pausiertem, abgebrochenem
 oder blockiertem Lauf.
 
