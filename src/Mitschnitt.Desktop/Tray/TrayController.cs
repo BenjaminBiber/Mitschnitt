@@ -61,7 +61,11 @@ public sealed class TrayController : IDisposable
     public void Start(Application app)
     {
         _icon = new TrayIcon { ToolTipText = "Mitschnitt", Menu = _menu, IsVisible = true };
-        if (!OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsMacOS())
+        {
+            MacOSProperties.SetIsTemplateIcon(_icon, true);
+        }
+        else
         {
             // Auf dem Mac öffnet ein Klick immer das Menü; unter Windows öffnet der Linksklick das Fenster.
             _icon.Clicked += (_, _) => _lifetime.ShowWindow();

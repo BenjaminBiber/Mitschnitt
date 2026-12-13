@@ -31,7 +31,7 @@
 
   <ItemGroup>
     <!-- Symbolzustände aus der WPF-App (tools/icons/build-icons.mjs). -->
-    <AvaloniaResource Include="..\Mitschnitt.App\Assets\tray-*.ico;..\Mitschnitt.App\Assets\app.ico" Link="Assets\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\Mitschnitt.App\Assets\tray-*.ico;..\Mitschnitt.App\Assets\menubar-*.png;..\Mitschnitt.App\Assets\app.ico" Link="Assets\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

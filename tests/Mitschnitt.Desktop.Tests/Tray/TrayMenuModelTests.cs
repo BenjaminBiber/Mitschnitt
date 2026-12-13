@@ -62,13 +62,14 @@ public sealed class TrayMenuModelTests
     }
 
     [Theory]
-    [InlineData(TrayIconState.Normal, "tray-normal.ico")]
-    [InlineData(TrayIconState.Running, "tray-running.ico")]
-    [InlineData(TrayIconState.Error, "tray-error.ico")]
-    [InlineData(TrayIconState.Disabled, "tray-disabled.ico")]
-    public void Symbol_je_Zustand(TrayIconState state, string file)
+    [InlineData(TrayIconState.Normal, "tray-normal.ico", "menubar-normal.png")]
+    [InlineData(TrayIconState.Running, "tray-running.ico", "menubar-running.png")]
+    [InlineData(TrayIconState.Error, "tray-error.ico", "menubar-error.png")]
+    [InlineData(TrayIconState.Disabled, "tray-disabled.ico", "menubar-disabled.png")]
+    public void Symbol_je_Zustand(TrayIconState state, string tray, string menuBar)
     {
-        Assert.Equal(file, TrayMenuModel.IconFile(state));
+        Assert.Equal(tray, TrayMenuModel.IconFile(state, menuBar: false));
+        Assert.Equal(menuBar, TrayMenuModel.IconFile(state, menuBar: true));
     }
 
     [Fact]
@@ -76,8 +77,12 @@ public sealed class TrayMenuModelTests
     {
         foreach (var state in Enum.GetValues<TrayIconState>())
         {
-            var file = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Mitschnitt.App", "Assets", TrayMenuModel.IconFile(state));
-            Assert.True(File.Exists(file), $"{TrayMenuModel.IconFile(state)} fehlt.");
+            foreach (var menuBar in new[] { false, true })
+            {
+                var name = TrayMenuModel.IconFile(state, menuBar);
+                var file = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Mitschnitt.App", "Assets", name);
+                Assert.True(File.Exists(file), $"{name} fehlt.");
+            }
         }
     }
 }

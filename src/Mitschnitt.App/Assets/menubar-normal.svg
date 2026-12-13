@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 64 64">
+  <!-- Menüleiste (macOS, Vorlage: nur die Deckung zählt, das System färbt): Spule mit Band. -->
+  <circle cx="28" cy="28" r="20" fill="#000"/>
+  <rect x="28" y="40" width="36" height="8" fill="#000"/>
+  <circle cx="28" cy="28" r="8" fill="none"/>
+  <circle cx="28" cy="28" r="3" fill="#000"/>
+</svg>

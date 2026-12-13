@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 64 64">
+  <!-- Menüleiste „Lauf aktiv“: Spule mit Aufnahmepunkt oben rechts. -->
+  <circle cx="28" cy="28" r="20" fill="#000"/>
+  <rect x="28" y="40" width="36" height="8" fill="#000"/>
+  <circle cx="28" cy="28" r="8" fill="none"/>
+  <circle cx="28" cy="28" r="3" fill="#000"/>
+  <circle cx="54" cy="14" r="10" fill="none"/>
+  <circle cx="54" cy="14" r="7" fill="#000"/>
+</svg>

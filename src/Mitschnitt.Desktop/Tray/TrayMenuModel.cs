@@ -30,11 +30,18 @@ public static class TrayMenuModel
     }
 
     /// <summary>Name der Symboldatei unter <c>Assets/</c> für den Zustand.</summary>
-    public static string IconFile(TrayIconState state) => state switch
+    public static string IconFile(TrayIconState state) => IconFile(state, OperatingSystem.IsMacOS());
+
+    /// <summary>Unter Windows das farbige ICO, auf dem Mac die schwarze Vorlage, die das System der Menüleiste anpasst.</summary>
+    public static string IconFile(TrayIconState state, bool menuBar)
     {
-        TrayIconState.Running => "tray-running.ico",
-        TrayIconState.Error => "tray-error.ico",
-        TrayIconState.Disabled => "tray-disabled.ico",
-        _ => "tray-normal.ico",
-    };
+        var name = state switch
+        {
+            TrayIconState.Running => "running",
+            TrayIconState.Error => "error",
+            TrayIconState.Disabled => "disabled",
+            _ => "normal",
+        };
+        return menuBar ? $"menubar-{name}.png" : $"tray-{name}.ico";
+    }
 }

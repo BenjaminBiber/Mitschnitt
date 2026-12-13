@@ -1,7 +1,8 @@
 name: Release
 
-# Baut ein Velopack-Release, sobald <Version> in Directory.Build.props auf main steigt.
-# Existiert das Tag v<Version> schon, endet der Lauf ohne Release.
+# Baut ein Velopack-Release für Windows (x64) und macOS (Apple Silicon), sobald <Version> in
+# Directory.Build.props auf main steigt. Existiert das Tag v<Version> schon, endet der Lauf ohne Release.
+# Veröffentlicht wird erst, wenn beide Systeme gebaut sind, in einem gemeinsamen Release (docs/plan-mac-windows.md › 7.2).
 on:
   push:
     branches: [main]
@@ -14,12 +15,15 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  REPO_URL: https://github.com/${{ github.repository }}
+
 jobs:
-  release:
-    runs-on: windows-latest
-    env:
-      REPO_URL: https://github.com/${{ github.repository }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      exists: ${{ steps.version.outputs.exists }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,22 +44,8 @@ jobs:
             "exists=false" >> $env:GITHUB_OUTPUT
           }
 
-      - uses: actions/setup-dotnet@v4
-        if: steps.version.outputs.exists == 'false'
-        with:
-          dotnet-version: 10.0.x
-
-      - name: dotnet publish
-        if: steps.version.outputs.exists == 'false'
-        run: dotnet publish src/Mitschnitt.App -c Release -r win-x64 --self-contained -o publish
-
-      - name: vpk installieren
-        if: steps.version.outputs.exists == 'false'
-        run: dotnet tool install -g vpk
-
       - name: Release-Notes
         if: steps.version.outputs.exists == 'false'
-        id: notes
         shell: pwsh
         run: |
           $version = '${{ steps.version.outputs.version }}'
@@ -65,31 +55,121 @@ jobs:
               Where-Object { $_ -match "^\[?v?$([regex]::Escape($version))\b" } | Select-Object -First 1
             if ($section) { $notes = ($section -split "`n", 2)[1].Trim() }
           }
-          if ($notes) {
-            Set-Content -Path release-notes.md -Value $notes -Encoding utf8
-            "file=release-notes.md" >> $env:GITHUB_OUTPUT
-          } else {
-            "file=" >> $env:GITHUB_OUTPUT
-          }
+          New-Item -ItemType Directory -Force notes | Out-Null
+          Set-Content -Path notes/release-notes.md -Value $notes -Encoding utf8
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          name: release-notes
+          path: notes/release-notes.md
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: notes
+
+      # Bis zur Umstellung (Schritt 8) liefert Windows weiter die WPF-App aus.
+      - name: dotnet publish
+        run: dotnet publish src/Mitschnitt.App -c Release -r win-x64 --self-contained -o publish
+
+      - name: vpk installieren
+        run: dotnet tool install -g vpk
 
       - name: vpk download github
-        if: steps.version.outputs.exists == 'false'
-        run: vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN -o Releases
+        run: vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --channel win -o Releases
 
       - name: vpk pack
-        if: steps.version.outputs.exists == 'false'
         shell: pwsh
         run: |
           $extraArgs = @()
-          if ('${{ steps.notes.outputs.file }}') { $extraArgs += @('--releaseNotes', '${{ steps.notes.outputs.file }}') }
-          if (Test-Path src/Mitschnitt.App/Assets/app.ico) { $extraArgs += @('--icon', 'src/Mitschnitt.App/Assets/app.ico') }
-          vpk pack --packId Mitschnitt --packTitle "Mitschnitt" --packVersion ${{ steps.version.outputs.version }} `
+          if ((Get-Item notes/release-notes.md).Length -gt 3) { $extraArgs += @('--releaseNotes', 'notes/release-notes.md') }
+          vpk pack --packId Mitschnitt --packTitle "Mitschnitt" --packVersion ${{ needs.prepare.outputs.version }} `
             --packDir publish --mainExe Mitschnitt.exe --framework webview2 `
+            --icon src/Mitschnitt.App/Assets/app.ico --channel win `
             -o Releases @extraArgs
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: releases-win
+          path: Releases/
+
+  macos:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: notes
+
+      - name: vpk installieren
+        run: dotnet tool install -g vpk
+
+      - name: vpk download github
+        run: vpk download github --repoUrl "$REPO_URL" --token "$GH_TOKEN" --channel osx-arm64 -o Releases
+
+      # Ohne Apple-Developer-Konto ad hoc signiert (F1); MAC_SIGN_APP_IDENTITY bleibt leer.
+      - name: Bündel bauen, signieren und packen
+        run: |
+          notes=()
+          if [ "$(wc -c < notes/release-notes.md)" -gt 3 ]; then notes=(--release-notes notes/release-notes.md); fi
+          ./scripts/build-macos.sh --version "${{ needs.prepare.outputs.version }}" --releases Releases "${notes[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: releases-osx-arm64
+          path: Releases/
+
+  publish:
+    needs: [prepare, windows, macos]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: vpk installieren
+        run: dotnet tool install -g vpk
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: releases-win
+          path: Releases-win
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: releases-osx-arm64
+          path: Releases-osx
+
       - name: vpk upload github
-        if: steps.version.outputs.exists == 'false'
-        run: >
-          vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN -o Releases
-          --publish --tag v${{ steps.version.outputs.version }}
-          --releaseName "Mitschnitt ${{ steps.version.outputs.version }}"
+        run: |
+          version="${{ needs.prepare.outputs.version }}"
+          vpk upload github --repoUrl "$REPO_URL" --token "$GH_TOKEN" -o Releases-win --channel win \
+            --merge --tag "v$version" --releaseName "Mitschnitt $version"
+          vpk upload github --repoUrl "$REPO_URL" --token "$GH_TOKEN" -o Releases-osx --channel osx-arm64 \
+            --merge --publish --tag "v$version" --releaseName "Mitschnitt $version"
