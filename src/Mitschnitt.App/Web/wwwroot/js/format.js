@@ -10,20 +10,34 @@ function toDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * Teile eines Datums in deutscher Schreibweise. Zusammengesetzt wird selbst, weil Chromium und WebKit
+ * verschiedene Trennzeichen setzen („So., 13.12.2026“ gegen „So. 13.12.2026“, plan-mac-windows.md › 12.2).
+ */
+function dateParts(date, timeZone, withTime) {
+  const options = { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone };
+  if (withTime) {
+    Object.assign(options, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  }
+  const parts = Object.fromEntries(new Intl.DateTimeFormat(LOCALE, options).formatToParts(date).map((part) => [part.type, part.value]));
+  const weekday = parts.weekday.endsWith(".") ? parts.weekday : `${parts.weekday}.`;
+  return { ...parts, weekday };
+}
+
 /** "Di., 10.12.2026" */
 export function formatDate(value, { timeZone } = {}) {
   const date = toDate(value);
   if (!date) return "–";
-  return new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone }).format(date);
+  const p = dateParts(date, timeZone, false);
+  return `${p.weekday}, ${p.day}.${p.month}.${p.year}`;
 }
 
 /** "Di., 10.12.2026, 06:00" */
 export function formatDateTime(value, { timeZone } = {}) {
   const date = toDate(value);
   if (!date) return "–";
-  return new Intl.DateTimeFormat(LOCALE, {
-    weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone,
-  }).format(date);
+  const p = dateParts(date, timeZone, true);
+  return `${p.weekday}, ${p.day}.${p.month}.${p.year}, ${p.hour}:${p.minute}`;
 }
 
 /** Sekunden als "6:12" bzw. "1:02:03". */

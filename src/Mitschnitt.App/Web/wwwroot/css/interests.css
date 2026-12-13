@@ -12,7 +12,7 @@
 .interest-tile--on{background:var(--ink);color:var(--paper)}
 .interest-tile--on:hover{box-shadow:4px 4px 0 var(--orange)}
 .interest-tile__head{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:1.2}
-.interest-tile__name{min-width:0;overflow-wrap:anywhere;hyphens:auto}
+.interest-tile__name{min-width:0;overflow-wrap:anywhere;hyphens:manual}
 /* Kästchen mit Haken aus dem eigenen Zeichenvorrat */
 .interest-tile__mark{flex:none;display:grid;place-items:center;width:16px;height:16px;border:var(--line) solid currentColor;transition:background-color .14s,border-color .14s}
 .interest-tile__mark svg{width:11px;height:11px;opacity:0}
