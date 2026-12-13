@@ -205,6 +205,12 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   Schrift Archivo; Kopfleiste mit Bereichen, Statuszeile, Folgen als Kassetten-Archiv mit Deck), siehe
   [contracts/ui-contract.md](contracts/ui-contract.md); Archivo und Material Icons als gebündelte Schriften. Benachrichtigungen über H.NotifyIcon (`ShowNotification`), Klick öffnet die
   betroffene Folge bzw. den Lauf. Fenster schließen = verstecken; Beenden nur über das Tray-Menü.
+- **Ergänzung (Avalonia-Hülle, docs/plan-mac-windows.md)**: `Mitschnitt.Desktop` zeigt dieselbe Oberfläche in
+  einem `NativeWebView` (WKWebView auf dem Mac, WebView2 unter Windows). Weil WKWebView keine Ordnerzuordnung
+  kennt, liefert `LocalContentServer` (`Mitschnitt.Content`) `wwwroot` und Medien aus: nur `127.0.0.1`, Zufallsport,
+  Zugangsschlüssel als Cookie, nur GET/HEAD, Host-Kopf geprüft; gestartet erst beim ersten Zeigen des Fensters.
+  Die Bridge läuft über `invokeCSharpAction` bzw. `window.__mitschnittReceive`. Endet der Dienst-Host (SIGTERM,
+  Abmelden), endet auch die Fensterschleife und umgekehrt.
 - **Alternatives considered**: Native WPF-Oberfläche (mehr Aufwand für Karten/Player, keine
   Wiederverwendung der Gestaltung); Windows-App-SDK-Toasts (Paketierung/AUMID-Aufwand).
 

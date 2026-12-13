@@ -26,6 +26,9 @@ Die Schriften werden mit der App ausgeliefert und nicht zur Laufzeit von einem C
 | Serilog, Serilog.Extensions.Logging | Apache License 2.0 | Logging |
 | Serilog.Sinks.File | Apache License 2.0 | Logging in Dateien |
 | [Velopack](https://velopack.io) | MIT | Installer und Auto-Update |
+| [Avalonia](https://avaloniaui.net/), Avalonia.Desktop, Avalonia.Themes.Fluent | MIT | Desktop (Avalonia-Hülle), Fenster und Symbol im Infobereich bzw. in der Menüleiste |
+| Avalonia.Controls.WebView | MIT | Desktop, eingebettete Oberfläche (WKWebView bzw. WebView2) |
+| Microsoft.AspNetCore.App (Kestrel, Teil von .NET) | MIT | Content, lokaler Server für die Oberfläche der Avalonia-Hülle |
 | xunit.v3 | Apache License 2.0 | nur Tests |
 | Microsoft.NET.Test.Sdk | MIT | nur Tests |
 | Microsoft.Extensions.TimeProvider.Testing | MIT | nur Tests |

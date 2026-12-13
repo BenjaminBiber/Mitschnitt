@@ -41,7 +41,7 @@ App baut einen gefilterten Lese-Schnappschuss (R4). Vertont wird über eine aust
 
 **Performance Goals**: Lauf mit 6 Themen ≤ 45 min (Vorlauf 60 min); Fenster öffnet ≤ 1 s; Folge spielt ≤ 3 s nach dem Öffnen (SC-014); Oberfläche bleibt während eines Laufs reaktionsfähig (Pipeline nie auf dem UI-Thread)
 
-**Constraints**: Kein offener Port (Medien über WebView2-Virtual-Host-Mapping); keine Telemetrie; keine CDN-Abhängigkeit; kein Anthropic-API-Schlüssel; `claude` ohne Bash/Write/Edit/MCP/Hooks; Projektordner nie direkt lesbar für Claude; ElevenLabs- und X-Limits hart; < 250 MB RAM im Leerlauf (App + WebView2)
+**Constraints**: Kein von außen erreichbarer Port (WPF: Medien über WebView2-Virtual-Host-Mapping; Avalonia-Hülle: Server nur auf `127.0.0.1` mit Zugangsschlüssel); keine Telemetrie; keine CDN-Abhängigkeit; kein Anthropic-API-Schlüssel; `claude` ohne Bash/Write/Edit/MCP/Hooks; Projektordner nie direkt lesbar für Claude; ElevenLabs- und X-Limits hart; < 250 MB RAM im Leerlauf (App + WebView2)
 
 **Scale/Scope**: 1 Nutzer; ~9 Folgen/Monat; ~200–500 Fundstücke je Lauf; ≤ 20 Projekte; 8 Oberflächenbereiche + Ersteinrichtung; ~11 Pipeline-Schritte; ~10 Prompts
 
@@ -135,7 +135,18 @@ src/
 ├── Mitschnitt.Platform/              # net10.0 und net10.0-windows10.0.19041.0 – alle Zugriffe auf das Betriebssystem
 │   ├── Windows/                    # DpapiSecretStore, WindowsSpeechSynthesizer/WindowsSystemVoice, MediaFoundationAudioEncoder,
 │   │                               # RegistryRunKeyStore/RunKeyLoginItem, PowerEvents, ExplorerFileRevealer (nur Windows-Ziel)
+│   ├── MacOS/                      # vorläufig DevelopmentSecretStore (Schlüssel als Datei, bis zum Schlüsselbund)
+│   ├── Common/                     # NoPowerEvents, LogNotifier, NoLoginItem, UnavailableFileRevealer (Ersatz ohne Systemweg)
 │   └── Updates/                    # UpdateService (Velopack + GithubSource)
+│
+├── Mitschnitt.Desktop/               # Avalonia-Hülle, AssemblyName Mitschnitt; unter Windows Windows-Ziel, sonst net10.0
+│   ├── Program.cs                  # Velopack, Single-Instance, Generic Host, Avalonia; Host-Ende ⇄ App-Ende verknüpft
+│   ├── App.cs                      # Lebenslauf nach MCACC: Symbol, Fenster kommt und geht, Befehle zweiter Starts
+│   ├── Composition/                # DesktopServices.AddMitschnittDesktop: Hülle und Plattformdienste je System
+│   ├── Shell/                      # MainWindow (NativeWebView), WebViewBridge, ConfirmDialog
+│   ├── Services/                   # DesktopAppLifetime, AvaloniaFolderPicker, AvaloniaUiEvents
+│   └── Tray/                       # TrayMenuModel (getestet), TrayController; Symbole aus Mitschnitt.App/Assets
+│                                   # wwwroot wird aus Mitschnitt.App/Web/wwwroot in die Ausgabe kopiert
 │
 └── Mitschnitt.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName Mitschnitt
     ├── Program.cs                  # VelopackApp.Build().Run(); Single-Instance; Generic Host; App.Run()
@@ -159,7 +170,8 @@ src/
 tests/
 ├── Mitschnitt.Core.Tests/            # xUnit v3, Fakes: FakeClaudeRunner, FakeHttpHandler, FakeSpeech, FakeTimeProvider
 ├── Mitschnitt.Host.Tests/            # Zusammenbau der Dienste mit Attrappen, Handler, lokaler Server gegen echten Kestrel
-└── Mitschnitt.Platform.Tests/        # unter Windows: DPAPI-Entropie; auf dem Mac: macOS-Teil
+├── Mitschnitt.Platform.Tests/        # unter Windows: DPAPI-Entropie; auf dem Mac: macOS-Teil
+└── Mitschnitt.Desktop.Tests/         # Tray-Menümodell, Bridge-Skript, Zusammenbau der Hülle
 
 .github/workflows/
 ├── build.yml                       # push/PR, Matrix Windows und macOS: restore, build, dotnet test, node --test
@@ -172,7 +184,8 @@ README.md  LICENSE (MIT)  CHANGELOG.md  CLAUDE.md  SECURITY.md  THIRD-PARTY-NOTI
 der Aufruf des `claude`-Prozesses, der hinter `IClaudeRunner` steht und in Tests durch einen Fake ersetzt wird.
 `Mitschnitt.Host` verdrahtet die Fachdienste, Hosted Services und Bridge-Handler ohne Bezug zu einer Hülle;
 `Mitschnitt.Platform` enthält die systemabhängigen Implementierungen (DPAPI, Windows-Stimme, MP3-Encoder,
-Autostart, Updates). `Mitschnitt.App` (WPF) enthält nur noch Tray, Fenster und WebView-Host. Plan für macOS:
+Autostart, Updates). `Mitschnitt.App` (WPF) enthält nur noch Tray, Fenster und WebView-Host; `Mitschnitt.Desktop` ist die
+Avalonia-Hülle für macOS (und später Windows) mit derselben Oberfläche. Plan für macOS:
 `docs/plan-mac-windows.md`. Die Web-Oberfläche hat reine Logikmodule, die mit `node --test` laufen.
 
 ## Architektur-Überblick

@@ -27,7 +27,9 @@ Es gibt keine Telemetrie und kein Konto bei Mitschnitt. Daten, Medien und Logs l
 `%AppData%\Mitschnitt` (MP3-Kopien zusätzlich im vom Nutzer gewählten Ordner). Netzwerkzugriffe
 gehen nur zu den konfigurierten Quellen, zu den Diensten, die der Nutzer einrichtet (ElevenLabs,
 X-API), zu den Seiten, die der Claude-Prozess für die Recherche liest, und zur Update-Quelle.
-Die App öffnet keinen Netzwerk-Port. Geheimnisse (API-Schlüssel) werden mit DPAPI für den
+Die App öffnet keinen von außen erreichbaren Netzwerk-Port. Einzige Ausnahme ist die Avalonia-Hülle
+(macOS): Sie liefert die Oberfläche über einen Server nur auf `127.0.0.1` aus, mit Zufallsport, Zugangsschlüssel
+und erst, wenn das Fenster das erste Mal gezeigt wird. Geheimnisse (API-Schlüssel) werden mit DPAPI für den
 Windows-Benutzer verschlüsselt gespeichert und nie geloggt. Web-Bibliotheken, Schriften und
 Icons werden mitgeliefert, nicht zur Laufzeit von einem CDN geladen.
 
@@ -79,4 +81,4 @@ im Abschnitt „Constitution Check“, ob er die Prinzipien I–VI einhält; Abw
 begründet. Änderungen an der Constitution werden versioniert (SemVer: MAJOR = Prinzip entfernt
 oder grundlegend geändert, MINOR = Prinzip oder Abschnitt hinzugefügt, PATCH = Klarstellung).
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10
+**Version**: 1.1.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-13

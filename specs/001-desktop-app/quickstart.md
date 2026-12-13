@@ -40,7 +40,7 @@ den Ordner umbenennen.
 | V15 | Hauptschalter aus, Termin erreicht | Kein Lauf; Archiv/Player nutzbar |
 | V16 | Daumen runter auf alle Themen eines Interesses, zwei Läufe | Gewicht sinkt; Bereich seltener |
 | V17 | Bewertung ändern (hoch → runter) | Alte Wirkung zurückgenommen, letzte gilt |
-| V18 | Prozessliste während eines Laufs (Process Explorer) | Nur `claude`-Kindprozesse, keine von Quellen/Projekten gestarteten Programme (SC-011); kein lauschender Port (`netstat -ano`) |
+| V18 | Prozessliste während eines Laufs (Process Explorer) | Nur `claude`-Kindprozesse, keine von Quellen/Projekten gestarteten Programme (SC-011); kein lauschender Port (`netstat -ano`); Avalonia-Hülle (macOS): nur `127.0.0.1:<Zufallsport>` und erst nach dem ersten Zeigen des Fensters (`lsof -nP -iTCP -sTCP:LISTEN`) |
 | V19 | Release: `Version` in `Directory.Build.props` erhöhen, nach `main` | GitHub Actions baut, Velopack-Release erscheint; installierte App aktualisiert sich |
 
 ## Prüfprotokoll V2 und V18 (T050, 2026-12-10, `claude` 2.1.302)

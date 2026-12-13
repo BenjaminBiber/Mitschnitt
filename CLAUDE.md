@@ -24,6 +24,13 @@ node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"
 dotnet run --project src/Mitschnitt.App
 ```
 
+Avalonia-Hülle (macOS, später auch Windows; `docs/plan-mac-windows.md`), beim Entwickeln mit eigenem Datenordner
+und ausgeschaltetem Hauptschalter (`{"enabled": false}` in dessen `settings.json`), sonst startet ein Nachhol-Lauf:
+
+```bash
+MITSCHNITT_DATA_DIR=/tmp/mitschnitt-dev dotnet run --project src/Mitschnitt.Desktop
+```
+
 ## Regeln
 
 - .NET 10 (`net10.0` / `net10.0-windows10.0.19041.0`), C# mit Nullable, Warnungen sind Fehler.

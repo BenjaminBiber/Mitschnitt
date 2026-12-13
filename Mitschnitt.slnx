@@ -3,11 +3,13 @@
     <Project Path="src/Mitschnitt.App/Mitschnitt.App.csproj" />
     <Project Path="src/Mitschnitt.Content/Mitschnitt.Content.csproj" />
     <Project Path="src/Mitschnitt.Core/Mitschnitt.Core.csproj" />
+    <Project Path="src/Mitschnitt.Desktop/Mitschnitt.Desktop.csproj" />
     <Project Path="src/Mitschnitt.Host/Mitschnitt.Host.csproj" />
     <Project Path="src/Mitschnitt.Platform/Mitschnitt.Platform.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Mitschnitt.Core.Tests/Mitschnitt.Core.Tests.csproj" />
+    <Project Path="tests/Mitschnitt.Desktop.Tests/Mitschnitt.Desktop.Tests.csproj" />
     <Project Path="tests/Mitschnitt.Host.Tests/Mitschnitt.Host.Tests.csproj" />
     <Project Path="tests/Mitschnitt.Platform.Tests/Mitschnitt.Platform.Tests.csproj" />
   </Folder>

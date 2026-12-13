@@ -24,6 +24,9 @@ public sealed class LocalContentServer : IContentSource
     /// <summary>Name von Cookie und Adressparameter mit dem Kennzeichen.</summary>
     public const string TokenName = "k";
 
+    // Ein WebView hält Verbindungen offen; ohne Frist wartet Kestrel darauf bis zur Abschaltfrist des Hosts (30 s).
+    private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(2);
+
     private const string MediaPrefix = "/media/";
 
     private readonly string _wwwRoot;
@@ -106,13 +109,14 @@ public sealed class LocalContentServer : IContentSource
         }
     }
 
-    /// <summary>Hält den Server an.</summary>
+    /// <summary>Hält den Server an; offene Verbindungen des WebViews werden nach kurzer Frist getrennt.</summary>
     public async ValueTask DisposeAsync()
     {
         if (_app is { } app)
         {
             _app = null;
-            await app.StopAsync().ConfigureAwait(false);
+            using var timeout = new CancellationTokenSource(_stopTimeout);
+            await app.StopAsync(timeout.Token).ConfigureAwait(false);
             await app.DisposeAsync().ConfigureAwait(false);
         }
 
