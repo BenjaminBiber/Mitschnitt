@@ -317,4 +317,4 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 - Die Warnschwelle von 80 % ist eine Voreinstellung und gilt für beide Limits.
 - Der Schlussblock „Für deine Projekte“ wird von einer der beiden Dialogstimmen gesprochen.
 - Voreinstellungen (Themenkacheln, Quellenliste, Stimmen, Sprechweise) werden aus Biber-News übernommen; es werden keine Folgen, Bewertungen oder Einstellungen importiert.
-- Technische Vorgaben des Nutzers für die Planungsphase (keine Anforderungen dieser Spezifikation): Windows-Desktop-App mit .NET 10, WPF und eingebetteter Web-Oberfläche (WebView2), lokale SQLite-Datenbank, Installer mit Auto-Update aus GitHub Releases (Velopack), öffentliches Repository `BenjaminBiber/NewsPlug` unter MIT-Lizenz.
+- Technische Vorgaben des Nutzers für die Planungsphase (keine Anforderungen dieser Spezifikation): Windows-Desktop-App mit .NET 10, WPF und eingebetteter Web-Oberfläche (WebView2), lokale SQLite-Datenbank, Installer mit Auto-Update aus GitHub Releases (Velopack), öffentliches Repository `BenjaminBiber/Mitschnitt` unter MIT-Lizenz.

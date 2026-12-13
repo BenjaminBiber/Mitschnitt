@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/BenjaminBiber/NewsPlug/settings.schema.json",
+  "$id": "https://github.com/BenjaminBiber/Mitschnitt/settings.schema.json",
   "title": "NewsPlug settings.json",
   "type": "object",
   "required": ["schemaVersion"],

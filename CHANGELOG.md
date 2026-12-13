@@ -16,8 +16,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 ### Changed
 
 - Die App heißt jetzt „Mitschnitt“: Fenstertitel, Tray, Meldungen, Texte der Oberfläche, MP3-Dateiname
-  (`Mitschnitt YYYY-MM-DD – Titel.mp3`) und Interpret im ID3-Tag. Programmdatei, Datenordner, Autostart-Eintrag
-  und Repository behalten den Namen NewsPlug; bestehende Daten und Updates bleiben erhalten.
+  (`Mitschnitt YYYY-MM-DD – Titel.mp3`) und Interpret im ID3-Tag. Programmdatei, Datenordner und Autostart-Eintrag
+  behalten den Namen NewsPlug; bestehende Daten und Updates bleiben erhalten.
+- Das Repository heißt jetzt `BenjaminBiber/Mitschnitt`; Update-Quelle und Verweise zeigen auf die neue Adresse,
+  die alte leitet GitHub weiter.
 - Neue Gestaltung nach dem Mitschnitt-Entwurf: Schrift Archivo, Papier/Tinte/Orange, Kopfleiste mit Bereichen,
   Statuszeile am unteren Rand.
 - Folgen als Kassetten-Archiv: Ein Klick legt die Kassette ins Deck; das Deck spielt die Folge ab, spult über

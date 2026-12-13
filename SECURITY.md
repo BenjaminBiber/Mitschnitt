@@ -8,7 +8,7 @@ Sicherheitskorrekturen gibt es nur für das jeweils neueste Release. Die App akt
 ## Schwachstelle melden
 
 Bitte **kein** öffentliches Issue anlegen. Melde Schwachstellen vertraulich über
-[GitHub Security Advisories](https://github.com/BenjaminBiber/NewsPlug/security/advisories/new).
+[GitHub Security Advisories](https://github.com/BenjaminBiber/Mitschnitt/security/advisories/new).
 
 Hilfreich sind: betroffene Version, Schritte zum Nachstellen, erwartete und tatsächliche Wirkung.
 Du bekommst in der Regel innerhalb von sieben Tagen eine Rückmeldung.
