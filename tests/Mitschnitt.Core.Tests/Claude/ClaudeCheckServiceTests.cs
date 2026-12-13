@@ -29,7 +29,7 @@ public sealed class ClaudeCheckServiceTests : IDisposable
     private ClaudeCheckService Service(IClaudeProcessStarter starter, bool installed = true) => new(
         _settings,
         new ClaudeProfileLocator(Path.Combine(_root, "home")),
-        new ClaudeExecutableLocator(_ => null, path => installed && path == ClaudePath),
+        new ClaudeExecutableLocator(_ => null, path => installed && path == ClaudePath, OperatingSystem.IsWindows()),
         starter,
         calls: null,
         Path.Combine(_root, "work"));
@@ -146,5 +146,18 @@ public sealed class ClaudeCheckServiceTests : IDisposable
         Assert.Contains(message, check.Message);
         Assert.False(string.IsNullOrWhiteSpace(check.Hint));
         Assert.Equal("roh", check.Detail);
+    }
+
+    [Fact]
+    public void Unbekannte_Option_gilt_als_veraltete_Version()
+    {
+        var result = new ClaudePreflightResult("2.1.231", ClaudeOutcomeKind.Error, "error: unknown option '--restricted'");
+
+        var check = ClaudeCheckService.Describe(result, "standard", null);
+
+        Assert.False(check.Ok);
+        Assert.Contains("2.1.231", check.Message);
+        Assert.Contains("claude update", check.Hint);
+        Assert.Equal("error: unknown option '--restricted'", check.Detail);
     }
 }

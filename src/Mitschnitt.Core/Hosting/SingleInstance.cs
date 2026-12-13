@@ -1,26 +1,50 @@
 using System.IO.Pipes;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Mitschnitt.Core.Hosting;
 
 /// <summary>
-/// Single-Instance über einen benannten Mutex; ein zweiter Start schickt seinen Befehl über eine Named Pipe
-/// an die laufende Instanz (research.md › R10). Die Pipe nimmt nur Verbindungen desselben Nutzers an.
+/// Single-Instance: unter Windows über einen benannten Mutex, auf macOS/Linux über eine gesperrte Datei. Ein zweiter
+/// Start schickt seinen Befehl über eine Named Pipe an die laufende Instanz (research.md › R10). Die Pipe nimmt nur
+/// Verbindungen desselben Nutzers an. Auf macOS/Linux ist die Pipe ein Unix-Socket im Temp-Ordner, dessen Pfad höchstens
+/// 104 Zeichen lang sein darf; sie bekommt deshalb einen kurzen Namen aus einem Hash.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
     private const int MaxCommandLength = 64;
 
     private readonly string _pipeName;
-    private readonly Mutex _mutex;
+    private readonly Mutex? _mutex;
+    private readonly string? _lockPath;
+    private FileStream? _lockFile;
     private bool _owned;
 
-    /// <summary>Mutex <c>Local\&lt;name&gt;</c> und Pipe <c>&lt;name&gt;.pipe</c>.</summary>
-    public SingleInstance(string name)
+    /// <summary>
+    /// Windows: Mutex <c>Local\&lt;name&gt;</c> und Pipe <c>&lt;name&gt;.pipe</c> (wie bisher).
+    /// macOS/Linux: Sperrdatei <c>&lt;name&gt;.lock</c> in <paramref name="lockDirectory"/> (Standard: Temp-Ordner)
+    /// und Pipe <c>mitschnitt-&lt;Hash&gt;</c> aus Name und Sperrordner.
+    /// </summary>
+    public SingleInstance(string name, string? lockDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        _pipeName = name + ".pipe";
-        _mutex = new Mutex(false, @"Local\" + name);
+        if (OperatingSystem.IsWindows())
+        {
+            _pipeName = name + ".pipe";
+            _mutex = new Mutex(false, @"Local\" + name);
+            return;
+        }
+
+        var directory = Path.GetFullPath(string.IsNullOrWhiteSpace(lockDirectory) ? Path.GetTempPath() : lockDirectory);
+        _lockPath = Path.Combine(directory, name + ".lock");
+        _pipeName = ShortPipeName(name, directory);
+    }
+
+    /// <summary>Kurzer Pipe-Name für macOS/Linux: <c>mitschnitt-</c> und 16 Hex-Zeichen aus Name und Sperrordner.</summary>
+    public static string ShortPipeName(string name, string lockDirectory)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(name + "\n" + lockDirectory));
+        return "mitschnitt-" + Convert.ToHexStringLower(hash, 0, 8);
     }
 
     /// <summary>Name je Windows-Nutzer, ohne Zeichen, die in Mutex- oder Pipe-Namen stören.</summary>
@@ -36,7 +60,10 @@ public sealed class SingleInstance : IDisposable
         return "Mitschnitt." + safe;
     }
 
-    /// <summary>Versucht, die erste Instanz zu werden. Ein verwaister Mutex gilt als frei.</summary>
+    /// <summary>
+    /// Versucht, die erste Instanz zu werden. Ein verwaister Mutex gilt als frei; die Sperrdatei gibt das System beim
+    /// Ende des Prozesses frei, auch nach einem Absturz.
+    /// </summary>
     public bool TryAcquire()
     {
         if (_owned)
@@ -44,49 +71,92 @@ public sealed class SingleInstance : IDisposable
             return true;
         }
 
+        if (_mutex is not null)
+        {
+            try
+            {
+                _owned = _mutex.WaitOne(TimeSpan.Zero);
+            }
+            catch (AbandonedMutexException)
+            {
+                _owned = true;
+            }
+
+            return _owned;
+        }
+
         try
         {
-            _owned = _mutex.WaitOne(TimeSpan.Zero);
-        }
-        catch (AbandonedMutexException)
-        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_lockPath)!);
+            // FileShare.None sperrt die Datei unter macOS/Linux mit flock; ein zweiter Prozess bekommt sie nicht.
+            _lockFile = new FileStream(_lockPath!, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             _owned = true;
+        }
+        catch (IOException)
+        {
+            _owned = false;
         }
 
         return _owned;
     }
 
-    /// <summary>Nimmt Befehle zweiter Starts entgegen, bis <paramref name="cancellationToken"/> abbricht.</summary>
+    /// <summary>
+    /// Nimmt Befehle zweiter Starts entgegen, bis <paramref name="cancellationToken"/> abbricht. Die nächste Pipe wird
+    /// angelegt, bevor die verbundene gelesen und geschlossen wird: Unter macOS/Linux teilen sich die Pipes eines Namens
+    /// einen Socket, und ein Start, der sich in diesem Augenblick verbindet, ginge sonst verloren.
+    /// </summary>
     public async Task ListenAsync(Action<InstanceCommand> onCommand, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(onCommand);
-        while (!cancellationToken.IsCancellationRequested)
+        var next = CreateServer();
+        try
         {
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                await using var server = new NamedPipeServerStream(
-                    _pipeName,
-                    PipeDirection.In,
-                    1,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await server.WaitForConnectionAsync(cancellationToken);
-                var command = Parse(await ReadLineAsync(server, cancellationToken));
-                if (command is { } known)
+                var server = next;
+                try
                 {
-                    onCommand(known);
+                    await server.WaitForConnectionAsync(cancellationToken);
+                    next = CreateServer();
+                    var command = Parse(await ReadLineAsync(server, cancellationToken));
+                    if (command is { } known)
+                    {
+                        onCommand(known);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (IOException)
+                {
+                    // Abgebrochene Verbindung eines zweiten Starts: nächste Verbindung abwarten.
+                    if (ReferenceEquals(next, server))
+                    {
+                        next = CreateServer();
+                    }
+                }
+                finally
+                {
+                    if (!ReferenceEquals(next, server))
+                    {
+                        await server.DisposeAsync();
+                    }
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (IOException)
-            {
-                // Abgebrochene Verbindung eines zweiten Starts: nächste Verbindung abwarten.
-            }
+        }
+        finally
+        {
+            await next.DisposeAsync();
         }
     }
+
+    private NamedPipeServerStream CreateServer() => new(
+        _pipeName,
+        PipeDirection.In,
+        2,
+        PipeTransmissionMode.Byte,
+        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
     /// <summary>Schickt einen Befehl an die laufende Instanz; <c>false</c>, wenn keine erreichbar war.</summary>
     public async Task<bool> SendAsync(InstanceCommand command, TimeSpan timeout, CancellationToken cancellationToken)
@@ -130,12 +200,11 @@ public sealed class SingleInstance : IDisposable
         _ => null,
     };
 
-    /// <summary>Gibt den Mutex frei, falls diese Instanz ihn hält.</summary>
+    /// <summary>Gibt Mutex bzw. Sperrdatei frei, falls diese Instanz sie hält.</summary>
     public void Dispose()
     {
-        if (_owned)
+        if (_owned && _mutex is not null)
         {
-            _owned = false;
             try
             {
                 _mutex.ReleaseMutex();
@@ -146,7 +215,10 @@ public sealed class SingleInstance : IDisposable
             }
         }
 
-        _mutex.Dispose();
+        _owned = false;
+        _mutex?.Dispose();
+        _lockFile?.Dispose();
+        _lockFile = null;
     }
 
     private static async Task<string> ReadLineAsync(Stream stream, CancellationToken cancellationToken)

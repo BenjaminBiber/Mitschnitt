@@ -67,6 +67,21 @@ public sealed class SingleInstanceTests
         Assert.DoesNotContain('/', name);
     }
 
+    [Fact]
+    public void Kurzer_Pipe_Name_passt_in_einen_Unix_Socket_Pfad()
+    {
+        var name = SingleInstance.ShortPipeName(SingleInstance.NameForCurrentUser(), "/Users/jemand/Library/Application Support/Mitschnitt");
+
+        Assert.Matches("^mitschnitt-[0-9a-f]{16}$", name);
+        Assert.True(Path.Combine(Path.GetTempPath(), "CoreFxPipe_" + name).Length <= 104);
+    }
+
+    [Fact]
+    public void Kurzer_Pipe_Name_unterscheidet_Datenordner()
+    {
+        Assert.NotEqual(SingleInstance.ShortPipeName("Mitschnitt.u", "/a"), SingleInstance.ShortPipeName("Mitschnitt.u", "/b"));
+    }
+
     [Theory]
     [InlineData("show", InstanceCommand.Show)]
     [InlineData("run-now", InstanceCommand.RunNow)]

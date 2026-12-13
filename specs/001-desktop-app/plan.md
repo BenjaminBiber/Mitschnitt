@@ -115,7 +115,7 @@ src/
 │   ├── Usage/                      # UsageLedger, LimitPolicy, ClaudeUsageRecord
 │   ├── Delivery/                   # EpisodeExporter (Ausgabeordner, Dateiname, ID3-Felder)
 │   ├── Bridge/                     # BridgeDispatcher, IBridgeHandler, BridgeException/-ErrorCodes, BridgeOrigins (Herkunft, Hosts)
-│   ├── Hosting/                    # AppPaths (%AppData%\Mitschnitt), CommandLineOptions, SingleInstance (Mutex + Named Pipe)
+│   ├── Hosting/                    # AppPaths (%AppData%\Mitschnitt), CommandLineOptions, SingleInstance (Windows: Mutex, macOS: Sperrdatei; Named Pipe)
 │   └── Abstractions/               # ISecretStore (+ ProtectedFileSecretStore, ISecretProtector), INotifier, IPowerEvents, IAudioEncoder
 │
 └── Mitschnitt.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName Mitschnitt

@@ -1,6 +1,9 @@
 namespace Mitschnitt.Core.Hosting;
 
-/// <summary>Ordner und Dateien der App unter <c>%AppData%\Mitschnitt</c> (plan.md › Storage).</summary>
+/// <summary>
+/// Ordner und Dateien der App (plan.md › Storage): unter Windows <c>%AppData%\Mitschnitt</c>, auf dem Mac
+/// <c>~/Library/Application Support/Mitschnitt</c> (beides liefert <see cref="Environment.SpecialFolder.ApplicationData"/>).
+/// </summary>
 public sealed class AppPaths
 {
     /// <summary>Früherer Name des Datenordners.</summary>
@@ -16,19 +19,19 @@ public sealed class AppPaths
         Root = root;
     }
 
-    /// <summary>Datenordner, Standard <c>%AppData%\Mitschnitt</c>.</summary>
+    /// <summary>Datenordner, Standard <c>%AppData%\Mitschnitt</c> bzw. <c>~/Library/Application Support/Mitschnitt</c>.</summary>
     public string Root { get; }
 
     /// <summary>Serilog-Dateien.</summary>
     public string Logs =>Path.Combine(Root, "logs");
 
-    /// <summary>Audio der Folgen; in der Oberfläche unter <c>https://media.mitschnitt.invalid/</c>.</summary>
+    /// <summary>Audio der Folgen; in der Oberfläche unter der Medienadresse der Hülle (<see cref="Episodes.MediaUrl"/>).</summary>
     public string Media => Path.Combine(Root, "media");
 
     /// <summary>Arbeitsordner der <c>claude</c>-Aufrufe.</summary>
     public string Work => Path.Combine(Root, "work");
 
-    /// <summary>Benutzerdatenordner der WebView2.</summary>
+    /// <summary>Benutzerdatenordner des WebView (WebView2 unter Windows).</summary>
     public string WebView => Path.Combine(Root, "webview");
 
     /// <summary>Einstellungsdatei.</summary>
@@ -37,7 +40,7 @@ public sealed class AppPaths
     /// <summary>SQLite-Datenbank.</summary>
     public string Database => Path.Combine(Root, "mitschnitt.db");
 
-    /// <summary>DPAPI-verschlüsselte Schlüssel.</summary>
+    /// <summary>DPAPI-verschlüsselte Schlüssel (nur Windows; auf dem Mac liegen sie im Schlüsselbund).</summary>
     public string Secrets =>Path.Combine(Root, "secrets.dat");
 
     /// <summary>Pfade für den angemeldeten Nutzer.</summary>

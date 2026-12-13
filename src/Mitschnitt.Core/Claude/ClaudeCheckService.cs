@@ -100,7 +100,7 @@ public sealed class ClaudeCheckService : IClaudeCheck
             ClaudeOutcomeKind.Ok => ($"Claude {result.Version} antwortet mit {account}.", null),
             ClaudeOutcomeKind.NotInstalled => (
                 "Claude Code wurde nicht gefunden.",
-                "Claude Code installieren (claude.com/claude-code) oder in Einstellungen › Claude den Pfad zu claude.exe angeben, dann erneut prüfen."),
+                "Claude Code installieren (claude.com/claude-code) oder in Einstellungen › Claude den Pfad zum Programm claude angeben, dann erneut prüfen."),
             ClaudeOutcomeKind.Auth => (
                 $"Claude ist mit {account} nicht angemeldet.",
                 configDirectory is null
@@ -112,6 +112,9 @@ public sealed class ClaudeCheckService : IClaudeCheck
             ClaudeOutcomeKind.Timeout => (
                 "Claude hat nicht rechtzeitig geantwortet.",
                 "Internetverbindung prüfen und erneut versuchen."),
+            _ when IsUnknownOption(result.Message) => (
+                $"Claude Code {result.Version} kennt nicht alle Optionen, die Mitschnitt braucht.",
+                "Claude Code aktualisieren („claude update“, bei Homebrew „brew upgrade --cask claude-code“), dann erneut prüfen."),
             _ when result.Version is not null && IsTooOld(result.Version) => (
                 $"Claude Code {result.Version} ist zu alt.",
                 $"Claude Code auf mindestens Version {ClaudeCliRunner.MinimumVersion} aktualisieren („claude update“), dann erneut prüfen."),
@@ -131,6 +134,13 @@ public sealed class ClaudeCheckService : IClaudeCheck
             Detail = result.Kind == ClaudeOutcomeKind.Ok ? null : result.Message,
         };
     }
+
+    /// <summary>
+    /// <c>true</c>, wenn <c>claude</c> ein Argument aus contracts/claude-aufruf.md nicht kennt – ein Zeichen für eine
+    /// veraltete Version, die die Mindestversion zwar erfüllt, aber neuere Schalter noch nicht hat.
+    /// </summary>
+    public static bool IsUnknownOption(string? message) =>
+        message is not null && message.Contains("unknown option", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsTooOld(string version) =>
         Version.TryParse(version, out var parsed) && parsed < ClaudeCliRunner.MinimumVersion;

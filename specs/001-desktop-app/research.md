@@ -171,7 +171,8 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   (JSON) in `run_steps`; Schritte mit Teilmengen (Analyse je Thema, Websuche je Quelle, Vertonung je
   Abschnitt) speichern je Element. Beim Start der App wird ein Lauf im Zustand `running`/`paused`
   fortgesetzt. Ein Lauf gleichzeitig: Datenbank-Bedingung (höchstens ein aktiver Lauf) plus
-  `SemaphoreSlim` im Prozess; die App ist Single-Instance (Mutex + Named Pipe zum Öffnen des Fensters).
+  `SemaphoreSlim` im Prozess; die App ist Single-Instance (Windows: Mutex, macOS: Sperrdatei im Datenordner; Named Pipe zum Öffnen des
+  Fensters, auf macOS mit kurzem Namen aus einem Hash, weil der Socket-Pfad höchstens 104 Zeichen lang sein darf).
 - **Rationale**: Übernimmt das Biber-News-Prinzip `once()` ohne Payload-Jobs; bezahlte Schritte werden
   nie wiederholt (Constitution V).
 

@@ -33,7 +33,7 @@ public sealed class SettingsClaudeRunnerTests : IDisposable
             "arbeit" => _arbeit,
             _ => null,
         },
-        new ClaudeExecutableLocator(_ => null, path => path == ClaudePath),
+        new ClaudeExecutableLocator(_ => null, path => path == ClaudePath, OperatingSystem.IsWindows()),
         starter,
         calls: null);
 

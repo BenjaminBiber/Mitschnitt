@@ -29,8 +29,10 @@ ClaudeOutcome  { Kind (Ok | SchemaError | Auth | NotInstalled | UsageLimit | Tim
 
 ## Prozessstart
 
-- Programm: `claude` aus `settings.claude.executablePath`, sonst Suche in `PATH`, `%USERPROFILE%\.local\bin`,
-  `%APPDATA%\npm`. Nicht gefunden → `NotInstalled`.
+- Programm: `claude` aus `settings.claude.executablePath`, sonst Suche in `PATH`, dann Windows:
+  `%USERPROFILE%\.local\bin`, `%APPDATA%\npm` (`claude.exe`, `claude.cmd`, `claude`); macOS: `~/.local/bin`,
+  `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin` und zuletzt der `PATH` der Anmelde-Shell (nur `claude`).
+  Nicht gefunden → `NotInstalled`.
 - Arbeitsordner: `ClaudeRequest.WorkingDirectory` (frisch angelegt unter `%AppData%\Mitschnitt\work\<run>\<step>\<item>`;
   wird nach `DONE` gelöscht, bei Fehlern 7 Tage aufbewahrt).
 - Umgebung: geerbte Umgebung **ohne** alle `ANTHROPIC_*` (u. a. `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
@@ -92,6 +94,8 @@ Verboten (Test sichert ab): `--dangerously-skip-permissions`, `--allow-dangerous
 ## Vorprüfung (vor jedem Lauf, Ersteinrichtung „Prüfen“)
 
 1. `claude --version` (Zeitgrenze 30 s) → Version ins Lauf-Protokoll (Mindestversion 2.1). Keine Version →
-   `NotInstalled`; ältere Version → `Error` ohne Probeaufruf.
+   `NotInstalled`; ältere Version → `Error` ohne Probeaufruf. Meldet der Probeaufruf `unknown option`, kennt die
+   installierte Version einen der festen Schalter noch nicht (etwa `--restricted` in 2.1.231): `Error` mit der
+   Anleitung, Claude Code zu aktualisieren.
 2. Probeaufruf `--model haiku --tools ""` mit Schema `{"ok": boolean}` (Schritt `preflight`, Zeitgrenze
    2 min) → `Ok` erwartet; sonst Lauf `BLOCKED` mit Klassifikation.
