@@ -125,7 +125,12 @@ src/
 │   ├── Handlers/                   # Bridge-Handler je Bereich
 │   ├── Events/                     # RunEventForwarder, UsageEventForwarder (über IUiEvents an die Oberfläche)
 │   ├── Speech/                     # SpeechSynthesizerFactory (ElevenLabs oder ISystemVoice), NoSystemVoice
+│   ├── Content/                    # IContentSource: wie die Hülle Oberfläche und Medien ausliefert
 │   └── Abstractions/               # IUiEvents, IFolderPicker, IFileRevealer, ILoginItem, ISystemVoice
+│
+├── Mitschnitt.Content/               # net10.0 + ASP.NET Core: LocalContentServer (Kestrel nur auf 127.0.0.1, Zufallsport,
+│                                   # Kennzeichen als Cookie, nur GET/HEAD auf wwwroot und /media/, Teilabrufe).
+│                                   # Eigenes Projekt, damit die WPF-App nicht um die ASP.NET-Laufzeit wächst
 │
 ├── Mitschnitt.Platform/              # net10.0 und net10.0-windows10.0.19041.0 – alle Zugriffe auf das Betriebssystem
 │   ├── Windows/                    # DpapiSecretStore, WindowsSpeechSynthesizer/WindowsSystemVoice, MediaFoundationAudioEncoder,
@@ -153,7 +158,7 @@ src/
 
 tests/
 ├── Mitschnitt.Core.Tests/            # xUnit v3, Fakes: FakeClaudeRunner, FakeHttpHandler, FakeSpeech, FakeTimeProvider
-├── Mitschnitt.Host.Tests/            # Zusammenbau der Dienste mit Attrappen, Handler
+├── Mitschnitt.Host.Tests/            # Zusammenbau der Dienste mit Attrappen, Handler, lokaler Server gegen echten Kestrel
 └── Mitschnitt.Platform.Tests/        # unter Windows: DPAPI-Entropie; auf dem Mac: macOS-Teil
 
 .github/workflows/

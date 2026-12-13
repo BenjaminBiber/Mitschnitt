@@ -4,7 +4,8 @@ namespace Mitschnitt.Core.Tests.Security;
 
 /// <summary>
 /// Sichert quickstart.md V18 im Quelltext ab: Programme startet die App nur an bekannten Stellen
-/// (<c>claude</c>, Explorer, Browser für Weblinks), und sie öffnet keinen lauschenden Port.
+/// (<c>claude</c>, Explorer, Browser für Weblinks), und sie öffnet keinen lauschenden Port – außer dem lokalen Server
+/// der Avalonia-Hülle, der nur an <c>127.0.0.1</c> bindet (docs/plan-mac-windows.md › 3.2).
 /// </summary>
 public class ShieldingSourceTests
 {
@@ -28,10 +29,26 @@ public class ShieldingSourceTests
         Assert.Equal(AllowedProcessStarts.Order(StringComparer.Ordinal), found);
     }
 
+    private static readonly string[] AllowedListeners =
+    [
+        "src/Mitschnitt.Content/LocalContentServer.cs",
+    ];
+
     [Fact]
-    public void Kein_lauschender_Port_im_Quelltext()
+    public void Lauschender_Port_nur_im_lokalen_Server()
     {
-        Assert.Empty(SourceFilesMatching(Listener));
+        Assert.Equal(AllowedListeners, SourceFilesMatching(Listener));
+    }
+
+    [Fact]
+    public void Lokaler_Server_bindet_nur_an_IPv4_Loopback()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Mitschnitt.Content", "LocalContentServer.cs"));
+
+        Assert.Contains("Listen(IPAddress.Loopback, 0)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ListenLocalhost", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ListenAnyIP", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("UseUrls", source, StringComparison.Ordinal);
     }
 
     private static List<string> SourceFilesMatching(Regex pattern)
