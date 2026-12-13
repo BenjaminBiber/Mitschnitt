@@ -50,3 +50,8 @@ test("Prozent und Dollar", () => {
   assert.equal(plain(formatUsd(0.4234)), "0,42 $");
   assert.equal(formatPercent(null), "–");
 });
+
+test("Datum ist auf beiden Engines gleich zusammengesetzt (Komma nach dem Wochentag, 24 Stunden)", () => {
+  assert.equal(formatDate("2026-12-13T05:00:00Z", tz), "So., 13.12.2026");
+  assert.equal(formatDateTime("2026-05-04T22:30:00Z", tz), "Di., 05.05.2026, 00:30");
+});
