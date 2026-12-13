@@ -9,7 +9,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -21,14 +25,26 @@ jobs:
         with:
           node-version: 24
 
-      - name: Restore
+      # Windows baut die ganze Solution samt WPF-App; der Mac alles außer den Windows-Projekten.
+      - name: Restore (Windows)
+        if: runner.os == 'Windows'
         run: dotnet restore Mitschnitt.slnx
 
-      - name: Build
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
         run: dotnet build Mitschnitt.slnx -c Release --no-restore
 
-      - name: dotnet test
+      - name: dotnet test (Windows)
+        if: runner.os == 'Windows'
         run: dotnet test Mitschnitt.slnx -c Release --no-build
+
+      - name: Build und Test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          for project in tests/*/*.csproj; do
+            dotnet test "$project" -c Release
+          done
 
       - name: node --test
         run: node --test "src/Mitschnitt.App/Web/tests/*.test.mjs"

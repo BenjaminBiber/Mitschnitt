@@ -46,13 +46,18 @@ public static class EpisodeExporter
         }
     }
 
+    /// <summary>
+    /// Zeichen, die nie in den Dateinamen kommen: die unter Windows verbotenen, auf jedem System. So bleibt der Name
+    /// gleich, egal wo die Folge entsteht, und die Datei lässt sich auf jedes System kopieren. Steuerzeichen kommen hinzu.
+    /// </summary>
+    private static readonly char[] _invalidCharacters = ['"', '<', '>', '|', ':', '*', '?', '\\', '/'];
+
     private static string CleanTitle(string title)
     {
-        var invalid = Path.GetInvalidFileNameChars();
         var builder = new StringBuilder(title.Length);
         foreach (var c in title)
         {
-            builder.Append(invalid.Contains(c) || char.IsControl(c) ? ' ' : c);
+            builder.Append(_invalidCharacters.Contains(c) || char.IsControl(c) ? ' ' : c);
         }
 
         var cleaned = string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
