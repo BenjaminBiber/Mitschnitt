@@ -85,8 +85,9 @@ Variablen wie `ANTHROPIC_*` werden aus der Umgebung des Prozesses entfernt. Deta
 - Alles bleibt lokal: Datenbank, Folgen, Logs und Arbeitsordner liegen unter `%AppData%\Mitschnitt`. Keine
   Telemetrie, kein eigener Server, kein von außen erreichbarer Port. Die Mac-Fassung zeigt ihre Oberfläche über
   einen Server, der nur auf `127.0.0.1` lauscht und nur mit einem Zugangsschlüssel antwortet.
-- Schlüssel (ElevenLabs, X, GitHub) werden mit Windows-DPAPI für dein Benutzerkonto verschlüsselt gespeichert und
-  nie protokolliert.
+- Schlüssel (ElevenLabs, X, GitHub) werden mit Windows-DPAPI für dein Benutzerkonto verschlüsselt gespeichert, auf
+  dem Mac im Anmelde-Schlüsselbund (Eintrag „Mitschnitt“, Dienst `de.benjaminbiber.mitschnitt`), und nie
+  protokolliert.
 - Nach außen gehen nur Anfragen an die gewählten Quellen, an ElevenLabs (Sprechertext) und über `claude` an
   Anthropic (Quellentexte, Steckbriefe deiner Projekte).
 - Projektordner werden nur gelesen, als gefilterter Schnappschuss ohne `.env*`, `.git`, `bin/`, `obj/`,

@@ -85,6 +85,23 @@ public sealed partial class MitschnittServicesTests
         Assert.Equal(OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsWindows() ? "windows" : "linux", platform);
     }
 
+    [Fact]
+    public async Task Speichern_der_Einstellungen_wendet_den_Autostart_an()
+    {
+        using var host = new TestHost();
+        var dispatcher = host.Services.GetRequiredService<BridgeDispatcher>();
+        var current = await dispatcher.DispatchAsync("""{"type":"settings.get","id":"r-4"}""", CancellationToken.None);
+        var settings = System.Text.Json.Nodes.JsonNode.Parse(current!)!["payload"]!.AsObject();
+        settings["autostart"] = false;
+
+        var response = await dispatcher.DispatchAsync(
+            $$"""{"type":"settings.save","id":"r-5","payload":{{settings.ToJsonString()}}}""", CancellationToken.None);
+
+        using var json = JsonDocument.Parse(response!);
+        Assert.True(json.RootElement.GetProperty("ok").GetBoolean(), response);
+        Assert.False(host.LoginItem.Enabled);
+    }
+
     /// <summary>Typen aus der ersten Spalte der Nutzdaten-Tabellen in contracts/webview-bridge.md.</summary>
     private static List<string> DocumentedTypes()
     {

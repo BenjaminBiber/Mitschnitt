@@ -139,7 +139,7 @@ public static class Program
         builder.Logging.ClearProviders();
         builder.Logging.AddSerilog(dispose: false);
         builder.Services.AddMitschnittHost(paths, options);
-        builder.Services.AddMitschnittDesktop(paths);
+        builder.Services.AddMitschnittDesktop(paths, customDataFolder: !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DataFolderVariable)));
         return builder.Build();
     }
 }

@@ -135,8 +135,9 @@ src/
 ├── Mitschnitt.Platform/              # net10.0 und net10.0-windows10.0.19041.0 – alle Zugriffe auf das Betriebssystem
 │   ├── Windows/                    # DpapiSecretStore, WindowsSpeechSynthesizer/WindowsSystemVoice, MediaFoundationAudioEncoder,
 │   │                               # RegistryRunKeyStore/RunKeyLoginItem, PowerEvents, ExplorerFileRevealer (nur Windows-Ziel)
-│   ├── MacOS/                      # vorläufig DevelopmentSecretStore (Schlüssel als Datei, bis zum Schlüsselbund)
-│   ├── Common/                     # NoPowerEvents, LogNotifier, NoLoginItem, UnavailableFileRevealer (Ersatz ohne Systemweg)
+│   ├── MacOS/                      # KeychainSecretStore (security -i, Base64), MacLoginItem/LaunchAgentPlist, MacDockIcon,
+│   │                               # MacFileRevealer (open -R), MacNotifier (osascript), LoginShellPath (claude-PATH)
+│   ├── Common/                     # NoPowerEvents, LogNotifier, NoDockIcon (Ersatz ohne Systemweg)
 │   └── Updates/                    # UpdateService (Velopack + GithubSource)
 │
 ├── Mitschnitt.Desktop/               # Avalonia-Hülle, AssemblyName Mitschnitt; unter Windows Windows-Ziel, sonst net10.0

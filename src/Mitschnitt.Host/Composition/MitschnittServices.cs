@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Mitschnitt.Core.Abstractions;
 using Mitschnitt.Core.Bridge;
@@ -59,8 +60,13 @@ public static class MitschnittServices
         services.AddSingleton<SourceRepository>();
         services.AddSingleton<ProjectRepository>();
         services.AddSingleton<ClaudeProfileLocator>();
-        services.AddSingleton<ClaudeExecutableLocator>();
-        services.AddSingleton<IClaudeProcessStarter, SystemClaudeProcessStarter>();
+        services.TryAddSingleton<IClaudePathSource, NoClaudePathSource>();
+        services.AddSingleton(sp =>
+        {
+            var path = sp.GetRequiredService<IClaudePathSource>();
+            return new ClaudeExecutableLocator(() => path.Directories());
+        });
+        services.AddSingleton<IClaudeProcessStarter>(sp => new SystemClaudeProcessStarter(sp.GetRequiredService<IClaudePathSource>()));
         services.AddSingleton(sp => new ClaudeCheckService(
             sp.GetRequiredService<SettingsStore>(),
             sp.GetRequiredService<ClaudeProfileLocator>(),

@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 #if MITSCHNITT_WINDOWS
 using Mitschnitt.Platform.Windows;
 #else
+using Mitschnitt.Core.Claude;
 using Mitschnitt.Host.Speech;
 using Mitschnitt.Platform.MacOS;
 #endif
@@ -23,11 +24,21 @@ namespace Mitschnitt.Desktop.Composition;
 /// <summary>Plattformdienste und Hülle der Avalonia-App; ergänzt <c>AddMitschnittHost</c>.</summary>
 public static class DesktopServices
 {
+#if DEBUG
+    private const bool IsDebugBuild = true;
+#else
+    private const bool IsDebugBuild = false;
+#endif
+
     /// <summary>Ordner der gebündelten Oberfläche neben der Programmdatei.</summary>
     public static string WwwRoot => Path.Combine(AppContext.BaseDirectory, "Web", "wwwroot");
 
     /// <summary>Meldet Hülle und Plattformdienste an.</summary>
-    public static IServiceCollection AddMitschnittDesktop(this IServiceCollection services, AppPaths paths)
+    /// <param name="services">Dienste.</param>
+    /// <param name="paths">Datenordner.</param>
+    /// <param name="customDataFolder">Eigener Datenordner (<c>MITSCHNITT_DATA_DIR</c>): Autostart und Schlüsselbund-Eintrag der
+    /// echten Installation bleiben dann unberührt.</param>
+    public static IServiceCollection AddMitschnittDesktop(this IServiceCollection services, AppPaths paths, bool customDataFolder = false)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
@@ -42,9 +53,6 @@ public static class DesktopServices
         services.AddSingleton<TrayController>();
         services.AddSingleton<IUpdateClient, UpdateService>();
 
-        // Benachrichtigungen kommen in Schritt 6 (Mac) bzw. 8 (Windows-Toast mit Klickziel).
-        services.AddSingleton<INotifier, LogNotifier>();
-
 #if MITSCHNITT_WINDOWS
         services.AddSingleton<ISecretStore, DpapiSecretStore>();
         services.AddSingleton<IAudioEncoder, MediaFoundationAudioEncoder>();
@@ -56,13 +64,26 @@ public static class DesktopServices
             Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Mitschnitt.exe")));
         services.AddSingleton<ILoginItem, RunKeyLoginItem>();
         services.AddSingleton<IPowerEvents, PowerEvents>();
+        services.AddSingleton<IDockIcon, NoDockIcon>();
+
+        // Toast mit Klickziel kommt mit der Umstellung (plan-mac-windows.md › Schritt 8).
+        services.AddSingleton<INotifier, LogNotifier>();
 #else
-        // Vorläufig bis Schritt 6: Schlüssel in einer Datei, kein Autostart, kein Finder.
-        services.AddSingleton<ISecretStore, DevelopmentSecretStore>();
+        services.AddSingleton<IProcessRunner, SystemProcessRunner>();
+        services.AddSingleton<ISecretStore>(sp => new KeychainSecretStore(
+            sp.GetRequiredService<IProcessRunner>(),
+            KeychainSecretStore.AccountFor(paths.Root, isDefaultRoot: !customDataFolder),
+            sp.GetRequiredService<ILogger<KeychainSecretStore>>()));
         services.AddSingleton<ISystemVoice, NoSystemVoice>();
-        services.AddSingleton<IFileRevealer, UnavailableFileRevealer>();
-        services.AddSingleton<ILoginItem, NoLoginItem>();
+        services.AddSingleton<IFileRevealer, MacFileRevealer>();
+        services.AddSingleton<ILoginItem>(sp => new MacLoginItem(
+            MacLoginItem.UserLaunchAgents,
+            MacLoginItem.ExecutableFor(Environment.ProcessPath, IsDebugBuild, customDataFolder),
+            sp.GetRequiredService<ILogger<MacLoginItem>>()));
         services.AddSingleton<IPowerEvents, NoPowerEvents>();
+        services.AddSingleton<IDockIcon, MacDockIcon>();
+        services.AddSingleton<INotifier, MacNotifier>();
+        services.AddSingleton<IClaudePathSource, LoginShellPath>();
 #endif
         return services;
     }

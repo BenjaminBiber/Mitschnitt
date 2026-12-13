@@ -29,8 +29,8 @@ gehen nur zu den konfigurierten Quellen, zu den Diensten, die der Nutzer einrich
 X-API), zu den Seiten, die der Claude-Prozess für die Recherche liest, und zur Update-Quelle.
 Die App öffnet keinen von außen erreichbaren Netzwerk-Port. Einzige Ausnahme ist die Avalonia-Hülle
 (macOS): Sie liefert die Oberfläche über einen Server nur auf `127.0.0.1` aus, mit Zufallsport, Zugangsschlüssel
-und erst, wenn das Fenster das erste Mal gezeigt wird. Geheimnisse (API-Schlüssel) werden mit DPAPI für den
-Windows-Benutzer verschlüsselt gespeichert und nie geloggt. Web-Bibliotheken, Schriften und
+und erst, wenn das Fenster das erste Mal gezeigt wird. Geheimnisse (API-Schlüssel) werden unter Windows mit DPAPI für den
+Windows-Benutzer verschlüsselt, auf dem Mac im Anmelde-Schlüsselbund gespeichert und nie geloggt. Web-Bibliotheken, Schriften und
 Icons werden mitgeliefert, nicht zur Laufzeit von einem CDN geladen.
 
 ### V. Fehlertolerant und kostenbewusst
