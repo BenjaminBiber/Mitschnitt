@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Alles Plattformneutrale der App: Verdrahtung, Hintergrunddienste, Bridge-Handler, Ereignisse. Kein WPF, kein Avalonia. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Handler und Dienste sind über die Bridge-Verträge dokumentiert, nicht je Mitglied. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mitschnitt.Core\Mitschnitt.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mitschnitt.Host.Tests" />
+  </ItemGroup>
+</Project>

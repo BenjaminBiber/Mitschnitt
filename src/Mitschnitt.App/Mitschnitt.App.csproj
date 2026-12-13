@@ -10,6 +10,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>Mitschnitt.App.Program</StartupObject>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- Übersetzt auch auf dem Mac (nur zur Prüfung; laufen kann die WPF-App nur unter Windows). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,7 +33,6 @@
     <PackageReference Include="H.NotifyIcon.Wpf" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Web.WebView2" />
-    <PackageReference Include="NAudio" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="Serilog.Extensions.Logging" />
     <PackageReference Include="Serilog.Sinks.File" />
@@ -40,5 +41,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Mitschnitt.Core\Mitschnitt.Core.csproj" />
+    <ProjectReference Include="..\Mitschnitt.Host\Mitschnitt.Host.csproj" />
+    <ProjectReference Include="..\Mitschnitt.Platform\Mitschnitt.Platform.csproj" />
   </ItemGroup>
 </Project>

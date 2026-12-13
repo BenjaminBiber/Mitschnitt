@@ -118,13 +118,28 @@ src/
 │   ├── Hosting/                    # AppPaths (%AppData%\Mitschnitt), CommandLineOptions, SingleInstance (Windows: Mutex, macOS: Sperrdatei; Named Pipe)
 │   └── Abstractions/               # ISecretStore (+ ProtectedFileSecretStore, ISecretProtector), INotifier, IPowerEvents, IAudioEncoder
 │
+├── Mitschnitt.Host/                  # net10.0 – plattformneutral, kein WPF/Avalonia (docs/plan-mac-windows.md › 4.1)
+│   ├── Composition/                # MitschnittServices.AddMitschnittHost: gesamte DI-Verdrahtung der Fachdienste
+│   ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService,
+│   │                               # PipelineServices (verdrahtet Schritte, Quellen, Claude-Aufrufer, Hintergrunddienste)
+│   ├── Handlers/                   # Bridge-Handler je Bereich
+│   ├── Events/                     # RunEventForwarder, UsageEventForwarder (über IUiEvents an die Oberfläche)
+│   ├── Speech/                     # SpeechSynthesizerFactory (ElevenLabs oder ISystemVoice), NoSystemVoice
+│   └── Abstractions/               # IUiEvents, IFolderPicker, IFileRevealer, ILoginItem, ISystemVoice
+│
+├── Mitschnitt.Platform/              # net10.0 und net10.0-windows10.0.19041.0 – alle Zugriffe auf das Betriebssystem
+│   ├── Windows/                    # DpapiSecretStore, WindowsSpeechSynthesizer/WindowsSystemVoice, MediaFoundationAudioEncoder,
+│   │                               # RegistryRunKeyStore/RunKeyLoginItem, PowerEvents, ExplorerFileRevealer (nur Windows-Ziel)
+│   └── Updates/                    # UpdateService (Velopack + GithubSource)
+│
 └── Mitschnitt.App/                   # net10.0-windows10.0.19041.0, WPF, WinExe, AssemblyName Mitschnitt
     ├── Program.cs                  # VelopackApp.Build().Run(); Single-Instance; Generic Host; App.Run()
     ├── App.xaml(.cs)               # DI-Bootstrap, globale Exception-Handler
     ├── app.manifest                # PerMonitorV2
     ├── Tray/                       # TrayIconService, TrayMenu, TrayNotifier (INotifier)
     ├── Shell/                      # MainWindow.xaml (eine WebView2), WindowStateService
-    ├── Web/                        # WebViewHost (Virtual Hosts, Herkunftsprüfung), Handlers/ (Bridge-Handler je Bereich)
+    ├── Platform/                   # WpfFolderPicker (IFolderPicker)
+    ├── Web/                        # WebViewHost (Virtual Hosts, Herkunftsprüfung), WpfUiEvents (IUiEvents)
     │   ├── wwwroot/                # → https://app.mitschnitt.invalid/
     │   │   ├── index.html
     │   │   ├── css/                # base.css layout.css cards.css player.css forms.css
@@ -133,29 +148,27 @@ src/
     │   │   ├── fonts/              # MaterialIcons-Regular.woff2 (+ LICENSE)
     │   │   └── img/
     │   └── tests/                  # node --test: format, router, state, bridge, run-status, episode-format, player, views
-    ├── Platform/                   # DpapiSecretStore, WindowsSpeechSynthesizer, MediaFoundationAudioEncoder,
-    │                               # AutostartService, PowerEvents
-    ├── Hosting/                    # PipelineHostedService, SchedulerHostedService, BriefRefreshHostedService,
-    │                               # PipelineServices (verdrahtet Schritte, Quellen, Claude-Aufrufer, Hintergrunddienste)
-    ├── Updates/                    # UpdateService (Velopack + GithubSource)
     └── Assets/                     # Logo: SVG-Vorlagen + app.ico, tray-{normal,running,error,disabled}.ico
                                     # (erzeugt mit tools/icons/build-icons.mjs)
 
 tests/
-└── Mitschnitt.Core.Tests/            # xUnit v3, Fakes: FakeClaudeRunner, FakeHttpHandler, FakeSpeech, FakeTimeProvider
+├── Mitschnitt.Core.Tests/            # xUnit v3, Fakes: FakeClaudeRunner, FakeHttpHandler, FakeSpeech, FakeTimeProvider
+├── Mitschnitt.Host.Tests/            # Zusammenbau der Dienste mit Attrappen, Handler
+└── Mitschnitt.Platform.Tests/        # unter Windows: DPAPI-Entropie; auf dem Mac: macOS-Teil
 
 .github/workflows/
-├── build.yml                       # push/PR: restore, build, dotnet test, node --test
+├── build.yml                       # push/PR, Matrix Windows und macOS: restore, build, dotnet test, node --test
 └── release.yml                     # Version gestiegen auf main: publish win-x64 self-contained → vpk pack → vpk upload github
 
 README.md  LICENSE (MIT)  CHANGELOG.md  CLAUDE.md  SECURITY.md  THIRD-PARTY-NOTICES.md
 ```
 
-**Structure Decision**: Zwei Projekte wie bei CCTV-Tray. Alles ohne Fenster, WebView oder Win32 liegt in
-`Mitschnitt.Core` (Prinzip VI) – auch der Aufruf des `claude`-Prozesses, der hinter `IClaudeRunner` steht
-und in Tests durch einen Fake ersetzt wird. `Mitschnitt.App` enthält Tray, Fenster, WebView-Host, die
-Windows-spezifischen Implementierungen (DPAPI, Windows-Stimme, MP3-Encoder, Autostart) und die Hosted
-Services. Die Web-Oberfläche hat reine Logikmodule, die mit `node --test` laufen.
+**Structure Decision**: Alles ohne Fenster, WebView oder Win32 liegt in `Mitschnitt.Core` (Prinzip VI) – auch
+der Aufruf des `claude`-Prozesses, der hinter `IClaudeRunner` steht und in Tests durch einen Fake ersetzt wird.
+`Mitschnitt.Host` verdrahtet die Fachdienste, Hosted Services und Bridge-Handler ohne Bezug zu einer Hülle;
+`Mitschnitt.Platform` enthält die systemabhängigen Implementierungen (DPAPI, Windows-Stimme, MP3-Encoder,
+Autostart, Updates). `Mitschnitt.App` (WPF) enthält nur noch Tray, Fenster und WebView-Host. Plan für macOS:
+`docs/plan-mac-windows.md`. Die Web-Oberfläche hat reine Logikmodule, die mit `node --test` laufen.
 
 ## Architektur-Überblick
 
