@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Mitschnitt.App/Mitschnitt.App.csproj" />
+    <Project Path="src/Mitschnitt.Content/Mitschnitt.Content.csproj" />
     <Project Path="src/Mitschnitt.Core/Mitschnitt.Core.csproj" />
     <Project Path="src/Mitschnitt.Host/Mitschnitt.Host.csproj" />
     <Project Path="src/Mitschnitt.Platform/Mitschnitt.Platform.csproj" />
