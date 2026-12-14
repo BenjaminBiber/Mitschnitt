@@ -1,0 +1,974 @@
+// Kassette und Kassettenspieler als 3D-Modell: echte Körper, von denen nur die Kanten als Tintenlinien gezeichnet werden.
+// Läuft nur im Browser mit WebGL 2 und wird von der Folgen-Ansicht nachgeladen; ohne WebGL bleibt die SVG-Kassette.
+// Eine Bühne (ein Canvas) für das eingelegte Deck, dazu Standbilder der Kassetten für die Liste und ein Schaustück
+// (eigenes Canvas) für die Übersicht, das sich dem Zeiger zuneigt.
+import * as THREE from "./vendor/three.module.min.js";
+import { GEO, tapePath } from "./cassette.js";
+import { circleSegs, rectSegs, textSegs } from "./stroke-font.js";
+
+const PAPER = "#ffffff", INK = "#0c0c0c", ORANGE = "#e8541c", TAU = Math.PI * 2;
+const S = 100 / 640;                         // Millimeter je Einheit der Kassetten-Zeichnung (640 × 400)
+const X = (x) => (x - 320) * S, Y = (y) => (200 - y) * S;
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+THREE.ColorManagement.enabled = false;       // flache Farben, genau wie im CSS
+
+/* Flächen sind reines Papier und dienen nur dazu, verdeckte Linien zu verdecken. */
+const fillMat = (color) => new THREE.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const M = { paper: fillMat(PAPER), orange: fillMat(ORANGE) };
+/* Material-Ansicht (Einstellung materialMode): dieselben Körper, aber mit Licht und der Farbe, die jeder Körper beim Bauen
+   mitbekommt. Die Linien bleiben. FILLS sind alle Flächen, die zwischen Papier und Material wechseln. */
+const LIT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const FILLS = [];
+let lit = false;
+const fillNow = () => (lit ? LIT : M.paper);
+const register = (mesh) => { FILLS.push(mesh); return mesh; };
+function tinted(geometry, hex) {
+  const c = new THREE.Color(hex), n = geometry.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  geometry.setAttribute("color", new THREE.BufferAttribute(a, 3));
+  return geometry;
+}
+/** Licht für die Material-Ansicht; Papierflächen und Linien beachten es nicht. */
+function lamps() {
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  sun.position.set(-250, 420, 620);
+  return [new THREE.HemisphereLight(0xffffff, 0x8a7f70, 1.5), sun];
+}
+const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#9c9992", tape: "#4a3324", hub: "#f4f2ec", dark: "#3a3734", player: "#ece8dd", door: "#ddd6c6", spindle: "#e4e1d8", head: "#b9b6ae" };
+
+/* Linien: je Strecke ein Rechteck, im Bildraum quer zur Strecke aufgezogen. Die Breite ist in Millimetern am Modell angegeben,
+   der Strich wird also mit der Kassette größer und kleiner; ein Standbild und der fliegende Körper sehen dadurch gleich aus. */
+const RES = { value: new THREE.Vector2(1, 1) }, PXR = { value: 1 };
+const lineMat = (width, color, depth) => new THREE.ShaderMaterial({
+  uniforms: { uRes: RES, uPx: PXR, uZ: depth, uW: { value: width }, uColor: { value: new THREE.Color(color) } }, side: THREE.DoubleSide,
+  vertexShader: `attribute vec3 iA; attribute vec3 iB; uniform vec2 uRes; uniform float uW; uniform float uPx; uniform float uZ;
+    void main(){
+      vec4 va = modelViewMatrix * vec4(iA, 1.0), vb = modelViewMatrix * vec4(iB, 1.0);
+      va.z += 0.16 * uZ; vb.z += 0.16 * uZ;                          // knapp vor die eigene Fläche
+      vec4 a = projectionMatrix * va, b = projectionMatrix * vb;
+      vec2 d = (b.xy / b.w - a.xy / a.w) * uRes * 0.5; float len = length(d);
+      vec2 dir = len > 1e-4 ? d / len : vec2(1.0, 0.0), n = vec2(-dir.y, dir.x);
+      vec4 p = mix(a, b, position.x);
+      float size = length(modelMatrix[2].xyz) / uZ;                  // Maßstab des Teils; uZ gleicht eine flachgedrückte Kassette aus
+      float hw = max(0.5 * uW * uPx * size * projectionMatrix[1][1] * uRes.y * 0.5 / p.w, 0.3);
+      p.xy += (n * position.y + dir * (position.x * 2.0 - 1.0)) * hw / (uRes * 0.5) * p.w;
+      gl_Position = p; }`,
+  fragmentShader: "uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }",
+});
+/** Ein Satz Strichstärken. depth.value ist die Tiefe des Teils (1 = volle Dicke): Eine fliegende Kassette wird beim Abheben flachgedrückt. */
+function lineSet() {
+  const depth = { value: 1 };
+  return { depth, heavy: lineMat(0.62, INK, depth), mid: lineMat(0.4, INK, depth), fine: lineMat(0.26, INK, depth), orange: lineMat(0.62, ORANGE, depth), accent: lineMat(0.4, ORANGE, depth) };
+}
+const LM = lineSet();
+const WEIGHTS = ["heavy", "mid", "fine", "orange", "accent"];
+
+function fatLines(segments, material) {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const buffer = new THREE.InstancedInterleavedBuffer(Float32Array.from(segments), 6, 1);
+  geo.setAttribute("iA", new THREE.InterleavedBufferAttribute(buffer, 3, 0));
+  geo.setAttribute("iB", new THREE.InterleavedBufferAttribute(buffer, 3, 3));
+  geo.instanceCount = segments.length / 6;
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Baukasten: sammelt Körper und Linien eines starren Teils und macht daraus eine Fläche und je Strichstärke ein Linienbündel. */
+class Kit {
+  constructor(lm = LM) {
+    this.lm = lm;
+    this.pos = [];
+    this.col = [];
+    this.cur = [1, 1, 1];
+    this.seg = Object.fromEntries(WEIGHTS.map((w) => [w, []]));
+  }
+
+  /** Farbe der folgenden Körper in der Material-Ansicht. */
+  tone(hex) {
+    const c = new THREE.Color(hex);
+    this.cur = [c.r, c.g, c.b];
+    return this;
+  }
+
+  /** Körper: seine Flächen verdecken, seine Kanten (Knick über angle Grad) werden Linien der Stärke w. */
+  add(geometry, matrix, w = "mid", angle = 28) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    if (matrix) g.applyMatrix4(matrix);
+    const p = g.attributes.position.array;
+    for (let i = 0; i < p.length; i += 3) {
+      this.pos.push(p[i], p[i + 1], p[i + 2]);
+      this.col.push(this.cur[0], this.cur[1], this.cur[2]);
+    }
+    const e = new THREE.EdgesGeometry(g, angle).attributes.position.array, s = this.seg[w];
+    for (let i = 0; i < e.length; i++) s.push(e[i]);
+    return this;
+  }
+
+  segs(flat, w = "fine") {
+    const s = this.seg[w];
+    for (let i = 0; i < flat.length; i++) s.push(flat[i]);
+    return this;
+  }
+
+  loop(points, z, w) {
+    const a = [], n = points.length;
+    for (let i = 0; i < n; i++) {
+      const p = points[i], q = points[(i + 1) % n];
+      a.push(p.x, p.y, z, q.x, q.y, z);
+    }
+    return this.segs(a, w);
+  }
+
+  text(str, x, y, cap, { align = "left", w = "mid", z = 0 } = {}) {
+    const a = [];
+    for (const [x1, y1, x2, y2] of textSegs(str, cap, align)) a.push(x + x1, y + y1, z, x + x2, y + y2, z);
+    return this.segs(a, w);
+  }
+
+  build() {
+    const g = new THREE.Group();
+    g.userData.lines = {};
+    if (this.pos.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
+      geo.computeVertexNormals();
+      g.userData.fill = register(new THREE.Mesh(geo, fillNow()));
+      g.add(g.userData.fill);
+    }
+    for (const w of WEIGHTS) {
+      if (!this.seg[w].length) continue;
+      g.userData.lines[w] = fatLines(this.seg[w], this.lm[w]);
+      g.add(g.userData.lines[w]);
+    }
+    return g;
+  }
+}
+
+function dispose(group) {
+  group.traverse((node) => node.geometry?.dispose());
+  group.removeFromParent();
+}
+
+const T = (x = 0, y = 0, z = 0, rz = 0) => new THREE.Matrix4().makeRotationZ(rz).setPosition(x, y, z);
+const spoke = (angle, radius, z = 0) => new THREE.Matrix4().makeRotationZ(angle).multiply(new THREE.Matrix4().makeTranslation(0, radius, z));
+const ext = (shape, depth, seg = 24) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: seg });
+const cyl = (r, h, seg = 32) => new THREE.CylinderGeometry(r, r, h, seg).rotateX(Math.PI / 2);   // Achse entlang z
+const cylX = (r, h, seg = 20) => new THREE.CylinderGeometry(r, r, h, seg).rotateZ(Math.PI / 2);  // Achse entlang x
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const holed = (shape, holes) => { shape.holes.push(...holes); return shape; };
+/** Abgerundetes Rechteck in Millimetern. */
+function rrm(p, x0, y0, x1, y1, r) {
+  p.moveTo(x0 + r, y0); p.lineTo(x1 - r, y0); p.quadraticCurveTo(x1, y0, x1, y0 + r); p.lineTo(x1, y1 - r); p.quadraticCurveTo(x1, y1, x1 - r, y1);
+  p.lineTo(x0 + r, y1); p.quadraticCurveTo(x0, y1, x0, y1 - r); p.lineTo(x0, y0 + r); p.quadraticCurveTo(x0, y0, x0 + r, y0);
+  return p;
+}
+/** Abgerundetes Rechteck in Einheiten der Kassetten-Zeichnung (y nach unten). */
+const rr = (p, x, y, w, h, r) => rrm(p, X(x), Y(y + h), X(x + w), Y(y), r * S);
+const circ = (cx, cy, r) => new THREE.Path().absarc(X(cx), Y(cy), r * S, 0, TAU, true);
+
+/* ───────── Kassette ───────── */
+
+const body = () => rr(new THREE.Shape(), 3, 3, 634, 394, 21);
+function trap() {
+  const s = new THREE.Shape();
+  s.moveTo(X(110), Y(396)); s.lineTo(X(129), Y(317)); s.quadraticCurveTo(X(131), Y(310), X(138), Y(310)); s.lineTo(X(502), Y(310));
+  s.quadraticCurveTo(X(509), Y(310), X(511), Y(317)); s.lineTo(X(530), Y(396)); s.lineTo(X(110), Y(396));
+  return s;
+}
+const RINGS = 6, RING_N = 56, RING_STEP = 1.35;
+
+function makeHub(lm) {
+  const k = new Kit(lm).tone(TONE.hub), ring = new THREE.Shape().absarc(0, 0, 60 * S, 0, TAU);
+  ring.holes.push(new THREE.Path().absarc(0, 0, 27 * S, 0, TAU, true));
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    ring.holes.push(new THREE.Path().absarc(47 * S * Math.cos(a), 47 * S * Math.sin(a), 5.4 * S, 0, TAU, true));
+  }
+  k.add(ext(ring, 8, 32), T(0, 0, -4));
+  const collar = () => holed(new THREE.Shape().absarc(0, 0, 35 * S, 0, TAU), [new THREE.Path().absarc(0, 0, 27 * S, 0, TAU, true)]);
+  k.add(ext(collar(), 0.8, 32), T(0, 0, 4), "fine").add(ext(collar(), 0.8, 32), T(0, 0, -4.8), "fine");
+  for (let i = 0; i < 6; i++) k.add(box(7 * S, 8 * S, 8), spoke((i * Math.PI) / 3, 23 * S), "fine");
+  k.segs(circleSegs(0, 0, 31 * S, 4.83, 40), "accent").segs(circleSegs(0, 0, 58 * S, 4.03, 56), "accent");
+  const g = k.build();
+  // Beim schnellen Spulen verwischt der Lochkranz zu Kreisen.
+  g.userData.blur = fatLines([...circleSegs(0, 0, 41.6 * S, 4.05, 48), ...circleSegs(0, 0, 52.4 * S, 4.05, 48), ...circleSegs(0, 0, 47 * S, 4.05, 48)], lm.mid);
+  g.userData.blur.visible = false;
+  g.add(g.userData.blur);
+  return g;
+}
+
+/** Kassette, Mitte im Ursprung, Vorderseite nach +z. Beschriftung über setInfo(), Bandstand über setTape(), Spulen über setSpin(). */
+function makeCassette(lm = LM) {
+  const group = new THREE.Group(), outline = body().getPoints(24);
+  const win = () => rr(new THREE.Path(), 132, 112, 376, 128, 14);
+  const ports = () => [circ(176, 372, 11), circ(464, 372, 11), rr(new THREE.Path(), 225, 351, 22, 22, 5), rr(new THREE.Path(), 393, 351, 22, 22, 5)];
+  const k = new Kit(lm).tone(TONE.shell), zt = 6.37;
+  // Schale: Vorder- und Rückplatte, Rand dazwischen, Etikett, Kopfsteg auf beiden Seiten
+  k.add(ext(holed(body(), [win(), ...ports()]), 1.2), T(0, 0, 4.8));
+  k.add(ext(holed(body(), [circ(194, 176, 30), circ(446, 176, 30)]), 1.2), T(0, 0, -6));
+  k.add(ext(holed(body(), [rr(new THREE.Path(), 11, 11, 618, 378, 14)]), 9.6), T(0, 0, -4.8), "fine");
+  k.loop(outline, 6, "heavy").loop(outline, -6, "heavy").loop(outline, 0, "fine");
+  k.tone(TONE.label).add(ext(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 0.35), T(0, 0, 6)).tone(TONE.shell);
+  k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, 6)).add(ext(holed(trap(), ports()), 1.3), T(0, 0, -7.3));
+  k.tone(TONE.metal);
+  for (const x of [72, 568]) k.add(cyl(16 * S, 0.5), T(X(x), Y(350), 6.25)).add(cyl(8.5 * S, 0.9), T(X(x), Y(350), 6.45)).add(cyl(16 * S, 7), T(X(x), Y(350), 0), "fine");
+  for (const [x, y, z] of [[26, 26, 6], [614, 26, 6], [26, 374, 6], [614, 374, 6], [320, 338, 7.3]]) {
+    const r = 6 * S, cx = X(x), cy = Y(y);
+    k.add(cyl(10 * S, 0.3, 20), T(cx, cy, z + 0.15), "fine").segs([cx - r, cy, z + 0.32, cx + r, cy, z + 0.32, cx, cy - r, z + 0.32, cx, cy + r, z + 0.32]);
+  }
+  k.tone(TONE.label).add(box(96 * S, 22 * S, 0.15), T(X(544), Y(45), 6.425), "fine").tone(TONE.tape);
+  // Orange: Streifen auf dem Etikett, Ringe um die Umlenkrollen, Marken unter dem Fenster
+  k.segs([X(48), Y(97), zt, X(592), Y(97), zt, X(48), Y(102), zt, X(592), Y(102), zt, X(40), Y(300), zt, X(600), Y(300), zt], "accent");
+  for (const x of [72, 568]) k.segs(circleSegs(X(x), Y(350), 12 * S, 6.52, 28), "accent");
+  for (const x of [132, 508]) k.segs([X(x), Y(250), zt, X(x), Y(258), zt, X(x) - 1.2, Y(254), zt, X(x) + 1.2, Y(254), zt], "accent");
+  for (const x of [-42, 42]) { // Löschschutz auf der Oberkante
+    const y = Y(3) + 0.02;
+    k.segs([x - 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, 2.5, x + 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, -2.5]);
+  }
+  k.add(box((568 - 72) * S, 0.14, 3.8), T(0, Y(366), 0), "fine").add(box(34 * S, 8 * S, 3), T(0, Y(380), 0), "fine");   // Bandlauf unten, Andruckfilz
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(10 * S, 10 * S), M.orange);
+  tag.position.set(X(508), Y(45), 6.53);
+  group.add(k.build(), tag);
+
+  const reels = {};
+  for (const side of ["L", "R"]) {
+    const [cx, cy] = GEO[side], reel = new THREE.Group();
+    reel.position.set(X(cx), Y(cy), 0);
+    const pack = new THREE.Group();
+    pack.add(register(new THREE.Mesh(tinted(cyl(1, 7, 72), TONE.tape), fillNow())), fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.mid));
+    const ringSegs = [];
+    for (let i = 0; i < RINGS; i++) ringSegs.push(...circleSegs(0, 0, GEO.hub * S + (i + 1) * RING_STEP, 3.52, RING_N));
+    const rings = fatLines(ringSegs, lm.fine), hub = makeHub(lm);
+    reel.add(pack, rings, hub);
+    const tape = new Kit(lm).tone(TONE.tape).add(box(1, 0.14, 3.8), null, "fine").build();
+    group.add(reel, tape);
+    reels[side] = { pack, rings, hub, tape };
+  }
+
+  let texts = null;
+  return {
+    group,
+    /** Beschriftung aus cassetteInfo(): { no, category, date, length, type }. */
+    setInfo(info) {
+      if (texts) dispose(texts);
+      texts = new Kit(lm)
+        .text("A", X(50), Y(70), 36 * S, { w: "heavy", z: zt })
+        .text("BAND NR.", X(320), Y(42), 9 * S, { align: "center", w: "fine", z: zt })
+        .text(info.no, X(320), Y(84), 28 * S, { align: "center", w: "heavy", z: zt })
+        .text(info.category, X(519), Y(49.5), 8 * S, { w: "fine", z: 6.52 })
+        .text(info.date, X(320), Y(276), 11 * S, { align: "center", z: zt })
+        .text(info.length, X(320), Y(294), 7.5 * S, { align: "center", w: "fine", z: zt })
+        .text("MITSCHNITT", X(52), Y(294), 8.5 * S, { z: zt })
+        .text(info.type, X(540), Y(292), 13 * S, { z: zt })
+        .build();
+      group.add(texts);
+    },
+    setTape(p) {
+      const position = clamp(Number.isFinite(p) ? p : 0, 0, 1), leader = position < 0.012 || position > 0.988;
+      for (const side of ["L", "R"]) {
+        const path = tapePath(side, position), { pack, rings, tape } = reels[side], r = path.r * S;
+        pack.scale.set(r, r, 1);
+        let shown = 0;
+        for (let i = 0; i < RINGS; i++) if (GEO.hub * S + (i + 1) * RING_STEP < r - 0.7) shown++;
+        rings.geometry.instanceCount = shown * RING_N;
+        const x1 = X(path.x1), y1 = Y(path.y1), x2 = X(path.x2), y2 = Y(path.y2);
+        tape.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0);
+        tape.rotation.z = Math.atan2(y2 - y1, x2 - x1);
+        tape.scale.x = Math.hypot(x2 - x1, y2 - y1);
+        tape.userData.fill.material = leader ? M.orange : fillNow();       // Vorspannband
+        tape.userData.lines.fine.material = leader ? lm.orange : lm.fine;
+      }
+    },
+    setSpin(aL, aR) {
+      reels.L.hub.rotation.z = (-aL * Math.PI) / 180;
+      reels.R.hub.rotation.z = (-aR * Math.PI) / 180;
+    },
+/** Drückt die Kassette flach (f = 1: volle Dicke). Ganz flach sieht sie aus wie ihr Standbild, auch weit am Bildrand. */
+    setDepth(f) {
+      lm.depth.value = f;
+      group.scale.z = group.scale.x * f;
+    },
+    /** Schnelles Spulen: Der Lochkranz verwischt zu Kreisen; die Windungen des Bands bleiben stehen. */
+    setFast(on) {
+      for (const side of ["L", "R"]) reels[side].hub.userData.blur.visible = on;
+    },
+  };
+}
+
+/* ───────── Spieler: klein und schlicht, kaum größer als die Kassette ───────── */
+
+const PW = 130, PH = 96, PD = 30, CAV = 17, DOOR_Y = 10;      // Gehäuse, Schachttiefe, Drehpunkt der Klappe
+const REST_Y = 35.25, REST_Z = -9, RISE = 72, OPEN = 0.37, HEAD0 = DOOR_Y - 3.5, HEAD_UP = 4, CY = DOOR_Y + REST_Y;
+const ICONS = {
+  rew: [[[11, 6], [11, 18], [2.5, 12]], [[21, 6], [21, 18], [12.5, 12]]],
+  play: [[[7, 4.5], [7, 19.5], [19, 12]]],
+  pause: [[[6, 5], [10, 5], [10, 19], [6, 19]], [[14, 5], [18, 5], [18, 19], [14, 19]]],
+  ff: [[[3, 6], [3, 18], [11.5, 12]], [[13, 6], [13, 18], [21.5, 12]]],
+  eject: [[[12, 4.5], [20, 14], [4, 14]], [[4, 16.5], [20, 16.5], [20, 19.5], [4, 19.5]]],
+};
+const KEY_NAMES = ["rew", "play", "ff", "rate", "eject"];        // wie die Tasten des Decks in player.js
+const HIT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+function iconSegs(polys, cx, cy) {
+  const a = [], z = 0.03;
+  for (const pts of polys) {
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+      a.push(cx + (x1 - 12) * 0.2, cy + (12 - y1) * 0.2, z, cx + (x2 - 12) * 0.2, cy + (12 - y2) * 0.2, z);
+    }
+  }
+  return a;
+}
+
+function makePlayer() {
+  const group = new THREE.Group(), z = 0.03, zb = -CAV + 0.03;
+  const outline = () => rrm(new THREE.Shape(), -PW / 2, 0, PW / 2, PH, 10);
+  const k = new Kit().tone(TONE.player), rim = outline().getPoints(16);
+  const bay = new THREE.Path();
+  bay.moveTo(-59, 9); bay.lineTo(-59, 87); bay.lineTo(59, 87); bay.lineTo(59, 9); bay.lineTo(-59, 9);
+  k.add(ext(holed(outline(), [bay]), CAV), T(0, 0, -CAV)).add(ext(outline(), PD - CAV), T(0, 0, -PD));    // Vorder- und Rückschale
+  k.loop(rim, 0, "heavy").loop(rim, -PD, "heavy");
+  k.loop(rrm(new THREE.Shape(), -PW / 2 + 2.2, 2.2, PW / 2 - 2.2, PH - 2.2, 8).getPoints(16), z, "fine");  // umlaufende Fase
+  k.segs([-52, 4.5, z, 22, 4.5, z], "accent").text("STEREO", 52, 3.3, 2.4, { align: "right", w: "fine", z });
+  for (const x of [-58.5, 58.5]) k.segs(circleSegs(x, 91.3, 1.1, z, 14)).segs([x - 0.7, 90.6, z, x + 0.7, 92, z]);
+  for (const x of [-32.4, -10.8, 10.8, 32.4]) k.segs([x, 88.6, z, x, 94, z]);                                            // Trennstriche zwischen den Zeichen
+  k.segs(rectSegs(-24, 9.6, 24, 13, zb));                                                                  // Rückwand des Schachts
+  for (const s of [-1, 1]) k.segs(circleSegs(s * 53, 81, 1.1, zb, 12)).segs(circleSegs(s * 53, 15, 1.1, zb, 12));
+  k.tone(TONE.dark);
+  for (const s of [-1, 1]) k.add(box(16, 1.2, 16), T(s * 40, -0.6, -15), "fine");                          // Füßchen
+  k.add(box(3, 11, 6), T(-PW / 2 - 1.5, 72, -13), "mid");                                                  // Öse für die Trageschlaufe
+  k.segs([-PW / 2 - 3.03, 68.5, -14.5, -PW / 2 - 3.03, 75.5, -14.5, -PW / 2 - 3.03, 68.5, -11.5, -PW / 2 - 3.03, 75.5, -11.5]);
+  k.add(cyl(7, 5, 36), T(PW / 2 - 3.5, 58, -23.5), "mid");                                                 // Lautstärkerad in der Rückschale
+  for (let i = -4; i <= 4; i++) {
+    const a = (i * Math.PI) / 11, x = PW / 2 - 3.5 + 7.02 * Math.cos(a), y = 58 + 7.02 * Math.sin(a);
+    k.segs([x, y, -25.9, x, y, -21.1]);
+  }
+  k.tone(TONE.metal).add(new THREE.CylinderGeometry(2.6, 2.6, 1.6, 20), T(52, PH + 0.8, -24), "fine");                      // Kopfhörerbuchse, hinter den Tasten
+  for (const s of [-1, 1]) { // Führungsstifte, Tonwelle, Lager der Mitnehmer
+    k.add(cyl(1, CAV - 2.5, 16), T(s * 13.1, CY + Y(362), -CAV / 2 - 1.25), "fine").add(cyl(0.7, CAV - 2, 12), T(s * 22.5, CY + Y(372), -CAV / 2 - 1), "fine")
+      .add(cyl(4.2, 1, 28), T(s * X(GEO.R[0]), CY + Y(176), -CAV + 0.5), "fine");
+  }
+  group.add(k.build());
+
+  const spindles = [-1, 1].map((s) => { // Mitnehmer mit drei Flügeln, drehen mit der Spule
+    const kit = new Kit().tone(TONE.spindle).add(cyl(2.1, 7, 20), T(0, 0, 3.5), "fine");
+    for (let i = 0; i < 3; i++) kit.add(box(0.9, 1.7, 5.5), spoke((i * TAU) / 3, 2.6, 4), "fine");
+    const g = kit.build();
+    g.position.set(s * X(GEO.R[0]), CY + Y(176), -CAV + 1);
+    group.add(g);
+    return g;
+  });
+
+  const head = new Kit()
+    .tone(TONE.head).add(box(9, 7, 7), T(0, 0, 0)).add(box(6, 5, 6), T(-13, -1, 0), "fine")
+    .tone(TONE.shell).add(cyl(3.2, 8, 28), T(14, 0.3, 0)).tone(TONE.metal).add(cyl(1.1, 9, 12), T(14, 0.3, 0), "fine")
+    .segs([0, 0.8, 3.55, 0, 3.5, 3.55], "orange").build();
+  head.position.set(0, HEAD0, REST_Z);
+  group.add(head);
+
+  // Klappe: Drehpunkt unten vorn; z < 0 liegt im Schacht
+  const dk = new Kit().tone(TONE.door), frame = rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3), w = new THREE.Path();
+  w.moveTo(-45.5, 64); w.lineTo(45.5, 64); w.quadraticCurveTo(47.5, 64, 47.5, 62); w.lineTo(47.5, 7.5); w.lineTo(21, 7.5); w.lineTo(21, 1.4); w.lineTo(-21, 1.4);
+  w.lineTo(-21, 7.5); w.lineTo(-47.5, 7.5); w.lineTo(-47.5, 62); w.quadraticCurveTo(-47.5, 64, -45.5, 64);            // Fenster mit Ausschnitt für den Tonkopf
+  frame.holes.push(w);
+  dk.add(ext(frame, 1.5), T(0, 0, -1.5)).loop(rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3).getPoints(8), 0, "heavy");
+  for (const s of [-1, 1]) dk.add(box(35, 4, 13), T(s * 39.5, 2, REST_Z), "fine").add(box(3, 66, 13), T(s * 52.5, 33, REST_Z), "fine")
+    .tone(TONE.metal).add(cylX(1.3, 12, 14), T(s * 42, 0.2, 0.5), "fine").tone(TONE.door);
+  dk.add(box(26, 2.2, 1.4), T(34, 70.3, 0.7));                                                                        // Griffleiste
+  for (let x = 23; x <= 45; x += 2.2) dk.segs([x, 69.4, 1.42, x, 71.2, 1.42]);
+  dk.segs([-49.2, 6, 0.02, -22.6, 6, 0.02, 22.6, 6, 0.02, 49.2, 6, 0.02, -49.2, 6, 0.02, -49.2, 65.6, 0.02, 49.2, 6, 0.02, 49.2, 65.6, 0.02, -49.2, 65.6, 0.02, 49.2, 65.6, 0.02]);
+  for (const s of [-1, 1]) dk.segs(circleSegs(s * 54.2, 3.8, 0.9, 0.02, 12));
+  dk.text("MITSCHNITT", -52, 68.2, 3.6, { w: "mid", z: 0.02 });
+  const door = dk.build();
+  door.position.set(0, DOOR_Y, 0);
+  group.add(door);
+
+  // Fünf Tasten oben auf dem Gehäuse; ihr Zeichen steht darunter auf der Front. Jede hat eine unsichtbare Klickfläche über Taste und Zeichen.
+  const keys = {}, hits = [];
+  KEY_NAMES.forEach((name, i) => {
+    const x = -43.2 + i * 21.6, y0 = PH + 2, kit = new Kit().tone(name === "play" ? ORANGE : TONE.dark).add(box(18, 7, 10), null, "mid");
+    for (const zz of [-2.5, 0, 2.5]) kit.segs([-6, 3.53, zz, 6, 3.53, zz]);
+    const g = kit.build(), up = ICONS[name] ? fatLines(iconSegs(ICONS[name], x, 91.3), LM.mid) : new THREE.Group();
+    const down = name === "play" ? fatLines(iconSegs(ICONS.pause, x, 91.3), LM.orange) : null;
+    const focus = fatLines([x - 5, 88.4, z, x + 5, 88.4, z], LM.orange);                                 // Marke für den Tastaturfokus
+    const hit = new THREE.Mesh(new THREE.PlaneGeometry(21, 17), HIT);
+    g.position.set(x, y0, -12);
+    hit.position.set(x, 93.5, 0.3);
+    hit.userData.key = name;
+    focus.visible = false;
+    if (down) { down.visible = false; group.add(down); }
+    group.add(g, up, focus, hit);
+    hits.push(hit);
+    keys[name] = { group: g, y0, x, up, down, focus, press: 0, target: 0 };
+  });
+  let rateText = null;
+  /** Schreibt das Tempo ("1×", "1,25×") unter die Tempo-Taste. */
+  function setRate(label) {
+    if (rateText) dispose(rateText);
+    rateText = new Kit().text(label, keys.rate.x, 89.8, 3, { align: "center", w: "mid", z }).build();
+    group.add(rateText);
+  }
+  return { group, door, head, spindles, keys, hits, setRate };
+}
+
+/* ───────── Bühne und Standbilder ───────── */
+
+const SHOTS = {
+  rest: { yaw: 0.14, pitch: 0.16, zoom: 1, x: 2, y: 50 },         // Spieler füllt das Bild
+  insert: { yaw: 0.34, pitch: 0.34, zoom: 1.55, x: 0, y: 72 },    // schräg von oben, Platz über der offenen Klappe
+};
+const CLOSE = { yaw: 0, pitch: 0.02, zoom: 0.66, x: 0, y: CY };   // zusammengeklapptes Deck: nur die Kassette, gerade von vorn
+const SHOT_KEYS = ["yaw", "pitch", "zoom", "x", "y"];
+const SNAP_W = 960, SNAP_H = 600, SNAP_MM = 101.2;                // Standbild: Breite in Pixeln und in Millimetern
+const SHOW_FOV = 11, SHOW_PAD = 1.2, SHOW_YAW = 0.42, SHOW_PITCH = 0.3;   // Schaustück: Brennweite, Rand um das Standbild, größte Neigung
+const FLAT = 0.05;                                                // Dicke der Kassette beim Abheben und Landen in der Liste
+const thick = (x) => { const c = clamp(x, 0, 1); return FLAT + (1 - FLAT) * c * c * (3 - 2 * c); };
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Baut Bühne und Standbild-Kamera. Liefert null, wenn kein WebGL 2 zu haben ist.
+ * snapshot(info, p) → Bild der Kassette als data-URL; stage → die Bühne für das Deck.
+ */
+export function createTape3d() {
+  const canvas = document.createElement("canvas");
+  canvas.className = "stage";
+  canvas.setAttribute("aria-hidden", "true");
+  if (!canvas.getContext("webgl2", { antialias: true, alpha: true })) return null;
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  } catch {
+    return null;
+  }
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.setClearColor(0xffffff, 0);
+
+  /* Standbilder: eine eigene Kassette, gerade von vorn, in ein Zwischenbild gezeichnet und ausgelesen */
+  const snapScene = new THREE.Scene(), snapTape = makeCassette();
+  const snapCamera = new THREE.OrthographicCamera(-SNAP_MM / 2, SNAP_MM / 2, (SNAP_MM / 2) * (SNAP_H / SNAP_W), (-SNAP_MM / 2) * (SNAP_H / SNAP_W), 1, 400);
+  snapCamera.position.set(0, 0, 200);
+  snapScene.add(snapTape.group, ...lamps());
+  const target = new THREE.WebGLRenderTarget(SNAP_W, SNAP_H, { samples: 4 });
+  const pixels = new Uint8Array(SNAP_W * SNAP_H * 4), flat = document.createElement("canvas");
+  flat.width = SNAP_W; flat.height = SNAP_H;
+  const flatCtx = flat.getContext("2d");
+  const shots = new Map();                    // fertige Bilder, damit Neuzeichnen einer Ansicht nichts kostet
+
+  function snapshot(info, p) {
+    const key = JSON.stringify([lit, info.no, info.category, info.date, info.length, info.type, Math.round(clamp(Number.isFinite(p) ? p : 0, 0, 1) * 500)]);
+    if (shots.has(key)) return shots.get(key);
+    snapTape.setInfo(info);
+    snapTape.setTape(p);
+    RES.value.set(SNAP_W, SNAP_H);
+    PXR.value = 1;
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(snapScene, snapCamera);
+    renderer.readRenderTargetPixels(target, 0, 0, SNAP_W, SNAP_H, pixels);
+    renderer.setRenderTarget(null);
+    const image = flatCtx.createImageData(SNAP_W, SNAP_H), out = image.data, row = SNAP_W * 4;
+    for (let y = 0; y < SNAP_H; y++) { // auf den Kopf gestellt gelesen; Kanten sind mit Alpha vormultipliziert
+      const from = (SNAP_H - 1 - y) * row, to = y * row;
+      for (let i = 0; i < row; i += 4) {
+        const a = pixels[from + i + 3], f = a > 0 && a < 255 ? 255 / a : 1;
+        out[to + i] = pixels[from + i] * f; out[to + i + 1] = pixels[from + i + 1] * f; out[to + i + 2] = pixels[from + i + 2] * f; out[to + i + 3] = a;
+      }
+    }
+    flatCtx.putImageData(image, 0, 0);
+    wake();
+    if (shots.size >= 120) shots.delete(shots.keys().next().value);
+    shots.set(key, flat.toDataURL("image/png"));
+    return shots.get(key);
+  }
+
+  /* Bühne: der Spieler, die eingelegte Kassette und eine zweite Kassette für den Flug zurück ins Fach */
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(10, 1.6, 100, 4000);   // lange Brennweite: wenig Verzerrung abseits der Bildmitte
+  const player = makePlayer(), tape = makeCassette(lineSet()), ghost = makeCassette(lineSet()), probe = new THREE.Object3D();
+  scene.add(player.group, ghost.group, ...lamps());
+  player.door.add(tape.group, probe);
+  tape.group.position.set(0, REST_Y, REST_Z);
+  tape.group.visible = false;
+  ghost.group.visible = false;
+
+  const cam = { ...SHOTS.rest }, look = { p: 0, aL: 0, aR: 0, offL: 0, offR: 0 }, tweens = [];
+  let shot = SHOTS.rest, fit = 600, owner = null, host = null, info = null, floating = false, loaded = false;
+  let gen = 0, ghostGen = 0, pendingIn = null, pendingOut = null, raf = 0, last = 0, rateShown = null;
+
+  const hostRect = () => {
+    const r = host?.isConnected ? host.getBoundingClientRect() : null;
+    return r && r.width > 0 && r.height > 0 ? r : null;
+  };
+
+  function aim(view) {
+    const dist = fit * view.zoom, at = new THREE.Vector3(view.x, view.y, -8);
+    camera.position.set(at.x + dist * Math.sin(view.yaw) * Math.cos(view.pitch), at.y + dist * Math.sin(view.pitch), at.z + dist * Math.cos(view.yaw) * Math.cos(view.pitch));
+    camera.lookAt(at);
+    camera.updateMatrixWorld();
+  }
+
+  /**
+   * Stellt die Kamera. Im Deck zeigt das Canvas genau den Spieler. Schwebend liegt es über dem ganzen Fenster: Der Ausschnitt
+   * wird dann so erweitert, dass der Spieler weiter genau im Deck steht und die Kassette quer über die Seite fliegen kann.
+   */
+  function frame() {
+    let view = cam, boost = 1;
+    const r = floating ? hostRect() : null;
+    player.group.visible = Boolean(r) || !floating;   // ohne Deck im Fenster gibt es keinen Platz für den Spieler
+    if (r) {
+      camera.aspect = r.width / r.height;
+      camera.setViewOffset(r.width, r.height, -r.left, -r.top, window.innerWidth, window.innerHeight);
+    } else {
+      if (canvas.clientWidth && canvas.clientHeight && !floating) camera.aspect = canvas.clientWidth / canvas.clientHeight;
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+      // Klappt das Deck beim Lesen zusammen, schrumpft das Canvas per CSS: Die Kamera rückt an die Kassette, die Striche werden kräftiger.
+      const scale = !floating && canvas.clientWidth ? clamp(canvas.getBoundingClientRect().width / canvas.clientWidth, 0.15, 1) : 1;
+      const c = clamp((1 - scale) / 0.6, 0, 1), e = c * c * (3 - 2 * c);
+      if (e > 0) view = Object.fromEntries(SHOT_KEYS.map((key) => [key, cam[key] + (CLOSE[key] - cam[key]) * e]));
+      boost = 1 / Math.pow(scale, 0.62);
+    }
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    fit = Math.max(106 / 2 / tan, 140 / 2 / (tan * camera.aspect));
+    aim(view);
+    renderer.getDrawingBufferSize(RES.value);
+    PXR.value = boost;
+  }
+
+  function paint() {
+    tape.setTape(look.p);
+    tape.setSpin(look.aL + look.offL, look.aR + look.offR);
+    player.spindles[0].rotation.z = (-(look.aL + look.offL) * Math.PI) / 180;
+    player.spindles[1].rotation.z = (-(look.aR + look.offR) * Math.PI) / 180;
+    for (const key of Object.values(player.keys)) key.group.position.y = key.y0 - 2.4 * key.press;
+    renderer.render(scene, camera);
+  }
+  const draw = () => { frame(); paint(); };
+
+  /* Zeichnet, solange sich etwas bewegt: Kamera unterwegs, Taste im Hub, ein Ablauf aktiv. */
+  function step(now) {
+    raf = 0;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    let moving = floating;
+    const f = calm() ? 1 : 1 - Math.exp(-dt / 0.28);
+    for (const key of SHOT_KEYS) {
+      const d = shot[key] - cam[key];
+      if (Math.abs(d) > 0.0015) { cam[key] += d * f; moving = true; } else cam[key] = shot[key];
+    }
+    for (const key of Object.values(player.keys)) {
+      const d = key.target - key.press;
+      if (Math.abs(d) > 0.01) { key.press += d * (1 - Math.exp(-dt / 0.03)); moving = true; } else key.press = key.target;
+    }
+    frame();
+    for (const tw of [...tweens]) { // Abläufe rechnen mit der Kamera dieses Bildes
+      const t = tw.alive() ? clamp((now - tw.t0) / tw.ms, 0, 1) : -1;
+      if (t >= 0) tw.run(t * t * (3 - 2 * t), t);
+      if (t < 0 || t >= 1) { tweens.splice(tweens.indexOf(tw), 1); tw.done(t >= 1); }
+    }
+    paint();
+    if (moving || tweens.length) wake();
+  }
+  function wake() {
+    if (raf || !canvas.isConnected) return;
+    last = performance.now();
+    raf = requestAnimationFrame(step);
+  }
+  /** Läuft ms Millisekunden; endet vorzeitig mit false, sobald alive() nicht mehr gilt. */
+  const tween = (ms, alive, run) => new Promise((done) => { tweens.push({ t0: performance.now(), ms, alive, run, done }); wake(); });
+  const clunk = (mm, alive) => tween(190, alive, (e, t) => { player.group.position.y = -mm * Math.sin(Math.PI * t); });
+
+  function resize() {
+    const w = floating ? window.innerWidth : canvas.clientWidth, h = floating ? window.innerHeight : canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(w, h, false);
+    draw();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  window.addEventListener("resize", () => { if (floating) resize(); });
+
+  /** Canvas über das ganze Fenster legen, damit die Kassette frei fliegen kann. */
+  function float() {
+    if (floating) return;
+    floating = true;
+    canvas.classList.add("is-floating");
+    document.body.append(canvas);
+    resize();
+  }
+  /** Canvas zurück ins Deck, sobald kein Flug mehr läuft; das Bild im Deck ändert sich dabei nicht. */
+  function dock() {
+    if (pendingIn || pendingOut) return;
+    floating = false;
+    canvas.classList.remove("is-floating");
+    if (host?.isConnected) host.append(canvas); else canvas.remove();
+    resize();
+  }
+
+  /** Lage einer Kassette, die flach zur Kamera genau das Rechteck rect im Fenster füllt (wie ihr Standbild in der Liste). */
+  function poseAt(rect) {
+    player.group.updateMatrixWorld(true);
+    const depth = new THREE.Vector3(0, CY, 0).applyMatrix4(player.group.matrixWorld).project(camera).z;
+    const at = (x, y) => new THREE.Vector3((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, depth).unproject(camera);
+    const centre = at(rect.left + rect.width / 2, rect.top + rect.height / 2), edge = at(rect.left + rect.width, rect.top + rect.height / 2);
+    return { pos: centre, quat: camera.quaternion.clone(), scale: (centre.distanceTo(edge) * 2) / SNAP_MM };
+  }
+  /** Lage in der Klappe, rise Millimeter über dem Schachtboden; open rechnet mit der offenen Klappe. */
+  function doorPose(rise, open) {
+    const keep = player.door.rotation.x;
+    if (open) player.door.rotation.x = OPEN;
+    probe.position.set(0, REST_Y + rise, REST_Z);
+    player.group.updateMatrixWorld(true);
+    const pose = { pos: probe.getWorldPosition(new THREE.Vector3()), quat: probe.getWorldQuaternion(new THREE.Quaternion()), scale: 1 };
+    player.door.rotation.x = keep;
+    return pose;
+  }
+  /** Flugbahn von a nach b: im Bogen zur Kamera hin, dabei leicht gedreht (turn = 1 oder −1). */
+  function place(model, a, b, e, arc, turn, depth) {
+    const group = model.group;
+    group.position.lerpVectors(a.pos, b.pos, e).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), -20 * arc);
+    group.position.y += 7 * arc;
+    group.quaternion.slerpQuaternions(a.quat, b.quat, e);
+    group.rotateY(turn * 0.55 * arc);
+    group.rotateZ(-turn * 0.09 * arc);
+    group.scale.setScalar(a.scale + (b.scale - a.scale) * e);
+    model.setDepth(depth);
+  }
+  function seat(rise) {
+    player.door.add(tape.group);
+    tape.group.position.set(0, REST_Y + rise, REST_Z);
+    tape.group.quaternion.identity();
+    tape.group.scale.setScalar(1);
+    tape.setDepth(1);
+  }
+
+  function unhook(node) {
+    node.querySelector?.(".well")?.classList.remove("has-3d");
+    node.classList?.remove("is-3d");
+    if (node.deck) { node.deck.onPaint = null; node.deck.pointer = null; node.deck.keyAt = null; }
+  }
+
+  function onPaint(p, aL, aR, flags) {
+    look.p = p; look.aL = aL; look.aR = aR;
+    for (const [name, key] of Object.entries(player.keys)) { // gedrückt: unter dem Zeiger, Play im Lauf, Spultaste beim Spulen
+      key.target = flags.press === name || (name === "play" && flags.playing) || (name === "rew" && flags.hold < 0) || (name === "ff" && flags.hold > 0) ? 1 : 0;
+      key.focus.visible = flags.focus === name;
+    }
+    player.keys.play.up.visible = !flags.playing;
+    player.keys.play.down.visible = Boolean(flags.playing);
+    const rate = flags.rate ?? "1×";
+    if (rate !== rateShown) {
+      rateShown = rate;
+      player.setRate(rate);
+    }
+    tape.setFast(flags.fast);
+    wake();
+  }
+
+  /** Rechnet den Zeiger auf die Vorderseite der Kassette um: [x, y] in Einheiten der Zeichnung (640 × 400). */
+  function pointer(event) {
+    if (!loaded || floating) return [-1e6, -1e6];
+    const box = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1), camera);
+    player.group.updateMatrixWorld(true);
+    const inverse = tape.group.matrixWorld.clone().invert();
+    const origin = ray.ray.origin.clone().applyMatrix4(inverse), dir = ray.ray.direction.clone().transformDirection(inverse);
+    if (Math.abs(dir.z) < 1e-6) return [-1e6, -1e6];
+    const t = (6 - origin.z) / dir.z;
+    return [(origin.x + dir.x * t) / S + 320, 200 - (origin.y + dir.y * t) / S];
+  }
+
+  /** Welche Taste des Spielers unter dem Zeiger liegt: "rew", "play", "ff", "rate", "eject" oder null. */
+  function keyAt(event) {
+    if (floating) return null;
+    const box = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+    if (!box.width || !box.height) return null;
+    ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1), camera);
+    player.group.updateMatrixWorld(true);
+    return ray.intersectObjects(player.hits)[0]?.object.userData.key ?? null;
+  }
+
+  /** Endzustand ohne Bewegung: Kassette liegt drin, Klappe zu, Tonkopf am Band. */
+  function settle() {
+    gen++;
+    pendingIn = null;
+    loaded = true;
+    tape.group.visible = true;
+    seat(0);
+    player.door.rotation.x = 0;
+    player.head.position.y = HEAD0 + HEAD_UP;
+    player.group.position.y = 0;
+    shot = SHOTS.rest;
+    Object.assign(cam, SHOTS.rest);
+    dock();
+    wake();
+  }
+  /** Leerer Spieler mit offener Klappe, ohne Bewegung. */
+  function clear() {
+    gen++;
+    pendingIn = null;
+    loaded = false;
+    tape.group.visible = false;
+    player.door.rotation.x = OPEN;
+    player.head.position.y = HEAD0;
+    wake();
+  }
+
+  const stage = {
+    canvas,
+    get owner() { return owner; },
+
+    /** Setzt die Bühne in das Deck (Element von createPlayer) und beschriftet die Kassette nach cassetteInfo(). */
+    attach(deckNode, label) {
+      if (owner && owner !== deckNode) unhook(owner);
+      owner = deckNode;
+      host = deckNode.querySelector(".deck-tape");
+      info = label;
+      if (!floating) host?.append(canvas);
+      deckNode.querySelector(".well")?.classList.add("has-3d");
+      deckNode.classList.add("is-3d");
+      tape.setInfo(label);
+      look.p = 0; look.aL = 0; look.aR = 0; look.offL = 0; look.offR = 0;
+      onPaint(0, 0, 0, { playing: false, hold: 0, fast: false });
+      if (deckNode.deck) {
+        deckNode.deck.onPaint = onPaint;
+        deckNode.deck.pointer = pointer;
+        deckNode.deck.keyAt = keyAt;
+        deckNode.deck.repaint?.();
+      }
+      resize();
+    },
+
+    detach() {
+      gen++; ghostGen++;
+      pendingIn = null; pendingOut = null;
+      if (owner) unhook(owner);
+      owner = null; host = null;
+      loaded = false; floating = false;
+      ghost.group.visible = false;
+      canvas.classList.remove("is-floating");
+      canvas.remove();
+    },
+
+    settle,
+    clear,
+    /** Neu zeichnen, wenn sich die Größe des Decks auf dem Bildschirm geändert hat. */
+    refresh: wake,
+
+    /**
+     * Einlegen: Die Kassette hebt als 3D-Körper von from ab (Rechteck ihres Standbilds im Fenster), fliegt über die offene Klappe,
+     * fällt hinein, die Klappe schließt, der Tonkopf fährt ans Band, die Spule zieht es straff. landed läuft, sobald sie über der Klappe ist.
+     * drift() liefert, wie viele Pixel das Deck noch von seinem Endplatz entfernt ist, solange der Beitrag hereinfährt.
+     */
+    async flyIn(from, ms, landed, drift) {
+      if (calm() || !hostRect()) {
+        settle();
+        landed?.();
+        return;
+      }
+      const my = ++gen, alive = () => my === gen, group = tape.group, entry = { landed, done: false };
+      pendingIn = entry;
+      float();
+      loaded = false;
+      shot = SHOTS.insert;
+      if (Math.abs(drift?.() ?? 0) > 40) Object.assign(cam, SHOTS.insert);   // der Spieler fährt erst herein: Kamera steht schon, statt unterwegs zu schwenken
+      player.head.position.y = HEAD0;
+      scene.add(group);
+      group.visible = true;
+      const door0 = player.door.rotation.x;
+      tween(480, alive, (e, t) => { player.door.rotation.x = door0 + (OPEN - door0) * (1 - Math.exp(-6 * t) * Math.cos(9 * t)); });   // Klappe federt auf
+      const end = doorPose(RISE, true);
+      // Die Kassette zielt von Anfang an auf den Endplatz der Klappe; der Spieler fährt mit dem Beitrag darunter. Sonst flöge sie ihm erst nach rechts entgegen.
+      const goal = () => {
+        const dx = drift?.() ?? 0;
+        if (!dx) return end;
+        const v = end.pos.clone().project(camera);
+        v.x -= (dx / window.innerWidth) * 2;
+        return { pos: v.unproject(camera), quat: end.quat, scale: 1 };
+      };
+      frame();
+      place(tape, poseAt(from), goal(), 0, 0, 1, FLAT);
+      paint();                                  // sofort, damit die Kassette ihr Standbild in der Reihe ohne Lücke ablöst
+      if (!await tween(ms, alive, (e, t) => place(tape, poseAt(from), goal(), e, Math.sin(Math.PI * t), 1, thick(t / 0.5)))) return;   // gewinnt im Flug ihre Dicke
+      seat(RISE);
+      player.door.rotation.x = OPEN;
+      entry.done = true;
+      landed?.();
+      if (!await tween(540, alive, (e, t) => {
+        const u = Math.min(1, t / 0.8);
+        group.position.y = REST_Y + RISE * (1 - u * u) + (t > 0.8 ? 1.5 * Math.sin((Math.PI * (t - 0.8)) / 0.2) : 0);   // fällt und setzt unten kurz auf
+      })) return;
+      shot = SHOTS.rest;
+      if (!await tween(400, alive, (e, t) => { player.door.rotation.x = OPEN * (1 - t * t); })) return;                // Klappe fällt zu
+      loaded = true;
+      clunk(1.3, alive);
+      if (!await tween(240, alive, (e, t) => { player.head.position.y = HEAD0 + HEAD_UP * (e + 0.3 * Math.sin(Math.PI * t) * (1 - t)); })) return;
+      const offL = look.offL, offR = look.offR;
+      if (!await tween(380, alive, (e, t) => { look.offR = offR - 95 * e; look.offL = offL - 26 * e + 9 * Math.sin(Math.PI * t); })) return;
+      if (pendingIn === entry) pendingIn = null;
+      dock();
+    },
+
+    /**
+     * Auswerfen: Die Klappe springt auf, die Kassette steigt heraus und fliegt als 3D-Körper auf to (Rechteck ihres Platzes im Fenster).
+     * done läuft bei der Ankunft; dort übernimmt wieder das Standbild.
+     */
+    async flyOut(to, ms, done) {
+      if (calm() || !tape.group.visible || !info || !hostRect()) {
+        clear();
+        done?.();
+        return;
+      }
+      const my = ++ghostGen, alive = () => my === ghostGen, group = ghost.group, entry = { done };
+      const finish = () => {
+        if (pendingOut !== entry) return;
+        pendingOut = null;
+        group.visible = false;
+        done?.();
+        dock();
+        wake();
+      };
+      pendingOut = entry;
+      float();
+      ghost.setInfo(info);
+      ghost.setTape(look.p);
+      ghost.setSpin(look.aL + look.offL, look.aR + look.offR);
+      const door0 = player.door.rotation.x;
+      clear();                                  // die eingelegte Kassette verschwindet, ihr Doppel fliegt
+      player.door.rotation.x = door0;
+      const home = hostRect();                  // wo das Deck beim Start steht
+      const lift = (e) => { const pose = doorPose(RISE * e, false); group.position.copy(pose.pos); group.quaternion.copy(pose.quat); group.scale.setScalar(1); ghost.setDepth(1); };
+      group.visible = true;
+      frame();
+      lift(0);
+      paint();
+      // Eine durchgehende Bewegung: Noch während die Kassette aus der Klappe steigt, geht sie in den Flug über; sie landet flach.
+      const ease = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
+      if (!await tween(ms + 180, alive, (e, t) => {
+        player.door.rotation.x = door0 + (OPEN - door0) * ease(t / 0.22);
+        const f = clamp((t - 0.16) / 0.84, 0, 1), start = doorPose(RISE * ease(t / 0.36), false), now = hostRect();
+        if (home && now) { // Fährt der Beitrag weg, löst sich die Kassette vom Spieler: Ihr Startpunkt bleibt im Fenster stehen, statt mitzufahren.
+          const w = ease(t / 0.3), v = start.pos.project(camera);
+          v.x -= (((now.left - home.left) / window.innerWidth) * 2) * w;
+          v.y += (((now.top - home.top) / window.innerHeight) * 2) * w;
+          v.unproject(camera);
+        }
+        place(ghost, start, poseAt(to), ease(f), Math.sin(Math.PI * f), -1, thick((1 - f) / 0.5));
+      })) return;
+      finish();
+    },
+
+    /** Beendet laufende Flüge sofort, damit ein neuer Wechsel von festen Plätzen ausgeht. */
+    finishFlights() {
+      if (pendingOut) {
+        const entry = pendingOut;
+        ghostGen++;
+        pendingOut = null;
+        ghost.group.visible = false;
+        entry.done?.();
+      }
+      if (pendingIn) {
+        const entry = pendingIn;
+        settle();
+        if (!entry.done) entry.landed?.();
+      }
+      dock();
+    },
+  };
+  /* Schaustück: eine einzelne Kassette auf eigenem Canvas, die sich dem Zeiger zuneigt und beim Loslassen zurückfedert.
+     In Ruhe steht sie genau wie ihr Standbild; das Canvas ragt um SHOW_PAD über das Bild hinaus, damit beim Kippen nichts abschneidet. */
+  let show = null;
+  function showpiece() {
+    if (show) return show;
+    const el = document.createElement("canvas");
+    el.className = "k3-live";
+    el.setAttribute("aria-hidden", "true");
+    let gl;
+    try {
+      gl = new THREE.WebGLRenderer({ canvas: el, antialias: true, alpha: true });
+    } catch {
+      return null;
+    }
+    gl.outputColorSpace = THREE.LinearSRGBColorSpace;
+    gl.setClearColor(0xffffff, 0);
+    const model = makeCassette(lineSet()), room = new THREE.Scene(), eye = new THREE.PerspectiveCamera(SHOW_FOV, SNAP_W / SNAP_H, 50, 2000);
+    eye.position.set(0, 0, (SNAP_MM * SHOW_PAD * (SNAP_H / SNAP_W)) / 2 / Math.tan((SHOW_FOV * Math.PI) / 360));
+    room.add(model.group, ...lamps());
+    const at = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
+    let loop = 0, then = 0;
+
+    function render() {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!w || !h) return;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
+      const size = gl.getSize(new THREE.Vector2());
+      if (size.x !== w || size.y !== h) gl.setSize(w, h, false);
+      model.group.rotation.set(-at.y * SHOW_PITCH, at.x * SHOW_YAW, -at.x * at.y * 0.04);
+      const keepPx = PXR.value, keepRes = RES.value.clone();   // die Bühne teilt sich diese Werte mit dem Schaustück
+      gl.getDrawingBufferSize(RES.value);
+      PXR.value = 1;
+      gl.render(room, eye);
+      RES.value.copy(keepRes);
+      PXR.value = keepPx;
+    }
+    function tick(now) {
+      loop = 0;
+      const dt = Math.min(0.04, (now - then) / 1000);
+      then = now;
+      let moving = false;
+      for (const [p, v, t] of [["x", "vx", "tx"], ["y", "vy", "ty"]]) { // gedämpfte Feder: folgt dem Zeiger und wackelt kurz nach
+        at[v] += ((at[t] - at[p]) * 150 - at[v] * 13) * dt;
+        at[p] += at[v] * dt;
+        if (Math.abs(at[t] - at[p]) > 0.0008 || Math.abs(at[v]) > 0.004) moving = true; else { at[p] = at[t]; at[v] = 0; }
+      }
+      render();
+      if (moving) run();
+    }
+    function run() {
+      if (loop || !el.isConnected) return;
+      then = performance.now();
+      loop = requestAnimationFrame(tick);
+    }
+    new ResizeObserver(render).observe(el);
+
+    show = {
+      canvas: el,
+      redraw: render,
+      /** Beschriftung aus cassetteInfo() und Bandstand p (0–1). */
+      set(info, p = 0) {
+        model.setInfo(info);
+        model.setTape(p);
+        render();
+      },
+      /** Neigt die Kassette: x und y von −1 bis 1, vom Zeiger aus gesehen (rechts und unten positiv). */
+      tilt(x, y) {
+        if (calm()) return;
+        at.tx = clamp(x, -1, 1);
+        at.ty = clamp(y, -1, 1);
+        run();
+      },
+      /** Zurück in die gerade Ansicht; still stellt sie sofort gerade (vor einem Flug). */
+      rest(still = false) {
+        at.tx = 0; at.ty = 0;
+        if (still) { at.x = 0; at.y = 0; at.vx = 0; at.vy = 0; render(); } else run();
+      },
+    };
+    return show;
+  }
+
+  /** Material-Ansicht an oder aus: Flächen mit Farbe und Licht statt Papier. Gilt für Standbilder, Deck und Schaustück. */
+  function setMaterial(on) {
+    if (Boolean(on) === lit) return;
+    lit = Boolean(on);
+    for (const mesh of FILLS) mesh.material = fillNow();   // ein Vorspannband färbt setTape() beim nächsten Bild wieder orange
+    shots.clear();
+    show?.redraw();
+    wake();
+  }
+
+  return { snapshot, stage, showpiece, setMaterial };
+}

@@ -110,7 +110,7 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Tray „Nach Updates suchen“: Reiter Über/Updates öffnen und die Suche starten; das Ergebnis kommt als Ereignis.</summary>
+    /// <summary>Tray „Nach Updates suchen“: Bereich „Über &amp; Updates“ öffnen und die Suche starten; das Ergebnis kommt als Ereignis.</summary>
     private void CheckForUpdatesFromTray()
     {
         NavigateFromNotification("#/settings/about");

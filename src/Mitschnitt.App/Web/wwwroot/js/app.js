@@ -8,6 +8,9 @@ import { withoutEpisode, withTopicRating } from "./episode-format.js";
 import { withInterest, withoutInterest } from "./interest-format.js";
 import { createPlayerCache } from "./player.js";
 import { dismissDialog } from "./dialog.js";
+import { closeLightbox } from "./lightbox.js";
+import { enhance } from "./motion.js";
+import { setMaterialMode } from "./tape-art.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
 import { episodesView } from "./views/episodes.js";
@@ -232,6 +235,17 @@ const actions = {
     }
   },
 
+  async sendToTelegram(id) {
+    try {
+      const result = await bridge.request("telegram.sendEpisode", { id }, { timeoutMs: 120000 });
+      const parts = [result?.audio ? "Audio" : null, result?.report ? "Bericht" : null].filter(Boolean);
+      const notes = Array.isArray(result?.notes) && result.notes.length > 0 ? ` ${result.notes.join(" ")}` : "";
+      notify("idle", `An Telegram gesendet: ${parts.join(" und ") || "nichts"}.${notes}`);
+    } catch (error) {
+      notify("error", `Nicht an Telegram gesendet: ${error.message}`);
+    }
+  },
+
   async openFolder(id) {
     try {
       await bridge.request("episodes.openFolder", { id });
@@ -385,6 +399,7 @@ for (const tab of TABS) {
 
 const router = createRouter(window, (route) => {
   dismissDialog(); // ein offener Dialog gehört zum verlassenen Bereich
+  closeLightbox(true);
   store.set({ route });
   VIEWS[route.tab]?.enter(ctx, route);
 });
@@ -453,8 +468,9 @@ function render(state) {
     if (rendered.key === "onboarding" && deps.every((dep, i) => dep === rendered.deps[i])) return;
     rendered = { key: "onboarding", deps };
     show(onboardingView);
-    main.classList.remove("view--bare");
+    main.classList.remove("view--bare", "view--flush");
     main.replaceChildren(el("h1", { class: "view__title" }, "Ersteinrichtung"), onboardingView.render(state, ctx));
+    enhance(main);
     return;
   }
 
@@ -477,14 +493,19 @@ function render(state) {
 
   show(view ?? null);
   main.classList.toggle("view--bare", view?.bare === true);
+  // Ansichten mit eigenem Titel und eigener Aufteilung (Einstellungen) füllen die Fläche bis an die Ränder.
+  main.classList.toggle("view--flush", view?.flush === true);
   const tab = TABS.find((t) => t.id === route.tab);
   const content = view ? view.render(state, ctx) : placeholder(version);
   if (view?.bare) {
     // Ansichten, die ihre Knoten behalten (Folgen-Archiv), werden nicht neu eingehängt: Bewegung und Scrollstand bleiben.
     if (main.firstChild !== content || main.childNodes.length !== 1) main.replaceChildren(content);
+  } else if (view?.flush) {
+    main.replaceChildren(content);
   } else {
     main.replaceChildren(el("h1", { class: "view__title" }, tab.label), content);
   }
+  enhance(main);
 }
 
 function placeholder(version) {
@@ -500,6 +521,15 @@ function loadVersion() {
 }
 
 store.subscribe(render);
+// Material-Ansicht der 3D-Kassette: beim Start aus den Einstellungen, danach mit jedem gespeicherten Stand.
+let savedSettings = null;
+store.subscribe((state) => {
+  const saved = state.settings?.data ?? null;
+  if (!saved || saved === savedSettings) return;
+  savedSettings = saved;
+  setMaterialMode(saved.materialMode === true);
+});
+bridge.request("settings.get").then((saved) => { if (!savedSettings) setMaterialMode(saved?.materialMode === true); }).catch(() => {});
 router.start();
 loadVersion();
 if (store.get().status.status === "idle") actions.loadStatus();

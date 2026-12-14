@@ -60,7 +60,7 @@ export const onboardingView = {
     const stage = el("div", { class: "wizard__stage" },
       el("header", { class: "wizard__head" },
         el("span", { class: "wizard__big", "aria-hidden": "true" }, pad(index + 1)),
-        el("div", {}, el("p", { class: "eyebrow" }, el("i"), `Schritt ${index + 1} von ${count}${body.optional ? " · optional" : ""}`), el("h2", {}, body.title))),
+        el("div", {}, el("h2", {}, body.title, body.optional ? el("span", { class: "wizard__optional" }, "optional") : null))),
       el("div", { class: "onboarding__content" }, body.content));
 
     const from = lastStep;

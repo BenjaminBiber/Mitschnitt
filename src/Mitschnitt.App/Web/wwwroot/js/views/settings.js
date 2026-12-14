@@ -1,23 +1,33 @@
-// Einstellungen mit Reitern aus contracts/ui-contract.md: Allgemein · Zeitplan · Folge · Claude · Stimmen · Zugänge · Limits · Über/Updates.
-// Der Entwurf liegt in state.settingsDraft und zeichnet die Ansicht beim Tippen nicht neu; erst Speichern prüft und schreibt.
+// Einstellungen (contracts/ui-contract.md): links die Bereiche mit Kurzfassung und Markierung für Ungespeichertes, in der
+// Mitte die Einstellungen als Zeilen (Beschriftung links, Bedienelement rechts), rechts eine Spalte mit dem, was daraus
+// folgt (nächste Läufe, Länge der Folge, Prüfung, Hörprobe, Verbrauch). Bereiche: Allgemein · Zeitplan · Folge · Claude ·
+// Stimmen · Zugänge · Telegram · Limits · Über & Updates.
+// Der Entwurf liegt in state.settingsDraft und zeichnet die Ansicht beim Tippen nicht neu; Markierungen, Kurzfassungen,
+// Seitenspalte und Speichern-Leiste folgen ihm direkt im DOM (refreshLive). Erst Speichern prüft und schreibt.
 // Schlüssel gehen nur Richtung App; zurück kommt je Dienst nur „hinterlegt ja/nein“.
-import { el, icon, badge, emptyState, loadingState, errorState } from "../ui.js";
+import { el, icon, badge, sprite, svg, cssVars, emptyState, loadingState, errorState } from "../ui.js";
 import { buildRoute } from "../router.js";
 import { safeMediaUrl } from "../episode-format.js";
 import { renderAbout } from "./about.js";
 import { platformOf, systemTexts } from "../platform.js";
+import { switchControl, checkBox, chips, framed, stepper, segment, slider, disclosure } from "../controls.js";
+import { replay, reducedMotion } from "../motion.js";
+import { formatAmount, meterWidth, percentText, serviceLabel, monthLabel } from "../usage-format.js";
+import { openTelegramGuide, guideStart, describeProfile } from "../telegram-guide.js";
 import {
   SETTINGS_TABS, DAYS, MODEL_STEPS, MODEL_SUGGESTIONS, SPEECH_STYLES, SPEECH_PROVIDERS, NUMBER_FIELDS,
   settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, tabOfPath, serverErrors, isDirty,
-  secretStatusLabel, claudeCheckText, voiceOptions,
+  secretStatusLabel, claudeCheckText, voiceOptions, changedPaths, minutesText, startTime, nextRuns, tabSummary, telegramPlan,
 } from "../settings-form.js";
 
-const FORM_TABS = new Set(["general", "schedule", "episode", "claude", "speech", "limits"]);
+const FORM_TABS = new Set(["general", "schedule", "episode", "claude", "speech", "telegram", "limits"]);
 const DEFAULT_PREVIEW_TEXT = "Hallo, das ist eine Hörprobe für Mitschnitt. Klingt das gut?";
 // Anfragen der Ersteinrichtung; antwortet die App darauf nicht, soll die Ansicht nicht lange warten.
 const QUICK_TIMEOUT_MS = 5000;
 const CLAUDE_CHECK_TIMEOUT_MS = 180000;
 const FOLDER_PICK_TIMEOUT_MS = 600000;
+const TELEGRAM_TIMEOUT_MS = 60000;
+const SAVED_SHOWN_MS = 1600;
 
 const TAB_KEYS = {
   general: ["folderPick"],
@@ -26,8 +36,19 @@ const TAB_KEYS = {
   claude: ["claudeCheck", "claudeProfiles"],
   speech: ["preview", "pronunciations", "elevenVoices"],
   access: ["secrets"],
-  limits: [],
+  telegram: ["secrets", "telegram"],
+  limits: ["usage"],
   about: ["update"],
+};
+
+const LEADS = {
+  general: "Was Mitschnitt im Hintergrund tut und wohin fertige Folgen zusätzlich kopiert werden.",
+  schedule: "An welchen Tagen eine Folge entsteht und wann sie fertig sein soll.",
+  episode: "Wie viele Themen eine Folge aufnimmt und wie lang sie höchstens wird.",
+  claude: "Mitschnitt ruft ausschließlich den lokalen claude-Prozess mit dem gewählten Konto auf – kein API-Schlüssel.",
+  speech: "Wer die Folge spricht und wie. Die Hörprobe rechts nutzt die Auswahl sofort, auch ungespeichert.",
+  access: "Schlüssel werden verschlüsselt gespeichert und nie wieder angezeigt – hier steht nur, ob einer hinterlegt ist. Änderungen gelten sofort.",
+  limits: "Grenzen je Kalendermonat. Ab der Warnschwelle meldet sich Mitschnitt, am Limit wird nichts mehr verbraucht.",
 };
 
 const ready = (data) => ({ status: "ready", data, error: null });
@@ -35,6 +56,9 @@ const loading = (previous) => ({ status: "loading", data: previous?.data ?? null
 const failed = (previous, error) => ({ status: "error", data: previous?.data ?? null, error });
 
 export const settingsView = {
+  /** Die Ansicht trägt ihren Titel selbst (in der Spalte links) und füllt die Fläche bis an die Ränder. */
+  flush: true,
+
   keys(route) {
     const tab = settingsTab(route.params);
     const form = FORM_TABS.has(tab) ? ["settings", "settingsSave"] : [];
@@ -45,72 +69,82 @@ export const settingsView = {
     const state = ctx.store.get();
     const tab = settingsTab(route.params);
     if (state.settingsMessage) ctx.store.set({ settingsMessage: null });
-    // Ein ungespeicherter Entwurf bleibt beim Wechsel der Reiter erhalten.
+    // Ein ungespeicherter Entwurf bleibt beim Wechsel der Bereiche erhalten.
     if (!state.settings?.data || !isDirty(state.settings.data, state.settingsDraft)) loadSettings(ctx);
-    if (tab === "access") loadSecrets(ctx);
+    if (tab === "access" || tab === "telegram" || !state.secrets?.data) loadSecrets(ctx);
     if (tab === "speech") {
       loadPronunciations(ctx);
       if (!state.elevenVoices?.data && state.elevenVoices?.status !== "loading") ctx.actions.loadElevenVoices?.();
     }
     if (tab === "claude" && !state.claudeProfiles) loadClaudeProfiles(ctx);
+    if (tab === "limits" && state.usage?.status !== "loading" && !currentUsage(state.usage?.data)) ctx.actions.loadUsage?.();
     if (tab === "about") ctx.actions.loadUpdate();
   },
 
-  /** Beim Verlassen vergisst die Ansicht den letzten Reiter: der nächste Besuch beginnt ohne Bewegung. */
+  /** Beim Verlassen vergisst die Ansicht den letzten Bereich: der nächste Besuch beginnt ohne Bewegung. */
   leave() {
     lastTab = null;
     motion = null;
+    mounted = null;
   },
 
   render(state, ctx) {
     const tab = settingsTab(state.route.params);
     if (lastTab !== null && lastTab !== tab) motion = { from: lastTab, to: tab, start: now() };
     lastTab = tab;
-    const nav = subTabs(tab);
-    const panel = el("div", { class: "settings__panel" },
-      message(state.settingsMessage),
-      FORM_TABS.has(tab) ? formTab(tab, state, ctx) : null,
-      tab === "access" ? accessTab(state, ctx) : null,
-      tab === "about" ? renderAbout(state, ctx) : null);
-    // Nach dem Einhängen, vor dem nächsten Bild: Marke setzen und einen laufenden Reiterwechsel fortsetzen.
-    queueMicrotask(() => placeInk(nav, panel, tab));
-    return el("div", { class: "settings" }, nav, panel);
+    const changed = changedPaths(state.settings?.data, draftOf(state));
+    const nav = sideNav(tab, state, changed);
+    const panel = el("section", { class: "set__panel", "aria-labelledby": `set-tab-${tab}` }, panelContent(tab, state, ctx, changed));
+    const aside = el("aside", { class: "set__aside", "aria-label": "Auswirkungen" }, asideCards(tab, state, ctx));
+    const bar = FORM_TABS.has(tab) ? saveBar(state, ctx, changed) : null;
+    const root = el("div", { class: "set" },
+      el("div", { class: "set__side" }, el("h1", { class: "set__title" }, "Einstellungen"), nav, stateLine(changed)),
+      el("div", { class: `set__main${tab === "about" ? " set__main--single" : ""}` }, panel, aside),
+      bar);
+    // Nach dem Einhängen, vor dem nächsten Bild: Marke setzen und einen laufenden Bereichswechsel fortsetzen.
+    queueMicrotask(() => mount({ root, nav, panel, bar, tab, ctx, saved: state.settingsSave?.status === "saved" }));
+    return root;
   },
 };
 
-// ---------- Reiter: gleitende Tintenmarke ----------
-// Beim Reiterwechsel zeichnet die Ansicht mehrfach neu (Einstellungen laden nach). Die Bewegung hängt deshalb nicht an
-// einem Knoten: Sie merkt sich Start und Zeitpunkt des Wechsels und setzt auf jeder neuen Reiterleiste an der Stelle
-// fort, an der die alte aufgehört hat (Web Animations mit vorgestellter Zeit).
+// ---------- Navigation: gleitende Tintenmarke ----------
+// Beim Wechsel zeichnet die Ansicht mehrfach neu (Einstellungen laden nach). Die Bewegung hängt deshalb nicht an einem
+// Knoten: Sie merkt sich Start und Zeitpunkt des Wechsels und setzt auf jeder neuen Navigation an der Stelle fort, an
+// der die alte aufgehört hat (Web Animations mit vorgestellter Zeit). Die Marke holt aus, bevor sie gleitet.
 
-const INK_MS = 460;
+const INK_MS = 520;
 const PANEL_MS = 420;
+const INK_EASE = "cubic-bezier(.5,-.45,.3,1)";
 let lastTab = null;
-let motion = null; // { from, to, start } des laufenden Reiterwechsels
-let inked = null; // { nav, tab } der gezeigten Reiterleiste, für die Neuberechnung bei geänderter Fensterbreite
+let motion = null; // { from, to, start } des laufenden Wechsels
+let mounted = null; // { root, nav, panel, bar, tab, ctx } der gezeigten Ansicht, für refreshLive und die Fensterbreite
 
 const now = () => globalThis.performance?.now?.() ?? Date.now();
-const reducedMotion = () => globalThis.window?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 
-/** Lage eines Reiters in der Leiste als Stil der Marke; null, wenn es ihn nicht gibt. */
+/** Lage eines Eintrags der Navigation als Stil der Marke; null, wenn es ihn nicht gibt. */
 function inkFrame(nav, tab) {
-  const link = [...nav.querySelectorAll(".subtab")].find((a) => a.dataset.tab === tab);
+  const link = [...nav.querySelectorAll(".snav__item")].find((a) => a.dataset.tab === tab);
   return link ? { transform: `translate(${link.offsetLeft}px,${link.offsetTop}px)`, width: `${link.offsetWidth}px`, height: `${link.offsetHeight}px` } : null;
 }
 
 /**
- * Setzt die Marke auf den aktiven Reiter. Läuft gerade ein Wechsel, gleitet sie vom alten Reiter herüber und der Inhalt
- * fährt aus derselben Richtung ein – auch wenn die Leiste inzwischen neu gezeichnet wurde. Ohne Layout (Tests, nicht
- * eingehängt) bleibt der aktive Reiter schlicht gefüllt.
+ * Setzt die Marke auf den aktiven Bereich. Läuft gerade ein Wechsel, gleitet sie vom alten herüber und der Inhalt
+ * fährt aus derselben Richtung ein – auch wenn die Navigation inzwischen neu gezeichnet wurde. Ohne Layout (Tests, nicht
+ * eingehängt) bleibt der aktive Eintrag schlicht gefüllt.
  */
-function placeInk(nav, panel, tab) {
-  if (!nav.isConnected) return;
-  const ink = nav.querySelector(".subtabs__ink");
+function mount(view) {
+  const { root, nav, panel, bar, tab } = view;
+  if (!root.isConnected) return;
+  mounted = view;
+  if (view.saved && bar) {
+    // „Gespeichert“ steht kurz da, dann fährt die Leiste weg.
+    setTimeout(() => { if (mounted === view && !bar.classList.contains("is-dirty")) bar.classList.remove("is-open"); }, SAVED_SHOWN_MS);
+  }
+  const ink = nav.querySelector(".snav__ink");
   const target = inkFrame(nav, tab);
   if (!ink || !target) return;
   Object.assign(ink.style, target);
   nav.classList.add("has-ink");
-  inked = { nav, tab };
 
   const elapsed = motion && motion.to === tab ? now() - motion.start : Infinity;
   if (elapsed >= INK_MS || reducedMotion() || typeof ink.animate !== "function") {
@@ -119,19 +153,22 @@ function placeInk(nav, panel, tab) {
   }
   const origin = inkFrame(nav, motion.from);
   if (!origin) return;
-  ink.animate([origin, target], { duration: INK_MS, easing: "cubic-bezier(.7,0,.15,1)" }).currentTime = elapsed;
+  ink.animate([origin, target], { duration: INK_MS, easing: INK_EASE }).currentTime = elapsed;
   if (elapsed < PANEL_MS) {
     const order = SETTINGS_TABS.map((t) => t.id);
-    const shift = order.indexOf(tab) > order.indexOf(motion.from) ? 36 : -36;
-    panel.animate([{ opacity: 0, transform: `translateX(${shift}px)` }, { opacity: 1, transform: "none" }],
-      { duration: PANEL_MS, easing: "cubic-bezier(.2,.7,.2,1)" }).currentTime = elapsed;
+    const shift = order.indexOf(tab) > order.indexOf(motion.from) ? 24 : -24;
+    for (const part of [panel, root.querySelector(".set__aside")]) {
+      if (!part) continue;
+      part.animate([{ opacity: 0, transform: `translateY(${shift}px)` }, { opacity: 1, transform: "none" }],
+        { duration: PANEL_MS, easing: "cubic-bezier(.2,.7,.2,1)" }).currentTime = elapsed;
+    }
   }
 }
 
 globalThis.window?.addEventListener?.("resize", () => {
-  if (!inked?.nav.isConnected) return;
-  const frame = inkFrame(inked.nav, inked.tab);
-  if (frame) Object.assign(inked.nav.querySelector(".subtabs__ink").style, frame);
+  if (!mounted?.root.isConnected) return;
+  const frame = inkFrame(mounted.nav, mounted.tab);
+  if (frame) Object.assign(mounted.nav.querySelector(".snav__ink").style, frame);
 });
 
 // ---------- Aktionen ----------
@@ -149,10 +186,13 @@ async function loadSettings(ctx) {
 
 const draftOf = (state) => state.settingsDraft ?? state.settings?.data ?? null;
 
-/** Ändert den Entwurf ohne Neuzeichnen (settingsDraft gehört zu keinem Reiter-Schlüssel). */
+/** Ändert den Entwurf ohne Neuzeichnen (settingsDraft gehört zu keinem Schlüssel) und zieht die Anzeige nach. */
 function edit(ctx, path, value) {
   ctx.store.set((s) => ({ settingsDraft: setPath(draftOf(s), path, value) }));
+  refreshLive(ctx);
 }
+
+const editNumber = (ctx, spec) => (raw) => edit(ctx, spec.path, parseNumber(raw, { integer: spec.integer !== false }));
 
 async function saveSettings(ctx) {
   const { store, bridge } = ctx;
@@ -175,7 +215,8 @@ async function saveSettings(ctx) {
 
 function discardDraft(ctx) {
   const saved = ctx.store.get().settings?.data ?? null;
-  ctx.store.set({ settingsDraft: saved, settingsSave: null });
+  // Ein neuer Wert für settingsSave zeichnet neu, auch wenn vorher nichts gemeldet war.
+  ctx.store.set({ settingsDraft: saved, settingsSave: { status: "discarded", errors: [] } });
 }
 
 function say(ctx, kind, text) {
@@ -187,6 +228,7 @@ async function loadSecrets(ctx) {
   store.set((s) => ({ secrets: loading(s.secrets) }));
   try {
     store.set({ secrets: ready(await bridge.request("secrets.status")) });
+    refreshLive(ctx); // Kurzfassung „n von m hinterlegt“ auch in den anderen Bereichen
   } catch (error) {
     store.set((s) => ({ secrets: failed(s.secrets, error) }));
   }
@@ -208,6 +250,7 @@ async function setSecret(ctx, service, label, input) {
   try {
     const entry = await ctx.bridge.request("secrets.set", { service, value });
     input.value = "";
+    changedSecret = service;
     replaceSecret(ctx, entry);
     say(ctx, "ok", `${label} ist hinterlegt.`);
   } catch (error) {
@@ -218,12 +261,16 @@ async function setSecret(ctx, service, label, input) {
 async function clearSecret(ctx, service, label) {
   if (!globalThis.confirm?.(`${label} wirklich entfernen?`)) return;
   try {
-    replaceSecret(ctx, await ctx.bridge.request("secrets.clear", { service }));
+    const entry = await ctx.bridge.request("secrets.clear", { service });
+    changedSecret = service;
+    replaceSecret(ctx, entry);
     say(ctx, "ok", `${label} entfernt.`);
   } catch (error) {
     say(ctx, "error", `${label} nicht entfernt: ${error.message}`);
   }
 }
+
+let changedSecret = null; // Dienst, dessen Kennzeichen beim nächsten Zeichnen einmal aufspringt
 
 async function loadPronunciations(ctx) {
   const { store, bridge } = ctx;
@@ -282,6 +329,84 @@ async function checkClaude(ctx) {
   }
 }
 
+/** Übernimmt den Zustand aus telegram.connect/disconnect in den gespeicherten Stand und den Entwurf. */
+function applyTelegram(ctx, status) {
+  const patch = (telegram) => ({
+    ...(telegram ?? {}),
+    enabled: status.enabled,
+    chatId: status.connected ? status.chatId ?? null : null,
+    chatName: status.connected ? status.chatName ?? null : null,
+  });
+  ctx.store.set((s) => {
+    const draft = draftOf(s);
+    return {
+      settings: s.settings?.data ? ready({ ...s.settings.data, telegram: patch(s.settings.data.telegram) }) : s.settings,
+      settingsDraft: draft ? { ...draft, telegram: patch(draft.telegram) } : s.settingsDraft,
+    };
+  });
+}
+
+async function telegramAction(ctx, action, run) {
+  if (ctx.store.get().telegram?.status === "busy") return;
+  ctx.store.set({ telegram: { status: "busy", action } });
+  try {
+    await run();
+  } finally {
+    ctx.store.set({ telegram: null });
+  }
+}
+
+const connectTelegram = (ctx) => telegramAction(ctx, "connect", async () => {
+  try {
+    const status = await ctx.bridge.request("telegram.connect", undefined, { timeoutMs: TELEGRAM_TIMEOUT_MS });
+    applyTelegram(ctx, status);
+    const done = describeProfile(status.profile);
+    say(ctx, "ok", `Verbunden mit ${status.chatName}${status.botName ? ` über @${status.botName}` : ""} – eine Bestätigung ist unterwegs.${done ? ` ${done}` : ""}`);
+  } catch (error) {
+    say(ctx, "error", `Nicht verbunden: ${error.message}`);
+  }
+});
+
+const testTelegram = (ctx) => telegramAction(ctx, "test", async () => {
+  try {
+    await ctx.bridge.request("telegram.test", undefined, { timeoutMs: TELEGRAM_TIMEOUT_MS });
+    say(ctx, "ok", "Testnachricht gesendet.");
+  } catch (error) {
+    say(ctx, "error", `Testnachricht nicht gesendet: ${error.message}`);
+  }
+});
+
+async function disconnectTelegram(ctx) {
+  if (!globalThis.confirm?.("Telegram-Chat trennen? Folgen gehen dann nicht mehr an Telegram; der Bot-Token bleibt hinterlegt.")) return;
+  await telegramAction(ctx, "disconnect", async () => {
+    try {
+      applyTelegram(ctx, await ctx.bridge.request("telegram.disconnect"));
+      say(ctx, "ok", "Telegram-Chat getrennt.");
+    } catch (error) {
+      say(ctx, "error", `Nicht getrennt: ${error.message}`);
+    }
+  });
+}
+
+function telegramGroups(ctx, draft, state, { changed, invalidPaths }) {
+  const plan = telegramPlan(draft.telegram);
+  const sw = (path, label, fallback) => {
+    const value = getPath(draft, path);
+    return switchControl({ id: fieldId(path), checked: value === undefined ? fallback : value, label, onChange: (checked) => edit(ctx, path, checked) });
+  };
+  return [
+    group("inbox", "Zustellung", [
+      row("telegram.enabled", "Folgen automatisch senden", plan.connected
+        ? "Jede fertige Folge geht nach dem Lauf in den verbundenen Chat; bei Flaute ein kurzer Hinweis."
+        : "Wirkt, sobald ein Chat verbunden ist.", sw("telegram.enabled", "Folgen automatisch senden", false), { changed }),
+      row("telegram.sendAudio", "Audio", "Die MP3 mit Titel und Aufhänger, abspielbar in Telegram (bis 50 MB).",
+        sw("telegram.sendAudio", "Audio", true), { changed, invalid: invalidPaths.has("telegram.sendAudio") }),
+      row("telegram.sendReport", "Bericht zum Lesen", "Je Thema Zusammenfassung, Einsatzidee, Belege mit Quellen und Links. Ohne Audio kommt er immer.",
+        sw("telegram.sendReport", "Bericht zum Lesen", true), { changed }),
+    ]),
+  ];
+}
+
 async function pickOutputFolder(ctx) {
   const { store, bridge } = ctx;
   store.set({ folderPick: loading(null) });
@@ -295,69 +420,193 @@ async function pickOutputFolder(ctx) {
   }
 }
 
-// ---------- Bausteine ----------
+// ---------- Mitlaufende Anzeige ----------
 
-function subTabs(active) {
-  return el("nav", { class: "subtabs", "aria-label": "Einstellungen" },
+/** Zahlen, die neben einem Wert stehen und aus dem Entwurf folgen. */
+const AFTER = {
+  "schedule.leadMinutes": (d) => {
+    const start = startTime(d?.schedule);
+    return start ? `Start um ${start}` : "";
+  },
+  maxDialogueSeconds: (d) => minutesText(d?.maxDialogueSeconds),
+  maxClosingSeconds: (d) => minutesText(d?.maxClosingSeconds),
+};
+
+const summaryInfo = (state) => {
+  const provider = draftOf(state)?.speech?.provider;
+  const texts = systemTexts(platformOf(state.version));
+  return {
+    secrets: state.secrets?.data?.items ?? null,
+    version: state.version?.data?.version ?? null,
+    claudeOk: state.claudeCheck?.status === "ready" ? claudeCheckText(state.claudeCheck.data).ok : null,
+    providerLabel: provider === "windows" ? texts.fallbackProvider : SPEECH_PROVIDERS.find((p) => p.id === provider)?.label,
+  };
+};
+
+const dirtyTabs = (changed) => new Set(changed.map(tabOfPath));
+
+/**
+ * Zieht Markierungen, Kurzfassungen, Speichern-Leiste und Seitenspalte nach einer Änderung des Entwurfs nach. Nur in
+ * der eingehängten Ansicht; ohne DOM (Tests) passiert nichts.
+ */
+function refreshLive(ctx) {
+  const view = mounted;
+  if (!view?.root.isConnected || !view.root.classList) return;
+  const state = ctx.store.get();
+  const draft = draftOf(state);
+  const changed = changedPaths(state.settings?.data, draft);
+  const tabs = dirtyTabs(changed);
+  for (const row of view.root.querySelectorAll("[data-path]")) row.classList.toggle("is-changed", changed.includes(row.dataset.path));
+  const info = summaryInfo(state);
+  for (const link of view.nav.querySelectorAll(".snav__item")) {
+    link.classList.toggle("is-dirty", tabs.has(link.dataset.tab));
+    const small = link.querySelector("small");
+    if (small) small.textContent = tabSummary(link.dataset.tab, draft, info);
+  }
+  view.root.querySelector(".set__state")?.replaceWith(stateLine(changed));
+  for (const node of view.root.querySelectorAll("[data-after]")) node.textContent = AFTER[node.dataset.after]?.(draft) ?? "";
+  if (view.bar) {
+    const count = view.bar.querySelector(".savebar__count");
+    if (count && count.textContent !== String(changed.length)) {
+      count.textContent = String(changed.length);
+      if (changed.length > 0) replay(count, "bump");
+    }
+    const label = view.bar.querySelector(".savebar__label");
+    if (label) label.textContent = changesLabel(changed.length);
+    view.bar.classList.toggle("is-dirty", changed.length > 0);
+    view.bar.classList.remove("is-saved");
+    view.bar.classList.toggle("is-open", changed.length > 0 || state.settingsSave?.status === "error");
+  }
+  if (LIVE_ASIDES.has(view.tab)) {
+    const aside = view.root.querySelector(".set__aside");
+    aside?.replaceChildren(...asideCards(view.tab, state, ctx, { still: true }));
+  }
+}
+
+const changesLabel = (count) => (count === 1 ? "Änderung nicht gespeichert" : "Änderungen nicht gespeichert");
+
+// ---------- Rahmen: Navigation, Zustand, Speichern-Leiste ----------
+
+function sideNav(active, state, changed) {
+  const draft = draftOf(state);
+  const tabs = dirtyTabs(changed);
+  const info = summaryInfo(state);
+  return el("nav", { class: "snav", "aria-label": "Einstellungen" },
     SETTINGS_TABS.map((tab) => el("a", {
-      class: `subtab${tab.id === active ? " subtab--active" : ""}`,
+      class: `snav__item${tabs.has(tab.id) ? " is-dirty" : ""}`,
+      id: `set-tab-${tab.id}`,
       href: buildRoute("settings", tab.id),
       "data-tab": tab.id,
       "aria-current": tab.id === active ? "page" : null,
-    }, tab.label)),
-    el("i", { class: "subtabs__ink", "aria-hidden": "true" }));
+    },
+    icon(tab.icon),
+    el("b", {}, tab.label),
+    el("small", {}, tabSummary(tab.id, draft, info)),
+    el("i", { class: "snav__dot", "aria-hidden": "true" }))),
+    el("i", { class: "snav__ink", "aria-hidden": "true" }));
 }
 
-function message(notice) {
-  if (!notice) return null;
-  return el("p", { class: `form-message form-message--${notice.kind}`, role: notice.kind === "error" ? "alert" : "status" },
-    icon(notice.kind === "error" ? "error_outline" : "check_circle"), el("span", {}, notice.text));
+function stateLine(changed) {
+  const n = changed.length;
+  return el("p", { class: "set__state", role: "status" },
+    icon(n > 0 ? "edit" : "cloud_done"), n > 0 ? `${n} ungespeichert` : "Alles gespeichert");
 }
+
+function saveBar(state, ctx, changed) {
+  const save = state.settingsSave;
+  const saving = save?.status === "saving";
+  const saved = save?.status === "saved" && changed.length === 0;
+  const open = changed.length > 0 || saving || saved || save?.status === "error";
+  return el("div", {
+    class: `savebar${open ? " is-open" : ""}${saved ? " is-saved" : ""}${changed.length > 0 ? " is-dirty" : ""}`,
+    role: "region", "aria-label": "Ungespeicherte Änderungen",
+  },
+  el("span", { class: "savebar__text" },
+    el("span", { class: "savebar__count" }, String(changed.length)),
+    el("span", { class: "savebar__label" }, changesLabel(changed.length))),
+  el("button", { class: "button button--quiet", type: "button", disabled: saving, onclick: () => discardDraft(ctx) }, "Verwerfen"),
+  el("button", { class: `button button--solid${saving ? " is-busy" : ""}`, type: "button", disabled: saving, onclick: () => saveSettings(ctx) },
+    icon("save"), sprite("i-reel", "reel"), saving ? "Speichert …" : "Speichern"),
+  saved ? el("span", { class: "savebar__done", role: "status" }, icon("check_circle"), "Gespeichert") : null);
+}
+
+// ---------- Bausteine ----------
 
 const fieldId = (path) => `set-${path.replaceAll(".", "-")}`;
 
-function field(label, control, hint, invalid) {
-  return el("div", { class: `field${invalid ? " field--invalid" : ""}` },
-    el("label", { class: "field__label", for: control.getAttribute?.("id") ?? null }, label),
-    control,
-    hint ? el("span", { class: "field__hint" }, hint) : null);
+/** Eine Einstellung: Beschriftung und Erklärung links, Bedienelement rechts – immer auf derselben Linie. */
+function row(path, label, hint, control, { changed = [], invalid = false, top = false, forId } = {}) {
+  return el("div", {
+    class: `set-row changed-mark${top ? " set-row--top" : ""}${invalid ? " set-row--invalid" : ""}${changed.includes(path) ? " is-changed" : ""}`,
+    "data-path": path,
+  },
+  el("div", { class: "set-row__label" },
+    el("label", { class: "set-row__name", for: forId === undefined ? fieldId(path) : forId }, label),
+    hint ? el("small", {}, hint) : null),
+  el("div", { class: "set-row__ctl" }, control));
 }
 
-function textInput(ctx, draft, path, { type = "text", placeholder, list, invalid } = {}) {
+/** Gruppe mit Überschrift; extra steht rechts in der Überschrift, lead darunter. */
+function group(iconName, title, body, { extra, lead } = {}) {
+  return el("section", { class: "group" },
+    el("h2", {}, icon(iconName), el("span", {}, title), extra ? el("span", { class: "group__extra" }, extra) : null),
+    lead ? el("p", { class: "group__lead" }, lead) : null,
+    body);
+}
+
+function textInput(ctx, draft, path, { type = "text", placeholder, list, invalid, label } = {}) {
   return el("input", {
-    class: "input", type, id: fieldId(path), value: getPath(draft, path) ?? "", placeholder, list,
+    type, id: fieldId(path), value: getPath(draft, path) ?? "", placeholder, list, "aria-label": label,
     autocomplete: "off", spellcheck: "false", "aria-invalid": invalid ? "true" : null,
     oninput: (event) => edit(ctx, path, event.target.value),
   });
 }
 
-function numberInput(ctx, draft, spec, invalid) {
-  return el("input", {
-    class: "input input--number", type: "number", id: fieldId(spec.path), value: getPath(draft, spec.path) ?? "",
-    min: spec.min, max: spec.max, step: spec.step ?? "1", "aria-invalid": invalid ? "true" : null,
-    oninput: (event) => edit(ctx, spec.path, parseNumber(event.target.value, { integer: spec.integer !== false })),
-  });
+const numberSpec = (path) => Object.values(NUMBER_FIELDS).flat().find((spec) => spec.path === path);
+
+/** Zahl mit Schritten zu einem Feld aus NUMBER_FIELDS; after zeigt, was daraus folgt. */
+function numberRow(ctx, draft, path, label, hint, { step = 1, unit, changed, invalidPaths }) {
+  const spec = numberSpec(path);
+  const invalid = invalidPaths.has(path);
+  return row(path, label, hint, [
+    stepper({ id: fieldId(path), value: getPath(draft, path), min: spec.min, max: spec.max, step, unit, label, invalid, onInput: editNumber(ctx, spec) }),
+    AFTER[path] ? el("span", { class: "set-row__after", "data-after": path }, AFTER[path](draft)) : null,
+  ], { changed, invalid });
 }
 
-function checkbox(ctx, draft, path, label, hint) {
-  return el("label", { class: "check" },
-    el("input", { type: "checkbox", id: fieldId(path), checked: Boolean(getPath(draft, path)), onchange: (event) => edit(ctx, path, event.target.checked) }),
-    el("span", {}, el("span", { class: "check__label" }, label), hint ? el("span", { class: "field__hint" }, hint) : null));
+function message(notice) {
+  if (!notice) return null;
+  return el("p", { class: `msg msg--${notice.kind}`, role: notice.kind === "error" ? "alert" : "status" },
+    icon(notice.kind === "error" ? "error_outline" : "check_circle"), el("span", {}, notice.text));
 }
 
-function select(ctx, draft, path, options) {
-  const current = getPath(draft, path);
-  return el("select", { class: "input", id: fieldId(path), onchange: (event) => edit(ctx, path, event.target.value) },
-    options.map((o) => el("option", { value: o.id, selected: o.id === current }, o.label)));
+function errorList(errors) {
+  return el("div", { class: "msg msg--error", role: "alert" },
+    icon("error_outline"),
+    el("div", {},
+      el("p", {}, "Nicht gespeichert – bitte prüfen:"),
+      el("ul", {}, errors.map((e) => el("li", {},
+        e.message,
+        e.path ? [" ", el("a", { href: buildRoute("settings", tabOfPath(e.path)) }, `(${SETTINGS_TABS.find((t) => t.id === tabOfPath(e.path))?.label})`)] : null)))));
 }
 
-function numberFields(ctx, draft, tab, invalidPaths) {
-  return NUMBER_FIELDS[tab].map((spec) => field(spec.label, numberInput(ctx, draft, spec, invalidPaths.has(spec.path)), spec.hint, invalidPaths.has(spec.path)));
-}
+const card = (iconName, title, body, { ink = false, still = false } = {}) =>
+  el("div", { class: `set-card${ink ? " set-card--ink" : ""}${still ? " is-still" : ""}` },
+    el("h3", {}, icon(iconName), title), body);
 
-// ---------- Formular-Reiter ----------
+const facts = (pairs) => el("dl", { class: "set-facts" }, pairs.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
 
-function formTab(tab, state, ctx) {
+const okMark = () => svg("svg", { class: "ok-icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+  svg("circle", { cx: 12, cy: 12, r: 10, fill: "none", stroke: "#e8541c", "stroke-width": 2.2 }),
+  svg("path", { d: "M7 12.5l3.4 3.4L17 9", fill: "none", stroke: "currentColor", "stroke-width": 2.4 }));
+
+// ---------- Inhalt der Bereiche ----------
+
+function panelContent(tab, state, ctx, changed) {
+  const lead = LEADS[tab] ? el("p", { class: "set__lead" }, LEADS[tab]) : null;
+  if (tab === "about") return [message(state.settingsMessage), renderAbout(state, ctx)];
+  if (tab === "access") return [lead, message(state.settingsMessage), accessGroup(state, ctx)];
+
   const loadable = state.settings;
   const draft = draftOf(state);
   if (!draft) {
@@ -366,114 +615,112 @@ function formTab(tab, state, ctx) {
     }
     return loadingState("Lade Einstellungen …");
   }
-
   const save = state.settingsSave;
   const invalidPaths = new Set((save?.status === "error" ? save.errors : []).map((e) => e.path).filter(Boolean));
-  const body = {
-    general: generalFields, schedule: scheduleFields, episode: episodeFields, claude: claudeFields, speech: speechFields, limits: limitFields,
-  }[tab](ctx, draft, invalidPaths, state);
-
-  const form = el("form", {
-    class: "settings-form", novalidate: true,
-    onsubmit: (event) => { event.preventDefault(); saveSettings(ctx); },
-  },
-  el("section", { class: "section form-section" }, body),
-  saveBar(save, ctx));
-
-  return el("div", { class: "settings__body" }, form, tab === "speech" ? [previewSection(state, ctx), pronunciationSection(state, ctx)] : null);
-}
-
-function saveBar(save, ctx) {
-  const saving = save?.status === "saving";
-  return el("div", { class: "form-actions" },
-    el("button", { class: "button", type: "submit", disabled: saving }, icon("save"), saving ? "Speichert …" : "Speichern"),
-    el("button", { class: "button button--secondary", type: "button", disabled: saving, onclick: () => discardDraft(ctx) }, "Änderungen verwerfen"),
-    save?.status === "saved" ? el("span", { class: "form-actions__ok", role: "status" }, icon("check_circle"), "Gespeichert") : null,
-    save?.status === "error" ? errorList(save.errors) : null);
-}
-
-function errorList(errors) {
-  return el("div", { class: "form-errors", role: "alert" },
-    el("p", {}, "Nicht gespeichert – bitte prüfen:"),
-    el("ul", {}, errors.map((e) => el("li", {},
-      e.message,
-      e.path ? [" ", el("a", { href: buildRoute("settings", tabOfPath(e.path)) }, `(${SETTINGS_TABS.find((t) => t.id === tabOfPath(e.path))?.label})`)] : null))));
-}
-
-function generalFields(ctx, draft, invalidPaths, state) {
-  const pick = state.folderPick;
+  const opts = { changed, invalidPaths };
+  const groups = {
+    general: generalGroups, schedule: scheduleGroups, episode: episodeGroups, claude: claudeGroups, speech: speechGroups, telegram: telegramGroups,
+    limits: limitGroups,
+  }[tab](ctx, draft, state, opts);
   return [
-    el("h2", {}, "Allgemein"),
-    checkbox(ctx, draft, "enabled", "Mitschnitt aktiv", "Hauptschalter: aus heißt keine Läufe nach Zeitplan; Archiv und Player bleiben nutzbar."),
-    checkbox(ctx, draft, "autostart", systemTexts(platformOf(state.version)).autostart, "Startet Mitschnitt beim Anmelden im Hintergrund."),
-    field("Ausgabeordner",
-      el("div", { class: "field__row" },
-        textInput(ctx, draft, "outputFolder", { placeholder: "leer = keine Kopie", invalid: invalidPaths.has("outputFolder") }),
-        el("button", { class: "button button--secondary", type: "button", disabled: pick?.status === "loading", onclick: () => pickOutputFolder(ctx) },
-          icon("folder_open"), pick?.status === "loading" ? "Wählen …" : "Ordner wählen")),
-      pick?.status === "error" ? `Ordnerauswahl nicht möglich: ${pick.error.message} Den Pfad kannst du auch eintippen.`
-        : "Jede fertige Folge wird als MP3 zusätzlich hierhin kopiert. Der Ordner muss existieren.",
-      invalidPaths.has("outputFolder")),
+    lead,
+    message(state.settingsMessage),
+    save?.status === "error" ? errorList(save.errors) : null,
+    // Eigene Formulare (Token, Knöpfe) stehen außerhalb des Einstellungsformulars.
+    tab === "telegram" ? telegramConnection(state, ctx, draft) : null,
+    el("form", { class: "set__form", novalidate: true, onsubmit: (event) => { event.preventDefault(); saveSettings(ctx); } }, groups),
+    tab === "speech" ? pronunciationGroup(state, ctx) : null,
   ];
 }
 
-function scheduleFields(ctx, draft, invalidPaths) {
+function generalGroups(ctx, draft, state, { changed, invalidPaths }) {
+  const pick = state.folderPick;
+  const texts = systemTexts(platformOf(state.version));
+  const sw = (path, label) => switchControl({ id: fieldId(path), checked: getPath(draft, path) === true, label, onChange: (value) => edit(ctx, path, value) });
+  return [
+    group("power_settings_new", "Betrieb", [
+      row("enabled", "Mitschnitt aktiv", "Aus heißt: keine Läufe nach Zeitplan. Archiv und Player bleiben nutzbar.", sw("enabled", "Mitschnitt aktiv"), { changed }),
+      row("autostart", texts.autostart, "Startet Mitschnitt beim Anmelden im Hintergrund.", sw("autostart", texts.autostart), { changed }),
+    ]),
+    group("palette", "Darstellung",
+      row("materialMode", "Material-Ansicht", "Kassette und Spieler mit Farbe und Licht statt als reine Tintenzeichnung. Wirkt nach dem Speichern; ohne 3D bleibt die Zeichnung.",
+        sw("materialMode", "Material-Ansicht"), { changed })),
+    group("folder", "Ablage",
+      row("outputFolder", "Ausgabeordner",
+        pick?.status === "error" ? `Ordnerauswahl nicht möglich: ${pick.error.message} Den Pfad kannst du auch eintippen.`
+          : "Jede fertige Folge wird zusätzlich als MP3 hierhin kopiert. Der Ordner muss existieren; leer heißt: keine Kopie.",
+        [
+          framed(textInput(ctx, draft, "outputFolder", { placeholder: "leer = keine Kopie", invalid: invalidPaths.has("outputFolder") }), { lead: "folder" }),
+          el("button", { class: `button${pick?.status === "loading" ? " is-busy" : ""}`, type: "button", disabled: pick?.status === "loading", onclick: () => pickOutputFolder(ctx) },
+            icon("folder_open"), sprite("i-reel", "reel"), pick?.status === "loading" ? "Wählen …" : "Ordner wählen"),
+        ], { changed, invalid: invalidPaths.has("outputFolder"), top: true })),
+  ];
+}
+
+function scheduleGroups(ctx, draft, state, opts) {
+  const { changed, invalidPaths } = opts;
   const days = getPath(draft, "schedule.days") ?? [];
   return [
-    el("h2", {}, "Zeitplan"),
-    el("fieldset", { class: `field days${invalidPaths.has("schedule.days") ? " field--invalid" : ""}` },
-      el("legend", { class: "field__label" }, "Wochentage"),
-      el("div", { class: "days__list" }, DAYS.map((day) => el("label", { class: "day" },
-        el("input", {
-          type: "checkbox", value: day.id, checked: days.includes(day.id),
-          onchange: (event) => ctx.store.set((s) => {
-            const current = draftOf(s);
-            return { settingsDraft: setPath(current, "schedule.days", toggleDay(getPath(current, "schedule.days"), day.id, event.target.checked)) };
-          }),
-        }),
-        el("span", {}, day.label))))),
-    field("Folge fertig um", textInput(ctx, draft, "schedule.time", { type: "time", invalid: invalidPaths.has("schedule.time") }),
-      "Uhrzeit, zu der die Folge bereitliegen soll.", invalidPaths.has("schedule.time")),
-    ...numberFields(ctx, draft, "schedule", invalidPaths),
+    group("event_repeat", "Rhythmus", [
+      row("schedule.days", "Wochentage", "Mindestens ein Tag.",
+        chips(DAYS.map((day) => ({ value: day.id, label: day.label, checked: days.includes(day.id) })), {
+          ariaLabel: "Wochentage",
+          onChange: (value, checked) => {
+            ctx.store.set((s) => {
+              const current = draftOf(s);
+              return { settingsDraft: setPath(current, "schedule.days", toggleDay(getPath(current, "schedule.days"), value, checked)) };
+            });
+            refreshLive(ctx);
+          },
+        }), { changed, invalid: invalidPaths.has("schedule.days"), forId: null }),
+      row("schedule.time", "Folge fertig um", "Zu dieser Uhrzeit liegt die Folge bereit.",
+        framed(textInput(ctx, draft, "schedule.time", { type: "time", invalid: invalidPaths.has("schedule.time") }), { unit: "Uhr", cls: "in--time" }),
+        { changed, invalid: invalidPaths.has("schedule.time") }),
+      numberRow(ctx, draft, "schedule.leadMinutes", "Vorlauf", "So viel früher beginnt der Lauf, damit die Folge pünktlich fertig ist.", { ...opts, step: 5, unit: "min" }),
+    ]),
   ];
 }
 
-function episodeFields(ctx, draft, invalidPaths) {
+function episodeGroups(ctx, draft, state, opts) {
+  const { changed } = opts;
+  const score = numberSpec("minScore");
   return [
-    el("h2", {}, "Folge"),
-    field("Sprechweise", select(ctx, draft, "speech.style", SPEECH_STYLES), "Wie lebendig die Stimmen sprechen (ElevenLabs)."),
-    el("div", { class: "field-grid" }, numberFields(ctx, draft, "episode", invalidPaths)),
+    group("filter_list", "Auswahl der Themen", [
+      numberRow(ctx, draft, "maxTopics", "Themen je Folge", null, opts),
+      numberRow(ctx, draft, "showcaseSlots", "Plätze für Projekt-Vorstellungen", "Höchstens so viele wie Themen.", opts),
+      row("minScore", "Mindestpunktzahl", "Neuigkeiten darunter fallen weg. Höher heißt: strenger.",
+        slider({ id: fieldId("minScore"), value: getPath(draft, "minScore"), min: score.min, max: score.max, label: "Mindestpunktzahl", onInput: (value) => edit(ctx, "minScore", value) }),
+        { changed }),
+      numberRow(ctx, draft, "freshnessDays", "Höchstalter", "Ältere Neuigkeiten werden nicht mehr aufgenommen.", { ...opts, unit: "Tage" }),
+    ]),
+    group("timer", "Länge", [
+      numberRow(ctx, draft, "maxDialogueSeconds", "Dialog höchstens", null, { ...opts, step: 30, unit: "s" }),
+      numberRow(ctx, draft, "maxClosingSeconds", "Schlussblock höchstens", "Zusammenfassung und Ausblick am Ende.", { ...opts, step: 15, unit: "s" }),
+      numberRow(ctx, draft, "maxEpisodeChars", "Zeichen je Folge höchstens", "Deckel für die Vertonung; bei ElevenLabs etwa die Credits.", { ...opts, step: 100 }),
+    ]),
   ];
 }
 
-function claudeFields(ctx, draft, invalidPaths, state) {
+const MODEL_OPTIONS = MODEL_SUGGESTIONS.map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) }));
+
+function claudeGroups(ctx, draft, state, { changed, invalidPaths }) {
   const profiles = profileNames(state.claudeProfiles?.data);
-  const check = state.claudeCheck;
-  let checkLine = null;
-  if (check?.status === "loading") checkLine = el("p", { class: "check-result", role: "status" }, icon("hourglass_empty"), "Prüfe Claude … (bis zu zwei Minuten)");
-  else if (check?.status === "error") checkLine = el("p", { class: "check-result check-result--error", role: "alert" }, icon("error_outline"), `Prüfung nicht möglich: ${check.error.message}`);
-  else if (check?.status === "ready") {
-    const result = claudeCheckText(check.data);
-    checkLine = el("p", { class: `check-result check-result--${result.ok ? "ok" : "error"}`, role: result.ok ? "status" : "alert" },
-      icon(result.ok ? "check_circle" : "error_outline"), result.text);
-  }
-
   return [
-    el("h2", {}, "Claude"),
-    el("p", { class: "muted" }, "Mitschnitt ruft ausschließlich den lokalen claude-Prozess mit dem gewählten Konto auf – kein API-Schlüssel."),
-    field("Konto", textInput(ctx, draft, "claude.profile", { list: "claude-profiles", placeholder: "standard" }),
-      "„standard“ oder Name eines MCACC-Profils unter ~/.mcacc/profiles."),
-    el("datalist", { id: "claude-profiles" }, profiles.map((name) => el("option", { value: name }))),
-    field("Pfad zu claude", textInput(ctx, draft, "claude.executablePath", { placeholder: "leer = Suche im PATH" })),
-    el("div", { class: "field__row" },
-      el("button", { class: "button button--secondary", type: "button", disabled: check?.status === "loading", onclick: () => checkClaude(ctx) }, icon("verified"), "Prüfen"),
-      checkLine),
-    el("h3", {}, "Modelle je Schritt"),
-    el("datalist", { id: "claude-models" }, MODEL_SUGGESTIONS.map((name) => el("option", { value: name }))),
-    el("div", { class: "field-grid" }, MODEL_STEPS.map((step) => {
-      const path = `models.${step.id}`;
-      return field(step.label, textInput(ctx, draft, path, { list: "claude-models", invalid: invalidPaths.has(path) }), null, invalidPaths.has(path));
-    })),
+    group("account_circle", "Konto", [
+      row("claude.profile", "Konto", "„standard“ oder ein MCACC-Profil unter ~/.mcacc/profiles.",
+        [framed(textInput(ctx, draft, "claude.profile", { list: "claude-profiles", placeholder: "standard" }), { lead: "account_circle" }),
+          el("datalist", { id: "claude-profiles" }, profiles.map((name) => el("option", { value: name })))], { changed }),
+      row("claude.executablePath", "Pfad zu claude", "Nur nötig, wenn claude nicht im PATH liegt.",
+        framed(textInput(ctx, draft, "claude.executablePath", { placeholder: "leer = Suche im PATH" }), { lead: "terminal" }), { changed }),
+    ]),
+    group("schema", "Modelle je Schritt",
+      MODEL_STEPS.map((step) => {
+        const path = `models.${step.id}`;
+        return row(path, step.label, step.hint,
+          segment({ value: getPath(draft, path), options: MODEL_OPTIONS, small: true, ariaLabel: `Modell für ${step.label}`, onChange: (value) => edit(ctx, path, value) }),
+          { changed, invalid: invalidPaths.has(path), forId: null });
+      }),
+      { extra: "schneller ← → gründlicher" }),
   ];
 }
 
@@ -482,88 +729,112 @@ function profileNames(data) {
   return items.map((item) => (typeof item === "string" ? item : item?.key ?? item?.name)).filter((name) => typeof name === "string" && name.length > 0);
 }
 
-/** Auswahl einer ElevenLabs-Stimme aus dem Konto; darunter bleibt die Voice-ID direkt eintragbar. */
-function voiceField(ctx, draft, path, label, voices, invalid) {
+/** Auswahlkachel wie in der Ersteinrichtung: Kästchen mit Haken, Name, eine Zeile Erklärung. */
+function choice(name, value, label, text, checked, onchange) {
+  const id = `${name}-${value}`;
+  return el("label", { class: "choice", for: id },
+    el("input", { id, type: "radio", name, value, checked, onchange }),
+    el("span", { class: "choice__mark", "aria-hidden": "true" }, sprite("i-check", null)),
+    el("span", { class: "choice__name" }, label),
+    text ? el("span", { class: "choice__text" }, text) : null);
+}
+
+/** Eine der beiden Stimmen: ElevenLabs-Stimme aus dem Konto (oder Voice-ID), darunter die Windows-Stimme als Ersatz. */
+function voiceCard(ctx, draft, letter, role, voices, invalidPaths, changed, texts) {
+  const path = `speech.voice${letter}`;
   const current = getPath(draft, path) ?? "";
+  const invalid = invalidPaths.has(path);
   const options = voiceOptions(voices, current);
-  const idInput = textInput(ctx, draft, path, { invalid, placeholder: "Voice-ID" });
-  if (options.length === 0 || !voices) return field(label, idInput, "Voice-ID aus ElevenLabs.", invalid);
-  const picker = el("select", {
-    class: "input", "aria-label": `${label} auswählen`, "data-voice-select": path,
-    onchange: (event) => edit(ctx, path, event.target.value),
-  }, options.map((option) => el("option", { value: option.id, selected: option.id === current }, option.label)));
-  return el("div", { class: `field${invalid ? " field--invalid" : ""}` },
-    el("label", { class: "field__label", for: fieldId(path) }, label),
-    picker,
-    idInput,
-    el("span", { class: "field__hint" }, "Stimme aus deinem ElevenLabs-Konto wählen oder eine Voice-ID eintragen."));
-}
-
-function voiceListLine(ctx, voices) {
-  const reload = el("button", { class: "button button--secondary", type: "button", disabled: voices?.status === "loading", "data-action": "voices-reload",
-    onclick: () => ctx.actions.loadElevenVoices?.() }, icon("refresh"), "Stimmen neu laden");
-  let text = null;
-  if (voices?.status === "loading") text = el("p", { class: "check-result", role: "status" }, icon("hourglass_empty"), "Lade Stimmen aus ElevenLabs …");
-  else if (voices?.status === "error") text = el("p", { class: "check-result check-result--error", role: "alert" }, icon("error_outline"), `Stimmenliste nicht verfügbar: ${voices.error.message}`);
-  else if (voices?.data) {
-    const count = voices.data.items?.length ?? 0;
-    text = el("p", { class: "check-result check-result--ok", role: "status" }, icon("check_circle"), `${count} ${count === 1 ? "Stimme" : "Stimmen"} im ElevenLabs-Konto.`);
+  const idInput = textInput(ctx, draft, path, { invalid, placeholder: "Voice-ID aus ElevenLabs", label: `Voice-ID Stimme ${letter}` });
+  let eleven;
+  if (options.length === 0 || !voices) {
+    eleven = [framed(idInput), el("small", { class: "voice__hint" }, "Voice-ID aus ElevenLabs.")];
+  } else {
+    const picker = el("select", {
+      class: "input", "aria-label": `ElevenLabs-Stimme ${letter} auswählen`, "data-voice-select": path,
+      onchange: (event) => {
+        idInput.value = event.target.value;
+        edit(ctx, path, event.target.value);
+      },
+    }, current ? null : el("option", { value: "", selected: true }, "Stimme wählen …"),
+    options.map((option) => el("option", { value: option.id, selected: option.id === current }, option.label)));
+    eleven = [picker, disclosure("Voice-ID von Hand", framed(idInput))];
   }
-  return el("div", { class: "field__row" }, reload, text);
+  const windowsPath = `speech.windowsVoice${letter}`;
+  return el("div", { class: `voice changed-mark${changed.includes(path) || changed.includes(windowsPath) ? " is-changed" : ""}`, "data-path": path },
+    el("div", { class: "voice__head" },
+      el("span", { class: "voice__letter", "aria-hidden": "true" }, letter),
+      el("div", {}, el("b", {}, `Stimme ${letter}`), el("small", {}, role))),
+    el("span", { class: "voice__label" }, "ElevenLabs"),
+    eleven,
+    texts.hasSystemVoice ? [
+      el("label", { class: "voice__label", for: fieldId(windowsPath) }, texts.fallbackProvider),
+      framed(textInput(ctx, draft, windowsPath, { placeholder: letter === "A" ? "leer = erste deutsche Stimme" : "leer = zweite deutsche Stimme" })),
+    ] : null);
 }
 
-function speechFields(ctx, draft, invalidPaths, state) {
-  const voices = state?.elevenVoices;
-  const texts = systemTexts(platformOf(state?.version));
+function voiceListExtra(ctx, voices) {
+  const reload = el("button", { class: "textlink", type: "button", disabled: voices?.status === "loading", "data-action": "voices-reload",
+    onclick: () => ctx.actions.loadElevenVoices?.() }, "neu laden");
+  if (voices?.status === "loading") return ["Lade Stimmen …"];
+  if (voices?.status === "error") return [`Stimmenliste nicht verfügbar: ${voices.error.message} · `, reload];
+  if (voices?.data) {
+    const count = voices.data.items?.length ?? 0;
+    return [`${count} ${count === 1 ? "Stimme" : "Stimmen"} im Konto · `, reload];
+  }
+  return [reload];
+}
+
+function speechGroups(ctx, draft, state, { changed, invalidPaths }) {
+  const voices = state.elevenVoices;
+  const texts = systemTexts(platformOf(state.version));
+  const provider = getPath(draft, "speech.provider");
+  const choiceText = { elevenlabs: "Natürliche Stimmen, kostet Credits.", windows: texts.fallbackChoice };
   return [
-    el("h2", {}, "Stimmen"),
-    el("fieldset", { class: "field" },
-      el("legend", { class: "field__label" }, "Dienst"),
-      el("div", { class: "radios" }, SPEECH_PROVIDERS.map((provider) => el("label", { class: "check" },
-        el("input", {
-          type: "radio", name: "speech-provider", value: provider.id, checked: getPath(draft, "speech.provider") === provider.id,
-          onchange: (event) => event.target.checked && edit(ctx, "speech.provider", provider.id),
-        }),
-        el("span", {}, provider.id === "windows" ? texts.fallbackProvider : provider.label))))),
-    el("p", { class: "muted" }, texts.fallbackNote),
-    el("div", { class: "field-grid" },
-      voiceField(ctx, draft, "speech.voiceA", "ElevenLabs-Stimme A (erklärt)", voices?.data, invalidPaths.has("speech.voiceA")),
-      voiceField(ctx, draft, "speech.voiceB", "ElevenLabs-Stimme B (hinterfragt)", voices?.data, invalidPaths.has("speech.voiceB")),
-      texts.hasSystemVoice ? field("Windows-Stimme A", textInput(ctx, draft, "speech.windowsVoiceA", { placeholder: "leer = erste deutsche Stimme" })) : null,
-      texts.hasSystemVoice ? field("Windows-Stimme B", textInput(ctx, draft, "speech.windowsVoiceB", { placeholder: "leer = zweite deutsche Stimme" })) : null),
-    voiceListLine(ctx, voices),
+    group("settings_voice", "Dienst",
+      el("fieldset", { class: `choices changed-mark${changed.includes("speech.provider") ? " is-changed" : ""}`, "data-path": "speech.provider" },
+        el("legend", { class: "visually-hidden" }, "Dienst"),
+        el("div", { class: "choice-tiles" }, SPEECH_PROVIDERS.map((p) => choice("speech-provider", p.id, p.id === "windows" ? texts.fallbackProvider : p.label,
+          choiceText[p.id], provider === p.id, (event) => event.target.checked && edit(ctx, "speech.provider", p.id))))),
+      { lead: texts.fallbackNote }),
+    group("group", "Stimmen",
+      el("div", { class: "voices" },
+        voiceCard(ctx, draft, "A", "erklärt", voices?.data, invalidPaths, changed, texts),
+        voiceCard(ctx, draft, "B", "hinterfragt", voices?.data, invalidPaths, changed, texts)),
+      { extra: voiceListExtra(ctx, voices) }),
+    group("tune", "Sprechweise",
+      row("speech.style", "Wie lebendig", "Gilt für ElevenLabs.",
+        segment({ value: getPath(draft, "speech.style"), ariaLabel: "Sprechweise", onChange: (value) => edit(ctx, "speech.style", value),
+          options: SPEECH_STYLES.map((s) => ({ ...s, icon: { lively: "bolt", natural: "record_voice_over", neutral: "remove" }[s.id] })) }),
+        { changed, forId: null })),
   ];
 }
 
-function limitFields(ctx, draft, invalidPaths) {
+function limitGroups(ctx, draft, state, opts) {
+  const { changed, invalidPaths } = opts;
+  const usd = numberSpec("limits.xUsdPerMonth");
+  const warn = numberSpec("limits.warnAtPercent");
   return [
-    el("h2", {}, "Limits"),
-    el("p", { class: "muted" }, "Grenzen je Kalendermonat; ab der Warnschwelle meldet sich Mitschnitt, am Limit wird nichts mehr verbraucht."),
-    el("div", { class: "field-grid" }, numberFields(ctx, draft, "limits", invalidPaths)),
+    group("graphic_eq", "ElevenLabs", numberRow(ctx, draft, "limits.elevenLabsCreditsPerMonth", "Credits je Monat", null, { ...opts, step: 1000, unit: "Credits" })),
+    group("alternate_email", "X", [
+      row("limits.xUsdPerMonth", "Budget je Monat", null,
+        framed(el("input", {
+          type: "number", id: fieldId(usd.path), value: getPath(draft, usd.path) ?? "", min: usd.min, step: usd.step,
+          "aria-invalid": invalidPaths.has(usd.path) ? "true" : null, oninput: (event) => editNumber(ctx, usd)(event.target.value),
+        }), { unit: "USD", cls: "in--short" }), { changed, invalid: invalidPaths.has(usd.path) }),
+      numberRow(ctx, draft, "xApi.maxPostsPerSource", "Posts je Quelle", null, { ...opts, step: 5 }),
+      numberRow(ctx, draft, "xApi.maxPostsPerRun", "Posts je Lauf", null, { ...opts, step: 25 }),
+    ]),
+    group("notifications", "Warnung",
+      row(warn.path, "Warnen ab", "Anteil des Monatslimits.",
+        slider({ id: fieldId(warn.path), value: getPath(draft, warn.path), min: warn.min, max: warn.max, unit: " %", label: "Warnen ab", onInput: (value) => edit(ctx, warn.path, value) }),
+        { changed })),
   ];
 }
 
-// ---------- Stimmen: Probe und Aussprache ----------
+// ---------- Stimmen: Aussprache ----------
 
-function previewSection(state, ctx) {
-  const preview = state.preview;
-  const audioUrl = preview?.status === "ready" ? safeMediaUrl(preview.data?.audioUrl) : null;
-  return el("section", { class: "section" },
-    el("h3", {}, icon("record_voice_over"), "Hörprobe"),
-    el("p", { class: "muted" }, "Spricht den Text mit Stimme A und B – mit den Stimmen oben, auch ungespeichert, und der Aussprache-Liste. Bei ElevenLabs kostet das Credits."),
-    el("form", { class: "field__row", onsubmit: (event) => { event.preventDefault(); previewSpeech(ctx); } },
-      el("input", {
-        class: "input", type: "text", maxlength: 200, "aria-label": "Text der Hörprobe", value: state.previewText ?? DEFAULT_PREVIEW_TEXT,
-        oninput: (event) => ctx.store.set({ previewText: event.target.value }),
-      }),
-      el("button", { class: "button", type: "submit", disabled: preview?.status === "loading" },
-        icon("play_arrow"), preview?.status === "loading" ? "Erzeuge Probe …" : "Probe anhören")),
-    preview?.status === "error" ? el("p", { class: "check-result check-result--error", role: "alert" }, icon("error_outline"), preview.error.message) : null,
-    audioUrl ? el("audio", { class: "preview-audio", controls: true, autoplay: true, src: audioUrl }) : null,
-    audioUrl && preview.data.credits > 0 ? el("span", { class: "muted" }, `${preview.data.credits} ElevenLabs-Credits verbraucht`) : null);
-}
-
-function pronunciationSection(state, ctx) {
+function pronunciationGroup(state, ctx) {
   const loadable = state.pronunciations;
   const items = loadable?.data?.items;
   let content;
@@ -572,43 +843,43 @@ function pronunciationSection(state, ctx) {
       ? errorState(`Aussprache-Liste nicht verfügbar: ${loadable.error.message}`, { label: "Erneut versuchen", run: () => loadPronunciations(ctx) })
       : loadingState("Lade Aussprache-Liste …");
   } else {
-    content = el("table", { class: "table pronunciations" },
-      el("thead", {}, el("tr", {}, el("th", {}, "Begriff"), el("th", {}, "Gesprochen als"), el("th", {}, "Aktiv"), el("th", {}, ""))),
+    content = el("table", { class: "pron" },
+      el("thead", {}, el("tr", {}, el("th", { class: "pron__term" }, "Begriff"), el("th", {}, "Gesprochen als"), el("th", { class: "pron__on" }, "Aktiv"), el("th", { class: "pron__act" }, ""))),
       el("tbody", {}, items.map((item) => pronunciationRow(item, ctx)), addPronunciationRow(ctx)));
   }
-  return el("section", { class: "section" },
-    el("h3", {}, icon("spellcheck"), "Aussprache"),
-    el("p", { class: "muted" }, "Begriffe, die die Stimmen anders sprechen sollen; gilt nur für die Vertonung, Skript und Anzeige bleiben unverändert."),
-    items?.length === 0 ? emptyState("Noch keine Einträge – unten hinzufügen.") : null,
-    content);
+  return group("spellcheck", "Aussprache", [items?.length === 0 ? emptyState("Noch keine Einträge – unten hinzufügen.") : null, content], {
+    extra: items ? `${items.length} ${items.length === 1 ? "Eintrag" : "Einträge"}` : null,
+    lead: "Begriffe, die die Stimmen anders sprechen sollen. Gilt nur für die Vertonung; Skript und Anzeige bleiben unverändert. Änderungen hier gelten sofort.",
+  });
 }
 
 function pronunciationRow(item, ctx) {
-  const term = el("input", { class: "input", type: "text", value: item.term, maxlength: 100, "aria-label": `Begriff ${item.term}` });
-  const spoken = el("input", { class: "input", type: "text", value: item.spoken, maxlength: 100, "aria-label": `Sprechform von ${item.term}` });
-  const update = (enabled) => changePronunciation(ctx, "pronunciations.update",
+  const term = el("input", { type: "text", value: item.term, maxlength: 100, "aria-label": `Begriff ${item.term}` });
+  const spoken = el("input", { type: "text", value: item.spoken, maxlength: 100, "aria-label": `Sprechform von ${item.term}` });
+  let enabled = item.enabled;
+  const update = () => changePronunciation(ctx, "pronunciations.update",
     { id: item.id, term: term.value, spoken: spoken.value, enabled }, `Aussprache „${term.value}“ gespeichert.`);
+  term.addEventListener("change", update);
+  spoken.addEventListener("change", update);
   return el("tr", {},
-    el("td", {}, term),
-    el("td", {}, spoken),
-    el("td", {}, el("input", { type: "checkbox", checked: item.enabled, "aria-label": `${item.term} aktiv`, onchange: (event) => update(event.target.checked) })),
-    el("td", { class: "table__actions" },
-      el("button", { class: "button button--secondary", type: "button", onclick: () => update(item.enabled) }, "Speichern"),
+    el("td", {}, framed(term)),
+    el("td", {}, framed(spoken)),
+    el("td", {}, checkBox({ checked: item.enabled, ariaLabel: `${item.term} aktiv`, onChange: (checked) => { enabled = checked; update(); } })),
+    el("td", { class: "pron__act" },
       el("button", {
-        class: "button button--danger", type: "button", "aria-label": `${item.term} löschen`,
+        class: "button button--danger button--icon", type: "button", "aria-label": `${item.term} löschen`,
         onclick: () => globalThis.confirm?.(`Aussprache „${item.term}“ löschen?`)
           && changePronunciation(ctx, "pronunciations.delete", { id: item.id }, `Aussprache „${item.term}“ gelöscht.`),
       }, icon("delete"))));
 }
 
 function addPronunciationRow(ctx) {
-  const term = el("input", { class: "input", type: "text", maxlength: 100, placeholder: "z. B. Claude", "aria-label": "Neuer Begriff" });
-  const spoken = el("input", { class: "input", type: "text", maxlength: 100, placeholder: "z. B. Klohd", "aria-label": "Neue Sprechform" });
-  return el("tr", { class: "pronunciations__add" },
-    el("td", {}, term),
-    el("td", {}, spoken),
-    el("td", {}, ""),
-    el("td", { class: "table__actions" },
+  const term = el("input", { type: "text", maxlength: 100, placeholder: "z. B. Claude", "aria-label": "Neuer Begriff" });
+  const spoken = el("input", { type: "text", maxlength: 100, placeholder: "z. B. Klohd", "aria-label": "Neue Sprechform" });
+  return el("tr", { class: "pron__add" },
+    el("td", {}, framed(term)),
+    el("td", {}, framed(spoken)),
+    el("td", { colspan: 2, class: "pron__act" },
       el("button", {
         class: "button", type: "button",
         onclick: () => changePronunciation(ctx, "pronunciations.add", { term: term.value, spoken: spoken.value }, `Aussprache „${String(term.value ?? "").trim()}“ hinzugefügt.`),
@@ -617,7 +888,7 @@ function addPronunciationRow(ctx) {
 
 // ---------- Zugänge ----------
 
-function accessTab(state, ctx) {
+function accessGroup(state, ctx) {
   const loadable = state.secrets;
   const items = loadable?.data?.items;
   if (!items) {
@@ -626,25 +897,205 @@ function accessTab(state, ctx) {
     }
     return loadingState("Lade Zugänge …");
   }
-  return el("section", { class: "section" },
-    el("h2", {}, "Zugänge"),
-    el("p", { class: "muted" }, "Schlüssel werden verschlüsselt gespeichert und nie wieder angezeigt – hier steht nur, ob einer hinterlegt ist."),
-    el("div", { class: "secrets" }, items.map((entry) => secretRow(entry, ctx))));
+  const fresh = changedSecret;
+  changedSecret = null;
+  return group("key", "Dienste", items.map((entry) => secretRow(entry, ctx, entry.service === fresh)));
 }
 
-function secretRow(entry, ctx) {
+function secretRow(entry, ctx, fresh) {
   const input = el("input", {
-    class: "input", type: "password", id: `secret-${entry.service}`, autocomplete: "off", spellcheck: "false",
-    placeholder: entry.isSet ? "Neuen Wert eingeben, um ihn zu ersetzen" : "Wert eingeben",
+    type: "password", id: `secret-${entry.service}`, autocomplete: "off", spellcheck: "false",
+    placeholder: entry.isSet ? "Neuer Wert ersetzt den alten" : "Wert eingeben",
   });
+  const status = badge(secretStatusLabel(entry));
+  if (fresh) status.setAttribute("class", `${status.getAttribute("class")} is-new`);
   return el("form", { class: "secret", onsubmit: (event) => { event.preventDefault(); setSecret(ctx, entry.service, entry.label, input); } },
-    el("div", { class: "secret__head" },
-      el("label", { class: "field__label", for: `secret-${entry.service}` }, entry.label),
-      badge(secretStatusLabel(entry))),
-    entry.hint ? el("span", { class: "field__hint" }, entry.hint) : null,
-    el("div", { class: "field__row" },
-      input,
+    el("div", { class: "set-row__label" },
+      el("label", { class: "set-row__name", for: `secret-${entry.service}` }, entry.label),
+      entry.hint ? el("small", {}, entry.hint) : null),
+    el("span", { class: "secret__state" }, status),
+    el("div", { class: "secret__ctl" },
+      framed(input, { lead: "key" }),
       el("button", { class: "button", type: "submit" }, icon("key"), entry.isSet ? "Ersetzen" : "Hinterlegen"),
-      entry.isSet ? el("button", { class: "button button--danger", type: "button", onclick: () => clearSecret(ctx, entry.service, entry.label) }, "Entfernen") : null));
+      entry.isSet ? el("button", { class: "button button--danger button--icon", type: "button", "aria-label": `${entry.label} entfernen`, title: "Entfernen",
+        onclick: () => clearSecret(ctx, entry.service, entry.label) }, icon("delete"), el("span", { class: "visually-hidden" }, "Entfernen")) : null));
 }
 
+function telegramConnection(state, ctx, draft) {
+  const plan = telegramPlan(draft.telegram);
+  const entry = state.secrets?.data?.items?.find((item) => item.service === "telegram");
+  const busy = state.telegram?.status === "busy" ? state.telegram.action : null;
+  const action = (name, iconName, label, run, { danger = false, disabled = false } = {}) =>
+    el("button", { class: `button${danger ? " button--danger" : ""}${busy === name ? " is-busy" : ""}`, type: "button", disabled: Boolean(busy) || disabled, onclick: () => run(ctx) },
+      icon(iconName), busy === name ? "Einen Moment …" : label);
+  const fresh = changedSecret === "telegram";
+  if (fresh) changedSecret = null;
+  return group("send", "Verbindung", [
+    el("div", { class: "tg-cta" },
+      el("p", {},
+        el("b", {}, plan.connected ? "Anleitung" : "Neu bei Telegram-Bots?"),
+        el("small", {}, plan.connected
+          ? "Nachlesen, wie der Bot eingerichtet ist, oder einen neuen verbinden."
+          : "Die Anleitung führt in fünf Schritten mit Bildern vom eigenen Bot bis zum verbundenen Chat.")),
+      el("button", { class: `button${plan.connected ? " button--secondary" : " button--solid"}`, id: "tg-guide-open", type: "button", onclick: () => openGuide(ctx) },
+        icon("menu_book"), "Anleitung öffnen")),
+    entry ? secretRow(entry, ctx, fresh)
+      : state.secrets?.status === "error" ? errorState(`Zugänge nicht verfügbar: ${state.secrets.error.message}`, { label: "Erneut versuchen", run: () => loadSecrets(ctx) })
+        : loadingState("Lade Zugänge …"),
+    el("div", { class: "set-row" },
+      el("div", { class: "set-row__label" },
+        el("span", { class: "set-row__name" }, "Chat"),
+        el("small", {}, plan.connected
+          ? `Verbunden mit ${plan.chat}. Folgen gehen nur in diesen Chat.`
+          : "Schreib deinem Bot in Telegram /start und übernimm dann den Chat.")),
+      el("div", { class: "set-row__ctl" }, plan.connected
+        ? [action("test", "chat", "Testnachricht", testTelegram), action("disconnect", "link_off", "Trennen", disconnectTelegram, { danger: true })]
+        : action("connect", "link", "Chat verbinden", connectTelegram, { disabled: !entry?.isSet }))),
+  ]);
+}
+
+/** Öffnet die Anleitung „Telegram einrichten“; ohne Token beginnt sie vorn, mit Token beim Verbinden. */
+function openGuide(ctx) {
+  const tokenSet = () => Boolean(ctx.store.get().secrets?.data?.items?.find((item) => item.service === "telegram")?.isSet);
+  const connection = () => {
+    const plan = telegramPlan(draftOf(ctx.store.get())?.telegram);
+    return { connected: plan.connected, chat: plan.chat };
+  };
+  return openTelegramGuide({
+    tokenSet,
+    connection,
+    async saveToken(value) {
+      const entry = await ctx.bridge.request("secrets.set", { service: "telegram", value });
+      changedSecret = "telegram";
+      replaceSecret(ctx, entry);
+    },
+    setUpProfile: () => ctx.bridge.request("telegram.profile", undefined, { timeoutMs: TELEGRAM_TIMEOUT_MS }),
+    async connect() {
+      const status = await ctx.bridge.request("telegram.connect", undefined, { timeoutMs: TELEGRAM_TIMEOUT_MS });
+      applyTelegram(ctx, status);
+      return status;
+    },
+  }, { start: guideStart({ tokenSet: tokenSet(), connected: connection().connected }), returnFocus: "#tg-guide-open" });
+}
+
+// ---------- Seitenspalte ----------
+
+/** Bereiche, deren Seitenspalte nur aus dem Entwurf folgt und deshalb beim Tippen mitläuft. */
+const LIVE_ASIDES = new Set(["general", "schedule", "episode", "telegram", "limits"]);
+
+function asideCards(tab, state, ctx, { still = false } = {}) {
+  const draft = draftOf(state);
+  const o = { still };
+  switch (tab) {
+    case "general": {
+      if (!draft) return [];
+      const next = draft.enabled ? nextRuns(draft.schedule, new Date(), 1)[0] : null;
+      return [card("radio_button_checked", "Zustand", facts([
+        ["Läufe nach Zeitplan", draft.enabled ? "An" : "Aus"],
+        ["Nächste Folge", next ? `${next.day} ${next.date}, ${next.time}` : "–"],
+        ["Ausgabeordner", String(draft.outputFolder ?? "").trim() ? "gesetzt" : "keine Kopie"],
+        ["Kassette", draft.materialMode === true ? "Material" : "Zeichnung"],
+      ]), o)];
+    }
+    case "schedule": {
+      if (!draft) return [];
+      const days = draft.schedule?.days ?? [];
+      const start = startTime(draft.schedule);
+      const runs = nextRuns(draft.schedule, new Date(), 3);
+      return [card("calendar_month", "Diese Woche", [
+        el("div", { class: "week", "aria-hidden": "true" }, DAYS.map((d) => el("div", { class: days.includes(d.id) ? "on" : null }, d.label, el("i", {})))),
+        runs.length ? el("ul", { class: "runs" }, runs.map((r) => el("li", {}, el("b", {}, `${r.day} ${r.date}`), el("span", {}, `Start ${start} · fertig ${r.time}`))))
+          : el("p", { class: "muted" }, "Kein Lauf geplant."),
+      ], o)];
+    }
+    case "episode": {
+      if (!draft) return [];
+      const seconds = (Number(draft.maxDialogueSeconds) || 0) + (Number(draft.maxClosingSeconds) || 0);
+      return [card("graphic_eq", "So wird die Folge", [
+        el("p", { class: "big" }, `≈ ${Math.round(seconds / 60)} min`),
+        facts([
+          ["Themen", `bis ${draft.maxTopics}`],
+          ["davon Projekte", `bis ${Math.min(Number(draft.showcaseSlots) || 0, Number(draft.maxTopics) || 0)}`],
+          ["Dialog + Schluss", minutesText(seconds)],
+          ["Neuigkeiten", `ab ${draft.minScore} Punkten, ≤ ${draft.freshnessDays} Tage`],
+        ]),
+      ], { ...o, ink: true })];
+    }
+    case "claude": return [claudeCard(state, ctx)];
+    case "telegram": {
+      if (!draft) return [];
+      const plan = telegramPlan(draft.telegram);
+      return [card("send", "Was ankommt", facts([
+        ["Chat", plan.chat],
+        ["Senden", plan.mode],
+        ["Inhalt", plan.connected ? plan.content : "–"],
+      ]), o)];
+    }
+    case "speech": return [previewCard(state, ctx)];
+    case "access": {
+      const mac = platformOf(state.version) === "macos";
+      return [card("lock", "Sicher gespeichert", el("p", {}, mac
+        ? "Im Schlüsselbund von macOS. Mitschnitt zeigt einen Schlüssel nie wieder an."
+        : "Verschlüsselt mit Windows (DPAPI) im Benutzerprofil. Mitschnitt zeigt einen Schlüssel nie wieder an."))];
+    }
+    case "limits": return [usageCard(state, draft, o)];
+    default: return [];
+  }
+}
+
+function claudeCard(state, ctx) {
+  const check = state.claudeCheck;
+  const busy = check?.status === "loading";
+  let result = el("p", { class: "muted" }, "Prüft, ob claude mit dem Konto antwortet. Dauert bis zu zwei Minuten.");
+  if (busy) result = el("p", { class: "check-line", role: "status" }, "Prüfe Claude … (bis zu zwei Minuten)");
+  else if (check?.status === "error") result = el("p", { class: "check-line check-line--error", role: "alert" }, icon("error_outline"), `Prüfung nicht möglich: ${check.error.message}`);
+  else if (check?.status === "ready") {
+    const outcome = claudeCheckText(check.data);
+    result = el("p", { class: `check-line check-line--${outcome.ok ? "ok" : "error"}`, role: outcome.ok ? "status" : "alert" },
+      outcome.ok ? okMark() : icon("error_outline"), outcome.text);
+  }
+  return card("verified", "Prüfung", [
+    result,
+    el("button", { class: `button${busy ? " is-busy" : ""}`, type: "button", disabled: busy, onclick: () => checkClaude(ctx) },
+      icon("verified"), sprite("i-reel", "reel"), busy ? "Prüft …" : check?.status === "ready" ? "Erneut prüfen" : "Prüfen"),
+  ]);
+}
+
+function previewCard(state, ctx) {
+  const preview = state.preview;
+  const busy = preview?.status === "loading";
+  const audioUrl = preview?.status === "ready" ? safeMediaUrl(preview.data?.audioUrl) : null;
+  return card("play_circle", "Hörprobe", [
+    el("form", { class: "preview", onsubmit: (event) => { event.preventDefault(); previewSpeech(ctx); } },
+      framed(el("input", {
+        type: "text", maxlength: 200, "aria-label": "Text der Hörprobe", value: state.previewText ?? DEFAULT_PREVIEW_TEXT,
+        oninput: (event) => ctx.store.set({ previewText: event.target.value }),
+      })),
+      el("button", { class: `button button--solid${busy ? " is-busy" : ""}`, type: "submit", disabled: busy },
+        icon("play_arrow"), sprite("i-reel", "reel"), busy ? "Erzeuge Probe …" : "Probe anhören")),
+    preview?.status === "error" ? el("p", { class: "check-line check-line--error", role: "alert" }, icon("error_outline"), preview.error.message) : null,
+    audioUrl ? el("audio", { class: "preview__audio", controls: true, autoplay: true, src: audioUrl }) : null,
+    audioUrl && preview.data.credits > 0 ? el("p", { class: "muted" }, `${preview.data.credits} ElevenLabs-Credits verbraucht`) : null,
+    el("p", { class: "muted" }, "Spricht mit Stimme A und B und der Aussprache-Liste. Kostet bei ElevenLabs Credits."),
+  ]);
+}
+
+/** Verbrauch des laufenden Monats, wenn er geladen ist. */
+const currentUsage = (report) => (report && report.month === report.currentMonth ? report : null);
+
+function usageCard(state, draft, o) {
+  const report = currentUsage(state.usage?.data);
+  if (!report) {
+    return card("data_usage", "Dieser Monat", state.usage?.status === "error"
+      ? el("p", { class: "muted" }, `Verbrauch nicht verfügbar: ${state.usage.error.message}`)
+      : el("p", { class: "muted" }, "Lade Verbrauch …"), o);
+  }
+  const warn = Number(getPath(draft, "limits.warnAtPercent")) || 0;
+  return card("data_usage", monthLabel(report.month), [
+    report.services.map((service) => el("div", { class: "meter" },
+      el("div", { class: "meter__top" }, el("span", {}, serviceLabel(service.service)), el("span", {}, percentText(service.percent))),
+      cssVars(el("div", { class: "meter__track" }, el("i", {}), el("b", {})), { "--p": `${meterWidth(service.percent)}%`, "--m": `${Math.min(100, Math.max(0, warn))}%` }),
+      el("span", { class: "muted" }, `${formatAmount(service.used, service.unit)} von ${formatAmount(service.limit, service.unit)}`))),
+    el("p", { class: "muted" }, `Gestrichelt: Warnschwelle ${warn} %.`),
+  ], o);
+}

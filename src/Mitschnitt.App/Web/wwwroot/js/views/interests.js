@@ -118,7 +118,7 @@ function openInterestDialog(ctx, item, list) {
   const name = el("input", { id: "interest-name", class: "field__input", type: "text", maxlength: NAME_MAX, value: item?.name ?? "", autocomplete: "off" });
   const description = el("textarea", { id: "interest-description", class: "field__input", rows: 3, maxlength: DESCRIPTION_MAX }, item?.description ?? "");
   return openDialog({
-    area: "Themen", title: item ? "Thema bearbeiten" : "Eigenes Thema anlegen",
+    title: item ? "Thema bearbeiten" : "Eigenes Thema anlegen",
     intro: item ? null : "Ein eigenes Thema ist Freitext. Es zählt bei der Auswahl wie eine Kachel und startet mit Gewicht 1,0.",
     body: [
       dialogField("interest-name", "Name", name),

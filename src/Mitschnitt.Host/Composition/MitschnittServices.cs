@@ -20,6 +20,7 @@ using Mitschnitt.Core.Speech;
 using Mitschnitt.Core.Storage;
 using Mitschnitt.Core.Storage.Repositories;
 using Mitschnitt.Core.Storage.Seed;
+using Mitschnitt.Core.Telegram;
 using Mitschnitt.Core.Updates;
 using Mitschnitt.Core.Usage;
 using Mitschnitt.Host.Events;
@@ -177,6 +178,22 @@ public static class MitschnittServices
             sp.GetRequiredService<HttpClient>(), () => sp.GetRequiredService<ISecretStore>().Get(SecretsEditor.ElevenLabsService)));
         services.AddSingleton<IBridgeHandler, SpeechElevenVoicesHandler>();
         services.AddSingleton<IBridgeHandler, OutputFolderPickHandler>();
+        services.AddSingleton<ITelegramApi>(sp => new TelegramBotApi(
+            sp.GetRequiredService<HttpClient>(), () => sp.GetRequiredService<ISecretStore>().Get(SecretsEditor.TelegramService)));
+        services.AddSingleton(sp => new TelegramService(
+            sp.GetRequiredService<SettingsStore>(),
+            sp.GetRequiredService<ISecretStore>(),
+            sp.GetRequiredService<ITelegramApi>(),
+            sp.GetRequiredService<EpisodeArchive>(),
+            sp.GetRequiredService<EpisodeRepository>(),
+            paths.Media,
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IBridgeHandler, TelegramStatusHandler>();
+        services.AddSingleton<IBridgeHandler, TelegramConnectHandler>();
+        services.AddSingleton<IBridgeHandler, TelegramDisconnectHandler>();
+        services.AddSingleton<IBridgeHandler, TelegramTestHandler>();
+        services.AddSingleton<IBridgeHandler, TelegramProfileHandler>();
+        services.AddSingleton<IBridgeHandler, TelegramSendEpisodeHandler>();
         services.AddSingleton(sp => new UpdateCoordinator(
             sp.GetRequiredService<IUpdateClient>(),
             AppVersion.Current,

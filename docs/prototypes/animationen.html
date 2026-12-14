@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mitschnitt · Prototyp Animationen</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body{min-height:100vh}
+  .top{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:24px;height:58px;padding:0 var(--gut);background:var(--paper);border-bottom:var(--line) solid var(--ink)}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-stretch:112%;font-size:16px;letter-spacing:.05em;text-transform:uppercase}
+  .brand svg{width:22px;height:22px}
+  .brand small{font-weight:600;font-stretch:100%;font-size:11px;letter-spacing:.09em;color:var(--mute);margin-left:8px}
+  .controls{display:flex;align-items:center;gap:26px}
+  .layout{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:calc(100vh - 58px)}
+  .index{position:sticky;top:58px;align-self:start;height:calc(100vh - 58px);overflow:auto;padding:26px 0 26px var(--gut);border-right:var(--line) solid var(--ink)}
+  .vnav{display:flex;flex-direction:column}
+  .vnav a{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;height:34px;padding:0 14px 0 12px;font-size:11.5px;font-weight:700;font-stretch:108%;letter-spacing:.08em;text-transform:uppercase;
+    background:linear-gradient(var(--orange),var(--orange)) left/0 100% no-repeat;transition:background-size var(--t-base) var(--ease)}
+  .vnav a:not([aria-selected="true"]):hover{background-size:100% 100%}
+  .vnav a span{font-weight:600;color:var(--mute);font-size:10.5px;mix-blend-mode:normal}
+  .main{padding:30px var(--gut) 120px;min-width:0}
+  .intro{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:40px;align-items:start;padding-bottom:28px;border-bottom:var(--line) solid var(--ink)}
+  .intro h1{font-size:clamp(30px,3vw,46px);font-weight:800;font-stretch:96%;line-height:.98;letter-spacing:-.01em;text-transform:uppercase}
+  .intro h1::before{content:"";display:block;width:10px;height:10px;margin-bottom:14px;background:var(--orange)}
+  .intro p{margin-top:14px;font-size:16px;max-width:60ch}
+  .tokens{width:100%;border-collapse:collapse;font-size:13px}
+  .tokens th,.tokens td{padding:7px 10px 7px 0;border-bottom:1px solid var(--ink);text-align:left;vertical-align:middle}
+  .tokens th{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+  .tokens td:first-child{font-weight:700}
+  .tokens code{font-size:12px}
+  .meter{position:relative;width:120px;height:8px;border:1px solid var(--ink)}
+  .meter i{position:absolute;inset:0 auto 0 0;background:var(--ink);width:var(--w)}
+  .specs{display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:0 48px}
+  .spec{display:grid;gap:16px;align-content:start;padding:26px 0 30px;border-bottom:1px solid var(--ink);scroll-margin-top:70px;min-width:0}
+  .spec--wide{grid-column:1/-1}
+  .spec__head{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+  .spec h2{font-size:22px;font-weight:800;font-stretch:96%;letter-spacing:-.005em;text-transform:uppercase}
+  .spec__rule{font-size:13.5px;color:var(--mute);max-width:64ch}
+  .spec__rule b{color:var(--ink);font-weight:600}
+  .t{display:flex;flex-wrap:wrap;gap:6px}
+  .t span{padding:1px 6px;border:1px solid var(--hair);font-size:10.5px;font-weight:600;letter-spacing:.05em;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .stage{display:flex;flex-wrap:wrap;align-items:center;gap:16px 18px;padding:22px;border:1px dashed var(--hair);min-width:0}
+  .stage--col{flex-direction:column;align-items:flex-start}
+  .stage--grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+  .demo-panel{padding:16px 0 0;min-height:64px;font-size:14px}
+  .row-label{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);width:100%}
+  .num.shake{animation:nudge var(--t-move) var(--ease)}
+  .cards-demo{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
+  .cards-demo div{height:62px;border:var(--line) solid var(--ink);display:grid;place-items:center;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+  .note{display:flex;gap:10px;align-items:flex-start;margin-top:22px;padding:14px 16px;border-left:6px solid var(--orange);font-size:14px;max-width:110ch}
+  .note .mi{color:var(--orange)}
+  @media (max-width:1100px){.intro{grid-template-columns:1fr}.layout{grid-template-columns:1fr}.index{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-reel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="12" cy="5.6" r="1.3"/><circle cx="17.5" cy="8.8" r="1.3"/><circle cx="17.5" cy="15.2" r="1.3"/><circle cx="12" cy="18.4" r="1.3"/><circle cx="6.5" cy="15.2" r="1.3"/><circle cx="6.5" cy="8.8" r="1.3"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.6"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><svg><use href="#i-reel"/></svg>Mitschnitt<small>Prototyp · Animationen</small></div>
+  <div class="controls">
+    <label class="sw"><input type="checkbox" id="btnb"><span class="sw__track"><span class="sw__knob"></span></span><span class="cb__text"><b>Knöpfe mit 3D-Rand</b></span></label>
+    <label class="sw"><input type="checkbox" id="slow"><span class="sw__track"><span class="sw__knob"></span></span><span class="cb__text"><b>Zeitlupe ×4</b></span></label>
+    <label class="sw"><input type="checkbox" id="reduce"><span class="sw__track"><span class="sw__knob"></span></span><span class="cb__text"><b>Bewegung reduziert</b></span></label>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="index">
+    <nav class="vnav" id="toc" data-glide="a" data-glide-axis="y" aria-label="Elementtypen">
+      <a href="#regeln" aria-selected="true">Regeln</a>
+      <a href="#knoepfe" aria-selected="false">Knöpfe</a>
+      <a href="#check" aria-selected="false">Kontrollkästchen</a>
+      <a href="#radio" aria-selected="false">Optionsfelder</a>
+      <a href="#schalter" aria-selected="false">Schalter</a>
+      <a href="#mehrfach" aria-selected="false">Mehrfachwahl</a>
+      <a href="#reiter" aria-selected="false">Reiter &amp; Segmente</a>
+      <a href="#text" aria-selected="false">Textfelder</a>
+      <a href="#zahl" aria-selected="false">Zahlen</a>
+      <a href="#liste" aria-selected="false">Auswahlliste</a>
+      <a href="#regler" aria-selected="false">Schieberegler</a>
+      <a href="#auf" aria-selected="false">Aufklappen</a>
+      <a href="#kacheln" aria-selected="false">Kacheln</a>
+      <a href="#melden" aria-selected="false">Meldungen</a>
+      <a href="#laden" aria-selected="false">Laden</a>
+      <a href="#erscheinen" aria-selected="false">Erscheinen</a>
+      <a href="#links" aria-selected="false">Links</a>
+      <a href="#speichern" aria-selected="false">Speichern-Leiste</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <section class="intro spec" id="regeln">
+      <div>
+        <h1>Ein Bewegungssystem für alle Elemente</h1>
+        <p>Jeder Elementtyp bewegt sich überall gleich – ein Reiter in den Einstellungen wie die Navigation oben, ein Häkchen in der Aussprache-Liste wie in den Themen. Fünf Dauern, fünf Kurven, sechs Gesten. Mit „Zeitlupe“ oben lässt sich jede Bewegung genau ansehen.</p>
+        <p class="note" style="margin-top:18px"><span class="mi">gesture</span><span><b>Hover</b> hebt an und färbt orange · <b>Klick</b> drückt ein · <b>Auswahl</b> füllt mit Tinte, das Zeichen folgt · <b>Eine aus mehreren</b> = gleitende Tintenmarke · <b>Fokus</b> zieht sich als oranger Rahmen zu · <b>Fehler</b> rüttelt kurz.<br><b>Ausholen:</b> Vor jeder Bewegung geht es kurz in die Gegenrichtung – der Knopf duckt sich, bevor er sich hebt, die Marke zieht zurück, bevor sie gleitet, ein Kästchen zieht sich zusammen, bevor es sich füllt.</span></p>
+      </div>
+      <table class="tokens">
+        <thead><tr><th>Dauer</th><th>Wert</th><th></th><th>Wofür</th></tr></thead>
+        <tbody>
+          <tr><td>Druck</td><td><code>70 ms</code></td><td><div class="meter"><i style="--w:15%"></i></div></td><td>Klick drückt ein</td></tr>
+          <tr><td>Farbe</td><td><code>140 ms</code></td><td><div class="meter"><i style="--w:30%"></i></div></td><td>Hover-Heben, Farbwechsel</td></tr>
+          <tr><td>Zustand</td><td><code>260 ms</code></td><td><div class="meter"><i style="--w:50%"></i></div></td><td>Haken, Schalter, Füllung, Aufklappen</td></tr>
+          <tr><td>Erscheinen</td><td><code>420 ms</code></td><td><div class="meter"><i style="--w:81%"></i></div></td><td>Inhalt, Meldungen, Paneele</td></tr>
+          <tr><td>Gleiten</td><td><code>520 ms</code></td><td><div class="meter"><i style="--w:100%"></i></div></td><td>Tintenmarke, Speichern-Leiste</td></tr>
+        </tbody>
+        <thead><tr><th>Kurve</th><th colspan="3">Einsatz</th></tr></thead>
+        <tbody>
+          <tr><td>ease</td><td colspan="3"><code>cubic-bezier(.2,.7,.2,1)</code> – alles, was reagiert</td></tr>
+          <tr><td>slide</td><td colspan="3"><code>cubic-bezier(.7,0,.15,1)</code> – was von A nach B fährt</td></tr>
+          <tr><td>pop</td><td colspan="3"><code>cubic-bezier(.34,1.56,.64,1)</code> – kleine Zeichen, die einrasten</td></tr>
+          <tr><td>antic</td><td colspan="3"><code>cubic-bezier(.5,-.45,.3,1)</code> – holt aus, landet weich: Tintenmarke, Speichern-Leiste, Füllungen</td></tr>
+          <tr><td>antic-pop</td><td colspan="3"><code>cubic-bezier(.5,-.5,.3,1.5)</code> – holt aus und schwingt über: Schalter-Knopf, Heben, Pfeile, Punkte</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="specs">
+      <section class="spec" id="knoepfe">
+        <div class="spec__head"><h2>Knöpfe</h2><div class="t"><span>Hover 140/260</span><span>Druck 70</span></div></div>
+        <p class="spec__rule"><b>A – heute:</b> Orange wischt von links ein, der Knopf hebt sich mit Tinten-Schatten; Klick drückt Knopf und Schatten gemeinsam ein. <b>B – 3D-Rand:</b> Der Knopf duckt sich kurz, hebt sich, und der orange Rand zieht sich von links unten nach rechts oben auf. Beim Klick fährt der Knopf in den stehenbleibenden Rand hinein – er wird eingedrückt. Der Schalter oben stellt alle Knöpfe beider Prototypen auf B.</p>
+        <div class="stage stage--col">
+          <span class="row-label">A · Füllung und Tinten-Schatten</span>
+          <div style="display:flex;flex-wrap:wrap;gap:16px 18px;align-items:center">
+            <button class="btn btn--a btn--solid" type="button"><span class="mi">save</span>Speichern</button>
+            <button class="btn btn--a" type="button">Folge jetzt erzeugen<span class="mi mi--go">arrow_forward</span></button>
+            <button class="btn btn--a btn--danger" type="button"><span class="mi">delete</span>Entfernen</button>
+            <button class="btn btn--a btn--icon" type="button" aria-label="Schließen"><span class="mi">close</span></button>
+          </div>
+          <span class="row-label">B · oranger 3D-Rand</span>
+          <div style="display:flex;flex-wrap:wrap;gap:16px 18px;align-items:center">
+            <button class="btn btn--3d btn--solid" type="button"><span class="mi">save</span>Speichern</button>
+            <button class="btn btn--3d" type="button">Folge jetzt erzeugen<span class="mi mi--go">arrow_forward</span></button>
+            <button class="btn btn--3d" type="button"><span class="mi mi--spin">refresh</span>Neu laden</button>
+            <button class="btn btn--3d btn--danger" type="button"><span class="mi">delete</span>Entfernen</button>
+            <button class="btn btn--3d btn--quiet" type="button">Verwerfen</button>
+            <button class="btn btn--3d btn--icon" type="button" aria-label="Schließen"><span class="mi">close</span></button>
+          </div>
+          <span class="row-label">Zustände (folgen dem Schalter oben)</span>
+          <div style="display:flex;flex-wrap:wrap;gap:16px 18px;align-items:center">
+            <button class="btn" type="button" id="busy-demo"><span class="mi">verified</span><svg class="reel"><use href="#i-reel"/></svg><svg class="tick" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>Claude prüfen</button>
+            <button class="btn" type="button" disabled>Deaktiviert</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec" id="check">
+        <div class="spec__head"><h2>Kontrollkästchen</h2><div class="t"><span>Füllen 260</span><span>Haken +100</span></div></div>
+        <p class="spec__rule"><b>Hover:</b> Kästchen hebt sich und wird orange. <b>Auswahl:</b> Tinte wächst aus der Ecke links unten, dann zeichnet sich der orange Haken. Abwählen läuft schneller zurück. Ersetzt die nativen Kästchen überall (Einstellungen, Aussprache, Dialoge).</p>
+        <div class="stage stage--col">
+          <label class="cb"><input type="checkbox" checked><span class="cb__box"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span class="cb__text"><b>Mitschnitt aktiv</b><small>Hauptschalter: aus heißt keine Läufe nach Zeitplan.</small></span></label>
+          <label class="cb"><input type="checkbox"><span class="cb__box"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span class="cb__text"><b>Mit Windows starten</b><small>Startet beim Anmelden im Hintergrund.</small></span></label>
+          <label class="cb"><input type="checkbox"><span class="cb__box"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span class="cb__text"><b>Aussprache „Claude“ aktiv</b></span></label>
+        </div>
+      </section>
+
+      <section class="spec" id="radio">
+        <div class="spec__head"><h2>Optionsfelder</h2><div class="t"><span>Punkt 260 pop</span><span>Ring 520</span></div></div>
+        <p class="spec__rule"><b>Auswahl:</b> Der Punkt rastet federnd ein, ein oranger Ring läuft einmal nach außen. Für Auswahlen mit Erklärung; kurze Wahl ohne Erklärung wird ein Segment (siehe Reiter).</p>
+        <div class="stage">
+          <label class="rd"><input type="radio" name="r1" checked><span class="rd__dot"></span>ElevenLabs</label>
+          <label class="rd"><input type="radio" name="r1"><span class="rd__dot"></span>Windows-Stimme</label>
+          <label class="rd"><input type="radio" name="r1"><span class="rd__dot"></span>Keine Vertonung</label>
+        </div>
+      </section>
+
+      <section class="spec" id="schalter">
+        <div class="spec__head"><h2>Schalter</h2><div class="t"><span>Füllen 260</span><span>Knopf 260</span><span>Druck dehnt</span></div></div>
+        <p class="spec__rule"><b>An/Aus mit sofortiger Wirkung</b> (Quellen, eigene Themen, Hauptschalter). Tinte wischt von links ein, der Knopf fährt hinüber und wird orange; beim Drücken dehnt er sich in Fahrtrichtung. Die Beschriftung rollt mit.</p>
+        <div class="stage">
+          <label class="sw"><input type="checkbox" checked><span class="sw__track"><span class="sw__knob"></span></span><span class="sw__state"><span>Aus</span><span>An</span></span></label>
+          <label class="sw"><input type="checkbox"><span class="sw__track"><span class="sw__knob"></span></span><span class="sw__state"><span>Aus</span><span>An</span></span></label>
+          <label class="sw"><input type="checkbox" checked><span class="sw__track"><span class="sw__knob"></span></span><span class="cb__text"><b>Hacker News (über 100 Punkte)</b><small>Zuletzt Fr., 11.12.2026, 10:57</small></span></label>
+        </div>
+      </section>
+
+      <section class="spec" id="mehrfach">
+        <div class="spec__head"><h2>Mehrfachwahl</h2><div class="t"><span>Füllen 260 von unten</span><span>Punkt pop</span></div></div>
+        <p class="spec__rule"><b>Mehrere aus einer Reihe</b> (Wochentage, Kennzeichen-Filter). Tinte steigt von unten, ein oranger Punkt rastet ein. Hover hebt das einzelne Feld aus der Reihe.</p>
+        <div class="stage">
+          <div class="chips" role="group" aria-label="Wochentage">
+            <label class="chip"><input type="checkbox"><span>Mo</span></label>
+            <label class="chip"><input type="checkbox" checked><span>Di</span></label>
+            <label class="chip"><input type="checkbox"><span>Mi</span></label>
+            <label class="chip"><input type="checkbox"><span>Do</span></label>
+            <label class="chip"><input type="checkbox" checked><span>Fr</span></label>
+            <label class="chip"><input type="checkbox"><span>Sa</span></label>
+            <label class="chip"><input type="checkbox"><span>So</span></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec spec--wide" id="reiter">
+        <div class="spec__head"><h2>Reiter, Segmente, Navigation</h2><div class="t"><span>Marke 520 slide</span><span>Inhalt 420 aus der Richtung</span></div></div>
+        <p class="spec__rule"><b>Immer dieselbe Komponente,</b> wenn eins aus mehreren gilt: Hauptnavigation, Einstellungs-Reiter, Segmente (Modell je Schritt, Sprechweise), Monatswahl im Verbrauch. Die Tintenmarke gleitet hinüber, die Schrift kippt genau dort, wo die Marke ist. Der Inhalt fährt aus der Richtung des Wechsels ein. Pfeiltasten wechseln.</p>
+        <div class="stage stage--col">
+          <span class="row-label">Reiter</span>
+          <div style="width:100%">
+            <div class="tabs" id="demo-tabs" data-glide=".tab" role="tablist">
+              <button class="tab" role="tab" aria-selected="true">Allgemein</button>
+              <button class="tab" role="tab" aria-selected="false">Zeitplan</button>
+              <button class="tab" role="tab" aria-selected="false">Folge</button>
+              <button class="tab" role="tab" aria-selected="false">Claude</button>
+              <button class="tab" role="tab" aria-selected="false">Stimmen</button>
+              <button class="tab" role="tab" aria-selected="false">Zugänge</button>
+            </div>
+            <div class="demo-panel" id="demo-panel"><b>Allgemein</b> – Hauptschalter, Autostart, Ausgabeordner.</div>
+          </div>
+          <span class="row-label">Segmente</span>
+          <div style="display:flex;flex-wrap:wrap;gap:22px;align-items:center">
+            <div class="seg" data-glide="button" role="group" aria-label="Modell">
+              <button type="button" aria-pressed="false">Haiku</button><button type="button" aria-pressed="true">Sonnet</button><button type="button" aria-pressed="false">Opus</button>
+            </div>
+            <div class="seg" data-glide="button" role="group" aria-label="Sprechweise">
+              <button type="button" aria-pressed="true"><span class="mi">bolt</span>Lebhaft</button><button type="button" aria-pressed="false"><span class="mi">record_voice_over</span>Natürlich</button><button type="button" aria-pressed="false"><span class="mi">remove</span>Neutral</button>
+            </div>
+            <div class="seg seg--sm" data-glide="button" role="group" aria-label="Monat">
+              <button type="button" aria-pressed="false">Okt</button><button type="button" aria-pressed="false">Nov</button><button type="button" aria-pressed="true">Dez</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec" id="text">
+        <div class="spec__head"><h2>Textfelder</h2><div class="t"><span>Hover 140</span><span>Fokus-Strich 260</span><span>Fehler 520</span></div></div>
+        <p class="spec__rule"><b>Hover:</b> harter Tinten-Schatten. <b>Fokus:</b> Schatten wird orange, unten wächst ein oranger Strich von links. <b>Fehler:</b> Feld rüttelt, linke Kante wird breit, die Meldung klappt darunter auf.</p>
+        <div class="stage stage--col">
+          <div class="in" style="width:100%"><span class="mi lead">folder</span><input value="C:\Users\du\Music\Mitschnitt" aria-label="Ausgabeordner"></div>
+          <div style="display:flex;gap:12px;width:100%;align-items:flex-start">
+            <div style="flex:1;display:grid;gap:6px">
+              <div class="in" id="time-in"><input value="25:70" aria-label="Uhrzeit"><span class="unit">Uhr</span></div>
+              <div class="err" id="time-err"><p><span class="mi">error_outline</span>Die Uhrzeit muss im Format HH:mm angegeben sein.</p></div>
+            </div>
+            <button class="btn" type="button" id="invalid-demo">Prüfen</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec" id="zahl">
+        <div class="spec__head"><h2>Zahlen</h2><div class="t"><span>Wert rollt 260</span><span>Grenze rüttelt</span></div></div>
+        <p class="spec__rule"><b>Plus/Minus</b> statt nackter Zahlenfelder: der Wert rollt in Richtung der Änderung, an der Grenze rüttelt das Feld. Pfeiltasten wie Klicks. Einheit steht im Feld, nicht in der Beschriftung.</p>
+        <div class="stage">
+          <div class="num"><button type="button" data-step="-1" aria-label="Weniger"><span class="mi">remove</span></button><span class="num__val"><input type="number" value="6" min="1" max="10" aria-label="Themen je Folge"></span><button type="button" data-step="1" aria-label="Mehr"><span class="mi">add</span></button></div>
+          <div class="num"><button type="button" data-step="-1" aria-label="Weniger"><span class="mi">remove</span></button><span class="num__val"><input type="number" value="45" min="0" max="240" step="5" aria-label="Vorlauf"></span><span class="unit">min</span><button type="button" data-step="1" aria-label="Mehr"><span class="mi">add</span></button></div>
+        </div>
+      </section>
+
+      <section class="spec" id="liste">
+        <div class="spec__head"><h2>Auswahlliste</h2><div class="t"><span>Aufklappen 260</span><span>Einträge gestaffelt 30</span></div></div>
+        <p class="spec__rule"><b>Eigene Liste statt nativem Select</b> (dessen Aufklappen lässt sich nicht gestalten). Klappt von oben auf, Einträge steigen gestaffelt, der Pfeil dreht. Hover wischt orange. Tastatur: ↑ ↓ Enter Esc.</p>
+        <div class="stage">
+          <div class="sel" data-value="elena">
+            <button type="button" class="sel__btn" aria-haspopup="listbox" aria-expanded="false"><span class="sel__value">Elena – warm, erklärend</span><span class="mi">expand_more</span></button>
+            <ul class="sel__list" role="listbox">
+              <li data-value="elena" data-label="Elena – warm, erklärend" aria-selected="true">Elena <small>warm, erklärend</small></li>
+              <li data-value="jonas" data-label="Jonas – ruhig, skeptisch" aria-selected="false">Jonas <small>ruhig, skeptisch</small></li>
+              <li data-value="mara" data-label="Mara – schnell, lebhaft" aria-selected="false">Mara <small>schnell, lebhaft</small></li>
+              <li data-value="theo" data-label="Theo – tief, sachlich" aria-selected="false">Theo <small>tief, sachlich</small></li>
+              <li data-value="custom" data-label="Eigene Voice-ID …" aria-selected="false">Eigene Voice-ID …</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec" id="regler">
+        <div class="spec__head"><h2>Schieberegler</h2><div class="t"><span>Sprung 520 antic-pop</span><span>Wert kippt beim Ziehen</span></div></div>
+        <p class="spec__rule"><b>Für Werte mit Gefühl</b> (Mindestpunktzahl, Warnschwelle). Tinte füllt bis zum Griff; beim Ziehen folgt der Griff direkt und die Wertanzeige kippt auf Tinte. <b>Klick auf die Spur:</b> Der Griff staucht sich, zieht kurz zurück, gleitet hin und schwingt über; die Zahl zählt mit.</p>
+        <div class="stage stage--col">
+          <div class="rng" data-unit=" %" style="width:100%"><input type="range" min="1" max="100" value="80" aria-label="Warnen ab"><output>80 %</output></div>
+          <div class="rng" style="width:100%"><input type="range" min="0" max="100" value="60" aria-label="Mindestpunktzahl"><output>60</output></div>
+        </div>
+      </section>
+
+      <section class="spec" id="auf">
+        <div class="spec__head"><h2>Aufklappen</h2><div class="t"><span>Höhe 260</span><span>Inhalt +80</span></div></div>
+        <p class="spec__rule"><b>Weniger Wichtiges</b> (Voice-ID von Hand, Pfad zu claude, Skript einer Folge) liegt zugeklappt. Höhe wächst weich, das Plus dreht zum Kreuz, der Inhalt folgt kurz danach.</p>
+        <div class="stage stage--col" style="gap:0">
+          <div class="disc" style="width:100%"><button type="button" aria-expanded="false">Voice-ID von Hand eintragen<span class="mi">add</span></button>
+            <div class="disc__body"><div><div class="in" style="margin-bottom:14px"><input placeholder="z. B. 21m00Tcm4TlvDq8ikWAM" aria-label="Voice-ID"></div></div></div></div>
+          <div class="disc" style="width:100%"><button type="button" aria-expanded="false">Pfad zu claude<span class="mi">add</span></button>
+            <div class="disc__body"><div><p class="muted" style="padding-bottom:14px">Leer heißt: Suche im PATH. Nur nötig, wenn claude nicht gefunden wird.</p></div></div></div>
+        </div>
+      </section>
+
+      <section class="spec spec--wide" id="kacheln">
+        <div class="spec__head"><h2>Kacheln</h2><div class="t"><span>Tinte 520 slide</span><span>Haken +140</span></div></div>
+        <p class="spec__rule"><b>Kacheln sind große Kontrollkästchen:</b> gleiche Geste, größere Fläche. Tinte fährt über die ganze Kachel, dann zeichnet sich der Haken. Gilt für Themen und die Ersteinrichtung.</p>
+        <div class="stage stage--grid">
+          <label class="tile"><span class="tile__head"><input type="checkbox" checked><span class="cb__box"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Claude Code und Skills</span><span class="tile__text">Claude Code, Skills, Subagenten, Hooks und Plugins</span></label>
+          <label class="tile"><span class="tile__head"><input type="checkbox"><span class="cb__box"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Neue Modelle</span><span class="tile__text">Sprachmodelle und Modellversionen großer Anbieter</span></label>
+          <label class="tile"><span class="tile__head"><input type="checkbox"><span class="cb__box"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Prompting und Kontext</span><span class="tile__text">Prompting, Kontext-Engineering, Caching und Gedächtnis</span></label>
+          <label class="tile"><span class="tile__head"><input type="checkbox" checked><span class="cb__box"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></span>KI in .NET und C#</span><span class="tile__text">KI-Bibliotheken, SDKs und Beispiele für .NET und C#</span></label>
+        </div>
+      </section>
+
+      <section class="spec" id="melden">
+        <div class="spec__head"><h2>Kennzeichen &amp; Meldungen</h2><div class="t"><span>Einblenden 420</span><span>Strich +110</span><span>Kennzeichen pop</span></div></div>
+        <p class="spec__rule"><b>Meldungen</b> schieben sich von links auf, der orange Strich wächst, der Haken zeichnet sich; ein dünner Zeitstrich läuft ab, dann gehen sie selbst. Fehler bleiben stehen. <b>Kennzeichen,</b> die ihren Zustand ändern („hinterlegt“), rasten federnd ein.</p>
+        <div class="stage stage--col">
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn" type="button" id="msg-ok">Erfolg zeigen</button>
+            <button class="btn" type="button" id="msg-err">Fehler zeigen</button>
+            <button class="btn" type="button" id="badge-demo"><span class="mi">key</span>Schlüssel hinterlegen</button>
+          </div>
+          <div id="msg-host" style="width:100%;min-height:46px"></div>
+          <div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">ElevenLabs</b><span class="badge badge--muted" id="badge">Nicht hinterlegt</span></div>
+        </div>
+      </section>
+
+      <section class="spec" id="laden">
+        <div class="spec__head"><h2>Laden</h2><div class="t"><span>Spule 1,6 s</span><span>Laufstrich 1,6 s</span></div></div>
+        <p class="spec__rule"><b>Die Spule ist das einzige Warte-Zeichen.</b> Ein laufender Lauf zeigt den wandernden Strich (wie heute in der Kennzahl), Listen, die nachladen, graue Platzhalterzeilen statt eines Sprungs.</p>
+        <div class="stage stage--col">
+          <span class="loading"><svg><use href="#i-reel"/></svg>Lade Einstellungen …</span>
+          <div class="runbar" style="width:100%"></div>
+          <div style="display:grid;gap:8px;width:100%"><div class="skel" style="width:70%"></div><div class="skel" style="width:52%"></div><div class="skel" style="width:61%"></div></div>
+        </div>
+      </section>
+
+      <section class="spec" id="erscheinen">
+        <div class="spec__head"><h2>Erscheinen</h2><div class="t"><span>Aufsteigen 420</span><span>Staffel 50</span></div></div>
+        <p class="spec__rule"><b>Neuer Inhalt</b> (Seitenwechsel, nachgeladene Liste, Dialog-Inhalt) steigt 16 px auf und blendet ein, Geschwister gestaffelt um 50 ms – höchstens fünf, danach alle zugleich.</p>
+        <div class="stage stage--col">
+          <button class="btn" type="button" id="stagger-demo"><span class="mi mi--spin">replay</span>Wiederholen</button>
+          <div class="cards-demo stagger" id="stagger"><div>Quelle</div><div>Quelle</div><div>Quelle</div><div>Quelle</div><div>Quelle</div><div>Quelle</div></div>
+        </div>
+      </section>
+
+      <section class="spec" id="links">
+        <div class="spec__head"><h2>Links</h2><div class="t"><span>Unterstrich 260</span></div></div>
+        <p class="spec__rule"><b>Links im Text</b> tragen einen orangen Unterstrich; bei Hover zieht er sich in Tinte neu von links auf und die Schrift wird orange.</p>
+        <div class="stage"><p>Quelltext und Releases: <a class="link" href="#links">github.com/BenjaminBiber/Mitschnitt</a> · Belege in der <a class="link" href="#links">Pressemitteilung</a>.</p></div>
+      </section>
+
+      <section class="spec" id="speichern">
+        <div class="spec__head"><h2>Speichern-Leiste</h2><div class="t"><span>Gleiten 520 slide</span><span>Zähler pop</span></div></div>
+        <p class="spec__rule"><b>Erscheint nur, wenn etwas geändert ist</b> – unten mittig, mit Zahl der Änderungen. Geänderte Zeilen bekommen links einen orangen Strich. Nach dem Speichern kippt der Schatten auf Tinte, die Leiste fährt weg.</p>
+        <div class="stage stage--col">
+          <div class="changed-mark" id="change-row" style="padding-left:2px">
+            <div class="num"><button type="button" data-step="-1" aria-label="Weniger"><span class="mi">remove</span></button><span class="num__val"><input type="number" id="change-input" value="6" min="1" max="10" aria-label="Themen je Folge"></span><button type="button" data-step="1" aria-label="Mehr"><span class="mi">add</span></button></div>
+          </div>
+          <p class="muted" style="font-size:13px">Wert ändern – die Leiste kommt von unten.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="savebar" id="savebar" role="region" aria-label="Ungespeicherte Änderungen">
+  <span class="savebar__text"><span class="savebar__count" id="savecount">1</span>Änderung nicht gespeichert</span>
+  <button class="btn btn--quiet" type="button" id="discard">Verwerfen</button>
+  <button class="btn btn--solid" type="button" id="save"><span class="mi">save</span><svg class="reel"><use href="#i-reel"/></svg><svg class="tick" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>Speichern</button>
+</div>
+
+<script src="shared.js"></script>
+<script>
+  const { initAll, replay, busyThenDone, showMessage } = window.Proto;
+  initAll();
+  const $ = (s) => document.querySelector(s);
+
+  // Inhaltsverzeichnis folgt dem Scrollen
+  const toc = $("#toc");
+  const links = [...toc.querySelectorAll("a")];
+  let lock = 0;
+  toc.addEventListener("glide", (e) => { lock = Date.now(); document.querySelector(e.detail.item.getAttribute("href")).scrollIntoView({ behavior: "smooth" }); });
+  toc.addEventListener("click", (e) => e.preventDefault());
+  const spy = new IntersectionObserver((entries) => {
+    if (Date.now() - lock < 900) return;
+    const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+    const link = hit && links.find((a) => a.getAttribute("href") === `#${hit.target.id}`);
+    if (link && link.getAttribute("aria-selected") !== "true") { lock = 0; link.click(); lock = 0; }
+  }, { rootMargin: "-70px 0px -65% 0px" });
+  document.querySelectorAll(".spec[id]").forEach((s) => spy.observe(s));
+
+  // Reiter: Inhalt fährt aus der Richtung des Wechsels ein
+  const texts = ["<b>Allgemein</b> – Hauptschalter, Autostart, Ausgabeordner.", "<b>Zeitplan</b> – Wochentage, Uhrzeit, Vorlauf.", "<b>Folge</b> – Auswahl und Länge.", "<b>Claude</b> – Konto, Prüfung, Modelle je Schritt.", "<b>Stimmen</b> – Dienst, Stimmen, Probe, Aussprache.", "<b>Zugänge</b> – Schlüssel der Dienste."];
+  $("#demo-tabs").addEventListener("glide", (e) => {
+    const panel = $("#demo-panel");
+    panel.innerHTML = texts[e.detail.to];
+    panel.style.setProperty("--dir", e.detail.to > e.detail.from ? 1 : -1);
+    replay(panel, "panel-in");
+  });
+
+  $("#busy-demo").addEventListener("click", (e) => busyThenDone(e.currentTarget));
+  $("#invalid-demo").addEventListener("click", () => {
+    const input = $("#time-in input"), ok = /^([01]\d|2[0-3]):[0-5]\d$/.test(input.value);
+    $("#time-in").classList.remove("is-invalid");
+    $("#time-err").classList.toggle("is-open", !ok);
+    if (!ok) { void $("#time-in").offsetWidth; $("#time-in").classList.add("is-invalid"); }
+    else showMessage($("#msg-host"), "ok", "Uhrzeit übernommen.");
+  });
+  $("#msg-ok").addEventListener("click", () => showMessage($("#msg-host"), "ok", "Einstellungen gespeichert."));
+  $("#msg-err").addEventListener("click", () => showMessage($("#msg-host"), "error", "Nicht gespeichert: Mindestens ein Wochentag muss gewählt sein."));
+  $("#badge-demo").addEventListener("click", () => {
+    const b = $("#badge"), set = b.classList.contains("badge--muted");
+    b.className = `badge ${set ? "badge--ok" : "badge--muted"}`;
+    b.textContent = set ? "Hinterlegt" : "Nicht hinterlegt";
+    replay(b, "is-new");
+  });
+  $("#stagger-demo").addEventListener("click", () => { const s = $("#stagger"); s.classList.remove("stagger"); void s.offsetWidth; s.classList.add("stagger"); });
+
+  // Speichern-Leiste
+  const bar = $("#savebar"), input = $("#change-input"), row = $("#change-row");
+  let saved = input.value;
+  const sync = () => {
+    const dirty = input.value !== saved;
+    bar.classList.toggle("is-open", dirty);
+    row.classList.toggle("is-changed", dirty);
+  };
+  input.addEventListener("input", () => { replay($("#savecount"), "bump"); sync(); });
+  $("#discard").addEventListener("click", () => { input.value = saved; sync(); });
+  $("#save").addEventListener("click", (e) => {
+    busyThenDone(e.currentTarget, 700);
+    setTimeout(() => { saved = input.value; bar.classList.add("is-saved"); }, 700);
+    setTimeout(() => { sync(); bar.classList.remove("is-saved"); }, 1500);
+  });
+</script>
+</body>
+</html>

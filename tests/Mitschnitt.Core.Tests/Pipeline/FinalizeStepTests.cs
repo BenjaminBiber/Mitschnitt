@@ -87,14 +87,56 @@ public sealed class FinalizeStepTests : TempDatabase, IDisposable
             return Task.FromResult(kind == StepResultKind.Nothing ? StepResult.Nothing() : StepResult.Done());
         });
 
-    private async Task<RunStartResult> RunAsync(params IRunStep[] steps)
+    private Task<RunStartResult> RunAsync(params IRunStep[] steps) => RunAsync([], steps);
+
+    private async Task<RunStartResult> RunAsync(IEpisodeDelivery[] deliveries, params IRunStep[] steps)
     {
         var finalize = new FinalizeStep(_settings, Episodes, new EpisodeTopicRepository(Database), Candidates, new FindingRepository(Database), Tips,
-            _notifier, Media, _time);
+            _notifier, Media, _time, deliveries);
         var orchestrator = new RunOrchestrator([.. steps, finalize], Runs, new RunCheckpointStore(new RunStepRepository(Database), _time),
             new RunLock(Runs), new ProgressReporter(), time: _time);
         return await orchestrator.StartAsync(new RunRequest { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-7) }, Token)
             .WaitAsync(TimeSpan.FromSeconds(10), Token);
+    }
+
+    [Fact]
+    public async Task Zustellung_laeuft_nach_dem_Export_und_ihr_Hinweis_macht_den_Lauf_teilweise()
+    {
+        var delivery = new RecordingDelivery("Telegram: Folge nicht gesendet – Telegram ist nicht erreichbar.", Output);
+
+        var result = await RunAsync([delivery], Select());
+
+        Assert.Equal(RunStatus.Partial, result.FinalStatus);
+        Assert.Equal([_episodeId], delivery.Episodes);
+        Assert.True(delivery.ExportedBefore);
+        var notification = Assert.Single(_notifier.Shown);
+        Assert.Contains("1 Hinweis: Telegram: Folge nicht gesendet", notification.Message);
+    }
+
+    [Fact]
+    public async Task Flaute_wird_ebenfalls_zugestellt()
+    {
+        var delivery = new RecordingDelivery(null, Output);
+
+        var result = await RunAsync([delivery], Select(withTopic: false, withAudio: false, kind: StepResultKind.Nothing));
+
+        Assert.Equal([_episodeId], delivery.Episodes);
+        Assert.NotEqual(RunStatus.Failed, result.FinalStatus);
+    }
+
+    /// <summary>Merkt sich die zugestellten Folgen und ob die Kopie im Ausgabeordner da schon lag.</summary>
+    private sealed class RecordingDelivery(string? note, string exportFolder) : IEpisodeDelivery
+    {
+        public List<long> Episodes { get; } = [];
+
+        public bool ExportedBefore { get; private set; }
+
+        public Task<string?> DeliverAsync(long episodeId, CancellationToken cancellationToken)
+        {
+            Episodes.Add(episodeId);
+            ExportedBefore = Directory.Exists(exportFolder) && Directory.EnumerateFiles(exportFolder).Any();
+            return Task.FromResult(note);
+        }
     }
 
     [Fact]

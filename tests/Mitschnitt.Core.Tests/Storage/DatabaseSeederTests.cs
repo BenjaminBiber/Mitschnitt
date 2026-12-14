@@ -42,6 +42,51 @@ public sealed class DatabaseSeederTests : TempDatabase
     }
 
     [Fact]
+    public void Bestehende_Installation_bekommt_spaetere_Aussprache_genau_einmal()
+    {
+        // Stand vor Qwen: Startwerte und Kacheln vermerkt, „Claude“ hat der Nutzer gelöscht.
+        using (var connection = Database.Open())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE seed_state (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+                INSERT INTO seed_state (name, applied_at) VALUES ('start-values', '2026-01-01T00:00:00Z'), ('area-tiles', '2026-01-01T00:00:00Z');
+                INSERT INTO pronunciations (term, spoken, enabled) VALUES ('GitHub', 'Gitthab', 1);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var pronunciations = new PronunciationRepository(Database);
+        Assert.False(new DatabaseSeeder(Database).Apply());
+        Assert.Equal(["GitHub", "Qwen"], pronunciations.List().Select(p => p.Term).Order());
+        Assert.Equal("Kwenn", pronunciations.List().Single(p => p.Term == "Qwen").Spoken);
+
+        pronunciations.Delete(pronunciations.List().Single(p => p.Term == "Qwen").Id);
+        Assert.False(new DatabaseSeeder(Database).Apply());
+        Assert.Equal(["GitHub"], pronunciations.List().Select(p => p.Term));
+    }
+
+    [Fact]
+    public void Spaetere_Aussprache_ueberschreibt_keinen_eigenen_Eintrag()
+    {
+        using (var connection = Database.Open())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE seed_state (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+                INSERT INTO seed_state (name, applied_at) VALUES ('start-values', '2026-01-01T00:00:00Z'), ('area-tiles', '2026-01-01T00:00:00Z');
+                INSERT INTO pronunciations (term, spoken, enabled) VALUES ('Qwen', 'Tschwen', 0);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        Assert.False(new DatabaseSeeder(Database).Apply());
+        var qwen = new PronunciationRepository(Database).List().Single(p => p.Term == "Qwen");
+        Assert.Equal("Tschwen", qwen.Spoken);
+        Assert.False(qwen.Enabled);
+    }
+
+    [Fact]
     public void Erster_Start_legt_Kacheln_Quellen_und_Aussprache_an()
     {
         Assert.True(new DatabaseSeeder(Database).Apply());

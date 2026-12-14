@@ -84,7 +84,7 @@ function openProjectDialog(ctx) {
     },
   }, icon("folder_open"), "Ordner wählen");
   return openDialog({
-    area: "Projekte", title: "Projekt hinzufügen",
+    title: "Projekt hinzufügen",
     intro: "Mitschnitt liest den Ordner nur als gefilterten Ausschnitt und führt nichts daraus aus. Der Steckbrief entsteht nach dem Hinzufügen im Hintergrund.",
     body: [
       el("div", { class: "field" }, el("label", { class: "field__label", for: "project-path" }, "Ordner"), el("div", { class: "field__row" }, path, pick)),
@@ -100,7 +100,7 @@ function openProjectDialog(ctx) {
 function openNotesDialog(ctx, project) {
   const notes = el("textarea", { id: "project-notes", class: "field__input", rows: 6, maxlength: NOTES_MAX }, project.notes ?? "");
   return openDialog({
-    area: "Projekte", title: `Notizen zu ${project.name}`,
+    title: `Notizen zu ${project.name}`,
     intro: "Eigene Hinweise fließen in die Einsatzvorschläge ein. Leere Notizen werden gelöscht.",
     body: [dialogField("project-notes", "Notizen", notes)],
     submitIcon: "save", submitLabel: "Speichern", focus: notes, returnFocus: `[data-project="${project.id}"]`,

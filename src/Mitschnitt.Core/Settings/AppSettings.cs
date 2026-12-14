@@ -18,6 +18,9 @@ public sealed record AppSettings
     /// <summary>Einrichtung abgeschlossen.</summary>
     public bool OnboardingCompleted { get; init; }
 
+    /// <summary>Material-Ansicht: Kassette und Spieler in 3D mit Farbe und Licht statt als reine Tintenzeichnung.</summary>
+    public bool MaterialMode { get; init; }
+
     /// <summary>Zeitplan der Folgen.</summary>
     public ScheduleSettings Schedule { get; init; } = new();
 
@@ -59,4 +62,7 @@ public sealed record AppSettings
 
     /// <summary>Grenzen für die X-API.</summary>
     public XApiSettings XApi { get; init; } = new();
+
+    /// <summary>Zustellung über Telegram.</summary>
+    public TelegramSettings Telegram { get; init; } = new();
 }

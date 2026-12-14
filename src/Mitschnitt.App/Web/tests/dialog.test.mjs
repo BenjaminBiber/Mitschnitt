@@ -21,17 +21,17 @@ globalThis.document.getElementById = (id) => (id === "dialog" ? host : null);
 const { closeDialog, dialogField, dialogOpen, dismissDialog, openDialog } = await import("../wwwroot/js/dialog.js");
 const { el } = await import("../wwwroot/js/ui.js");
 
-const spec = (extra = {}) => ({ area: "Tipps", title: "Tipp einreichen", intro: "Hinweis", body: [dialogField("x", "Adresse", el("input", { id: "x" }), "klein")],
+const spec = (extra = {}) => ({ title: "Tipp einreichen", intro: "Hinweis", body: [dialogField("x", "Adresse", el("input", { id: "x" }), "klein")],
   submitIcon: "add", submitLabel: "Einreichen", onSubmit: () => null, ...extra });
 const submit = () => host.querySelector("form").listeners.submit[0]({ preventDefault() {} });
 
-test("Dialog öffnet modal mit Bereich, Titel, Hinweis, Feld und beiden Knöpfen", () => {
+test("Dialog öffnet modal mit Titel, Hinweis, Feld und beiden Knöpfen", () => {
   let focused = 0;
   const dialog = openDialog(spec({ focus: { focus: () => { focused += 1; } } }));
   assert.equal(host.open, true);
   assert.equal(dialogOpen(), true);
   assert.equal(focused, 1);
-  assert.match(host.textContent, /TippsTipp einreichen/);
+  assert.match(host.textContent, /^Tipp einreichen/);
   assert.match(host.textContent, /HinweisAdresseklein/);
   assert.equal(host.querySelector("h2").attributes.id, "dialog-title");
   assert.deepEqual(host.querySelectorAll("button").map((b) => b.attributes.type), ["button", "button", "submit"]);

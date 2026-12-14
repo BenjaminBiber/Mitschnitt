@@ -85,7 +85,7 @@ export function createPlayer(episode) {
     audio, well, el("div", { class: "controls" }, el("div", { class: "keys" }, rewind, playKey, forward, rate, eject), ruler, time, error));
 
   // Solange gespult oder gedreht wird, führt pos; sonst folgt pos der Audio.
-  const state = { pos: 0, spool: null, hold: 0, scrub: false, resume: false, aL: 0, aR: 0, raf: 0, last: 0, scaleFor: -1 };
+  const state = { pos: 0, spool: null, hold: 0, scrub: false, resume: false, aL: 0, aR: 0, raf: 0, last: 0, scaleFor: -1, press: null, focus: null };
   const duration = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration
     : Number.isFinite(episode.durationSeconds) && episode.durationSeconds > 0 ? episode.durationSeconds : 0);
   const playing = () => audio.paused === false && !audio.ended;
@@ -98,6 +98,10 @@ export function createPlayer(episode) {
     const p = total > 0 ? Math.min(1, Math.max(0, state.pos / total)) : 0;
     setTape(cassette, p);
     setSpin(cassette, state.aL, state.aR);
+    node.deck?.onPaint?.(p, state.aL, state.aR, {
+      playing: playing() || (state.resume && moving()), hold: state.hold, fast: state.hold !== 0 || state.spool !== null,
+      press: state.press, focus: state.focus, rate: rate.textContent,
+    });
     ruler.style?.setProperty("--p", p.toFixed(5));
     ruler.setAttribute("aria-valuenow", String(Math.round(p * 100)));
     ruler.setAttribute("aria-valuetext", `${formatClock(state.pos)} von ${formatClock(total)}`);
@@ -241,6 +245,8 @@ export function createPlayer(episode) {
   // gegen den Uhrzeigersinn läuft das Band vor, im Uhrzeigersinn zurück.
   let grab = null, dragged = false;
   const point = (event) => {
+    const mapped = node.deck.pointer?.(event); // die 3D-Bühne rechnet den Zeiger selbst auf die Kassette um
+    if (mapped) return mapped;
     const r = cassette.getBoundingClientRect();
     return [((event.clientX - r.left) / r.width) * 640, ((event.clientY - r.top) / r.height) * 400];
   };
@@ -258,14 +264,23 @@ export function createPlayer(episode) {
   tape.addEventListener("pointerdown", (event) => {
     dragged = false;
     if (event.button !== 0) return;
+    const key3d = node.deck.keyAt?.(event) ?? null;
+    if (key3d) { // Taste am 3D-Spieler: Spultasten wirken, solange sie gehalten werden, die anderen beim Loslassen
+      dragged = true; // der Klick danach gilt der Taste, nicht der Kassette
+      state.press = key3d;
+      try { tape.setPointerCapture?.(event.pointerId); } catch { /* Zeiger schon weg */ }
+      if (spool[key3d]) spool[key3d].down(); else paint();
+      return;
+    }
     const hit = reelAt(event);
     if (!hit) return;
     grab = { side: hit.side, a: hit.a, moved: 0, on: false, id: event.pointerId };
     tape.setPointerCapture?.(event.pointerId);
   });
   tape.addEventListener("pointermove", (event) => {
+    if (state.press) return;
     if (!grab) {
-      hover(reelAt(event)?.side ?? "");
+      hover(node.deck.keyAt?.(event) ? "K" : reelAt(event)?.side ?? "");
       return;
     }
     const [x, y] = point(event), [cx, cy] = GEO[grab.side];
@@ -301,7 +316,18 @@ export function createPlayer(episode) {
     }
     paint();
   });
-  const drop = () => {
+  const drop = (event) => {
+    if (state.press) {
+      const name = state.press, hit = event?.type === "pointerup" && node.deck.keyAt?.(event) === name;
+      state.press = null;
+      try { tape.releasePointerCapture?.(event.pointerId); } catch { /* schon gelöst */ }
+      if (spool[name]) spool[name].up();
+      else if (hit && name === "play") toggle();
+      else if (hit && name === "rate") rate.click();
+      else if (hit && name === "eject") eject.click();
+      paint();
+      return;
+    }
     if (!grab) return;
     try { tape.releasePointerCapture?.(grab.id); } catch { /* schon gelöst */ }
     const was = grab.on;
@@ -329,6 +355,7 @@ export function createPlayer(episode) {
   });
 
   playKey.addEventListener("click", toggle);
+  const spool = {}; // Spultasten nach Name, damit auch die Tasten am 3D-Spieler sie halten können
   for (const [button, direction] of [[rewind, -1], [forward, 1]]) {
     const down = () => {
       state.spool = null;
@@ -343,6 +370,7 @@ export function createPlayer(episode) {
       state.hold = 0;
       release();
     };
+    spool[direction < 0 ? "rew" : "ff"] = { down, up };
     button.addEventListener("pointerdown", down);
     button.addEventListener("pointerup", up);
     button.addEventListener("pointerleave", up);
@@ -354,7 +382,13 @@ export function createPlayer(episode) {
   rate.addEventListener("click", () => {
     audio.playbackRate = nextRate(audio.playbackRate);
     rate.textContent = rateLabel(audio.playbackRate);
+    paint();
   });
+  // Mit 3D-Bühne ist die Tastenreihe unsichtbar und nur noch für Tastatur und Vorleser da; der Fokus wird am Spieler angezeigt.
+  for (const button of [rewind, playKey, forward, rate, eject]) {
+    button.addEventListener("focus", () => { state.focus = button.getAttribute("data-key"); paint(); });
+    button.addEventListener("blur", () => { state.focus = null; paint(); });
+  }
 
   const rulerAt = (event) => {
     const r = track.getBoundingClientRect();
@@ -385,8 +419,16 @@ export function createPlayer(episode) {
   for (const type of ["play", "pause", "ended", "timeupdate", "loadedmetadata", "durationchange", "seeked"]) audio.addEventListener(type, sync);
   audio.addEventListener("error", () => { error.textContent = "Die Audiodatei fehlt oder ist beschädigt."; });
 
-  /** Für Ansichten: Abspielen umschalten, anhalten, Fortschritt 0..1 lesen. */
+  /**
+   * Für Ansichten: Abspielen umschalten, anhalten, Fortschritt 0..1 lesen.
+   * Die 3D-Bühne hängt sich über onPaint (Bandstand, Spulenwinkel, Tasten), pointer (Zeiger → Kassette) und keyAt (Zeiger → Taste
+   * des Spielers) ein; repaint zeichnet neu.
+   */
   node.deck = {
+    onPaint: null,
+    pointer: null,
+    keyAt: null,
+    repaint: paint,
     toggle,
     pause() {
       state.hold = 0;

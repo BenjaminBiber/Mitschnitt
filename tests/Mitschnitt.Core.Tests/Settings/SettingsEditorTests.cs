@@ -37,6 +37,27 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
+    public void Save_behaelt_den_verbundenen_Telegram_Chat_und_prueft_die_Auswahl()
+    {
+        _store.Save(_store.Load() with { Telegram = new TelegramSettings { ChatId = 42, ChatName = "Ben" } });
+        var json = _editor.Get();
+        json["telegram"]!["chatId"] = 7;
+        json["telegram"]!["chatName"] = "Fremd";
+        json["telegram"]!["enabled"] = true;
+        json["telegram"]!["sendReport"] = false;
+
+        var saved = _editor.Save(JsonSerializer.SerializeToElement(json));
+
+        Assert.Equal(42, saved["telegram"]!["chatId"]!.GetValue<long>());
+        Assert.Equal("Ben", saved["telegram"]!["chatName"]!.GetValue<string>());
+        Assert.True(_store.Load().Telegram is { Enabled: true, SendAudio: true, SendReport: false, ChatId: 42 });
+
+        json["telegram"]!["sendAudio"] = false;
+        var error = Assert.Throws<BridgeException>(() => _editor.Save(JsonSerializer.SerializeToElement(json)));
+        Assert.Equal("Für Telegram muss Audio oder Bericht gewählt sein.", error.Message);
+    }
+
+    [Fact]
     public void Save_speichert_gueltige_Einstellungen()
     {
         var json = _editor.Get();

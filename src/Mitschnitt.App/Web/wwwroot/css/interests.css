@@ -1,7 +1,6 @@
 /* Bereiche Themen und Tipps: Themenkacheln, eigene Themen, Gewichtsanzeige; Tipps als Kacheln. */
 
 .interests,.tips{display:flex;flex-direction:column;gap:20px}
-.interests{max-width:1200px}
 
 .interest-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .interest-tile{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;text-align:left;border:var(--line) solid var(--ink);

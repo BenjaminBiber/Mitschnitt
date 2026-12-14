@@ -7,6 +7,26 @@ Versatz beim Hover. Interaktionsregel: Hover hebt an und färbt orange, Klick dr
 Pfeile, Laufwerkstasten, einfarbige Anbieter-Zeichen der Quellen) als SVG-Vorrat in `index.html`, sonst Material Icons (gebündelt). Breite ab 900 px sauber;
 Tastaturbedienung für alle Aktionen; `prefers-reduced-motion` schaltet die Bewegungen ab.
 
+Bewegung (`css/base.css`, `css/controls.css`, `js/motion.js`): Jede Elementart bewegt sich überall gleich, mit
+gemeinsamen Dauern (`--t-press` 70 ms, `--t-fast` 140, `--t-base` 260, `--t-move` 520, `--t-enter` 420) und Kurven
+(`--ease`, `--pop`, `--antic` und `--antic-pop` mit Ausholen). Bei einer Eingabe holt das Element erst aus und springt
+dann; diese Keyframes laufen nur nach einer Eingabe (`data-touched`), nicht beim ersten Zeichnen.
+- Knöpfe: Beim Hover hebt sich der Knopf, und die orange Wand (der 3D-Rand) zeichnet sich nacheinander ein, erst die
+  Unterkante von links, dann die rechte Kante von unten. Beim Klick fährt der Knopf in die Wand hinein, bis sie verschwindet.
+- Kontrollkästchen, Optionsfelder, Schalter, Wochentage und Auswahlkacheln: Die Tinte füllt mit Ausholen, Haken und Punkt
+  zeichnen sich ein und sitzen mittig.
+- Segmente und Reiter: Eine weiße Marke mit `difference`-Mischung gleitet zum gewählten Eintrag und kehrt die Schrift
+  darunter um.
+- Zahlenfelder: Plus und Minus rollen die Zahl in ihre Richtung; am Rand rüttelt das Feld.
+- Regler: Ein Klick auf die Bahn lässt den Griff erst zurückziehen, dann über das Ziel hinaus springen und einrasten; die
+  Zahl zählt mit.
+- Auswahllisten ersetzen das native `select` (Wert und `change` bleiben). Die Liste klappt in der obersten Ebene
+  (Popover) am Knopf auf, über Dialogen und ohne Abschneiden.
+- Textfelder: Beim Fokus erscheinen ein oranger Schatten und ein Balken unten; eine Ablehnung rüttelt das Feld.
+- Der Fokusrahmen blendet bei Tastaturbedienung ein.
+
+Überschriften stehen ohne Dachzeile darüber.
+
 ## Tray
 
 - Linksklick: Hauptfenster öffnen/in den Vordergrund.
@@ -28,14 +48,14 @@ Version. Bereiche:
 
 | Bereich | Inhalt |
 |---|---|
-| Übersicht | Flache Kennzahlen-Leiste: nächster Termin bzw. aktiver Lauf, letzter Lauf (Status), Monatsverbrauch (Claude, ElevenLabs %, X %), offene Tipps; jede Kennzahl führt als Ganzes in ihren Bereich. Darunter die letzte Folge mit Bandnummer, Titel, Hook und ihrer Kassette; ein Klick auf die Kassette öffnet die Folge unter „Folgen“, gespielt wird dort |
-| Folgen | Archiv: je Folge eine Reihe mit Bandnummer, Titel, Datum, Dauer, Themenanzahl, Kennzeichen Flaute/Ersatzstimme und Kassette, zwei Reihen nebeneinander; Detail (`#/episodes/<id>`): Die Kassette fliegt ins Deck, die Liste rückt ins linke Drittel, rechts fahren Deck und Beitrag herein. Deck: Kassette als Abspielknopf (Spulen drehen spult), Tasten Zurückspulen/Abspielen/Vorspulen/Tempo/Auswerfen, Bandlineal, Zeit; beim Lesen klappt es zusammen. Beitrag: Datenzeile, Hook, Themen (Vorschaubild, Kennzeichen Showcase/Update/Tipp, Zusammenfassung, Belege, offene Fragen, Ressourcenlinks, Quellenlinks, Einsatzvorschlag, 👍/👎), Skript, Lauf-Hinweise, Inhalt der Folge, Ordner/Lauf/Löschen, neuere und ältere Folge. Esc oder Auswerfen führt zurück ins Archiv |
+| Übersicht | Flache Kennzahlen-Leiste: nächster Termin bzw. aktiver Lauf, letzter Lauf (Status), Monatsverbrauch (Claude, ElevenLabs %, X %), offene Tipps; jede Kennzahl führt als Ganzes in ihren Bereich. Darunter der Abschnitt „Letzte Folge“ mit Kopfzeile („Alle Folgen“ führt ins Archiv): links Bandnummer, Titel, Hook, Eckdaten (Erschienen, Länge, Inhalt) und der Knopf „Folge öffnen“, rechts ihre Kassette als 3D-Körper, der sich dem Mauszeiger zuneigt (ohne WebGL 2 das Standbild, bei reduzierter Bewegung ruhig); Knopf, Titel und Kassette öffnen die Folge unter „Folgen“, die Kassette fliegt dabei von ihrem Platz auf der Übersicht ins Deck, gespielt wird dort |
+| Folgen | Archiv: je Folge eine Reihe mit Bandnummer, Titel, Datum, Dauer, Themenanzahl, Kennzeichen Flaute/Ersatzstimme und Kassette, zwei Reihen nebeneinander; Detail (`#/episodes/<id>`): Die Kassette fliegt ins Deck, die Liste rückt ins linke Drittel, rechts fahren Deck und Beitrag herein. Deck: Kassette als Abspielknopf (Spulen drehen spult), Tasten Zurückspulen/Abspielen/Vorspulen/Tempo/Auswerfen, Bandlineal, Zeit; beim Lesen klappt es zusammen. Beitrag: Datenzeile, Hook, Themen (Vorschaubild grau, ein Klick öffnet es im Vollbild und in Farbe: es wächst aus der Vorschau heraus, Esc, Klick oder Kreuz schließen; Kennzeichen Showcase/Update/Tipp, Zusammenfassung, Einsatzidee als Kachel mit Projekt, Idee, „Wo“ und „Was es bringt“, Ressourcenlinks, Belege und offene Fragen eingeklappt mit Anzahl, Quellenlinks, 👍/👎), Skript, Lauf-Hinweise, Inhalt der Folge, Ordner/Lauf/Löschen, „An Telegram senden“ (an den verbundenen Chat; ohne Verbindung mit Hinweis auf Einstellungen › Telegram), neuere und ältere Folge. Esc oder Auswerfen führt zurück ins Archiv |
 | Tipps | Knopf „Tipp einreichen“ öffnet den Dialog (Adresse, Notiz); eingereichte Tipps als Kacheln: offen (löschbar), übernommen (mit Folge-Link), abgelehnt (mit Grund); Zählung je Zustand im Kopf |
-| Quellen | Liste, gruppiert nach Typ; an/aus, löschen; letzter Abruf, letzter Fehler, Abrufweg; „Quelle hinzufügen“ öffnet den Dialog (Typ, Wert mit Prüfung je Typ, Anzeigename) |
+| Quellen | Je Typ ein Abschnitt unter einem Trennstrich mit Anbieter-Zeichen, Name und Zählung; die Abschnitte stehen untereinander; darin die Quellen als kompakte, gleich hohe Kacheln: oben Schalter an/aus, Name und Löschen; unter dem Namen der letzte Fehler, sonst der Wert hinter dem Anzeigenamen; darunter eine Zeile mit letztem Abruf (kurz: „heute 06:02“), Abrufweg und Showcase; jede Zeile einzeilig, der volle Text im Tooltip; ausgeschaltete Kacheln gestrichelt, fehlerhafte mit orangem Rand links; „Quelle hinzufügen“ öffnet den Dialog (Typ, Wert mit Prüfung je Typ, Anzeigename) |
 | Themen | Je Themenbereich (KI, Tech, Landwirtschaft) ein Abschnitt: Kacheln an/aus, Gewicht (Anzeige), Knopf „Quellen-Paket hinzufügen“; eigene Themen als Liste mit Schalter und Bereich, löschen; anlegen und bearbeiten im Dialog mit Bereichswahl. Im Reiter Stimmen wählt man Sprecher A und B aus den Stimmen des ElevenLabs-Kontos oder trägt eine Voice-ID ein |
 | Projekte | Eine Karte je Projekt: Status, Name, Pfad, Zweck als Leitsatz, Technik/Struktur/Baustellen als Zeilen, Notizen als Text; die drei Aktionen „Notizen“ (Dialog), „Aktualisieren“, „Entfernen“ stehen als Fußleiste immer am unteren Kartenrand. „Projekt hinzufügen“ öffnet den Dialog (Ordner eintippen oder über den nativen Ordnerdialog wählen, Notizen) |
 | Verbrauch | Monat wählbar; ElevenLabs und X als Füllstand gegen das Limit mit Warnmarke; Claude: Kennzahlen (Kosten, Aufrufe, Tokens, Websuchen, Dauer), Säulen „Kosten je Lauf“ (abgebrochene Läufe schraffiert, Flauten umrandet) und Balken „Kosten je Schritt“ (größter Posten orange); Läufe zum Aufklappen mit der Tabelle je Schritt (Tokens, Websuchen, gemeldete Kosten, Dauer) |
-| Einstellungen | Reiter mit gleitender Tintenmarke, der Inhalt fährt aus der Richtung des Wechsels ein: Allgemein (Hauptschalter, Autostart, Ausgabeordner) · Zeitplan · Folge (Längen, Themen, Showcases, Aktualität, Sprechweise) · Claude (Profil, Pfad, Prüfen, Modelle je Schritt) · Stimmen (Dienst, Stimmen, Probe, Aussprache) · Zugänge (ElevenLabs, X, Reddit, GitHub: hinterlegt ja/nein) · Limits · Über/Updates |
+| Einstellungen | Drei Spalten über die volle Höhe. Links die Bereiche als Liste mit Icon, Name und Kurzfassung des Werts (z. B. „Di, Fr · 06:00“), einem orangen Punkt bei ungespeicherten Änderungen, gleitender Tintenmarke und dem Zustand („Alles gespeichert“ / „n ungespeichert“). In der Mitte Gruppen aus Zeilen: Beschriftung mit Erklärung links, Bedienelement rechts, geänderte Zeilen mit orangem Strich. Rechts eine Spalte mit dem, was daraus folgt; unter 1320 px steht sie unter dem Inhalt. Bereiche: Allgemein (Hauptschalter, Autostart, Material-Ansicht, Ausgabeordner; Zustand) · Zeitplan (Wochentage, Uhrzeit, Vorlauf mit Startzeit; Woche und nächste Läufe) · Folge (Themen, Showcases, Mindestpunktzahl als Regler, Aktualität, Längen mit Minuten; „So wird die Folge“) · Claude (Profil, Pfad, Modelle je Schritt als Segmente; Prüfen) · Stimmen (Dienst als Kacheln, Stimme A und B nebeneinander, Sprechweise, Aussprache; Hörprobe) · Zugänge (ElevenLabs, X, Reddit, GitHub, Telegram-Bot: hinterlegt ja/nein, ersetzen, entfernen) · Telegram (Hinweis mit „Anleitung öffnen“: Dialog „Telegram einrichten“ mit fünf Schritten – BotFather öffnen, Bot anlegen, Token kopieren, Token hinterlegen, Chat verbinden –, je Schritt eine gezeichnete Abbildung in Papier, Tinte und Orange, kurze Punkte und ein Hinweis, Schrittleiste zum Springen, Zurück/Weiter; Schritt 4 nimmt den Token und lässt Mitschnitt gleich Name, Beschreibung und Bild des Bots setzen, Schritt 5 verbindet; ohne Token beginnt sie vorn, mit Token beim Verbinden. Darunter Token, Chat verbinden mit Bot- und Chatname, Testnachricht, Trennen; Schalter „Folgen automatisch senden“, „Audio“, „Bericht zum Lesen“; rechts, was beim nächsten Lauf ankommt) · Limits (Monatsgrenzen, Warnschwelle als Regler; Verbrauch gegen Limit) · Über & Updates. Formularbereiche speichern über eine Leiste, die unten einfährt, sobald etwas geändert ist („n Änderungen nicht gespeichert“, Verwerfen, Speichern); Zugänge und Aussprache gelten sofort |
 
 Dialoge: Hinzufügen und Bearbeiten (Tipp, Quelle, eigenes Thema, Projekt, Projekt-Notizen) laufen über einen modalen
 Dialog. Er hebt sich beim Erscheinen aus der Seite (der harte Versatz wächst) und drückt sich beim Schließen wieder
@@ -83,3 +103,33 @@ oder blockiertem Lauf.
 
 `Mitschnitt.exe` (startet bzw. zeigt laufende Instanz) · `--background` (Autostart, ohne Fenster) ·
 `--run-now` (startet Lauf in laufender Instanz) · Velopack-Hooks (`--veloapp-*`).
+
+## Kassette und Spieler in 3D
+
+Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell (`js/tape3d.js`, three.js r160 unter
+`js/vendor/`); ohne WebGL 2 bleiben überall die SVG-Kassetten aus `js/cassette.js` mit dem bisherigen Ablauf.
+
+- Stil: echte Körper, von denen nur die Kanten als Tintenlinien zu sehen sind; Flächen sind Papier. Die Strichstärke
+  ist am Modell in Millimetern festgelegt und wächst mit der Kassette, damit Standbild und Körper gleich aussehen. Orange nur als Detail
+  (Streifen und Marken auf dem Etikett, Ringe an Spulen und Umlenkrollen, Vorspannband, Zierstreifen am Spieler, das
+  Pause-Zeichen im Lauf). Beschriftung als Strichschrift (`js/stroke-font.js`). Keine Texturen, kein Licht.
+- Material-Ansicht (Einstellung `materialMode`, Schalter unter Einstellungen › Allgemein, Standard aus): Dieselben Körper
+  bekommen Farbe und Licht (dunkle Schale, helles Etikett, braunes Band, heller Spieler, orange Play-Taste); Linien,
+  Beschriftung und Abläufe bleiben. Gilt für Standbilder, Deck und Schaustück, nach dem Speichern ohne Neustart; die
+  Seite bleibt Papier. Ohne WebGL 2 ändert der Schalter nichts.
+- Liste und Übersicht: Über jeder SVG-Kassette liegt ein Standbild des Modells mit Bandnummer, Datum und Bandstand; es
+  entsteht erst, wenn die Reihe in Sicht kommt. Kein Anheben und keine orange Fläche beim Hover.
+- Deck: ein kleiner Kassettenspieler (Klappe mit Fenster, vier Tasten oben, Lautstärkerad, Kopfhörerbuchse), eine Bühne
+  für alle Folgen. Einlegen: Die Kassette hebt als 3D-Körper von ihrem Platz in der Liste ab und löst dort ihr Standbild
+  ohne Wechsel ab; die Klappe federt auf, die Kassette fliegt über sie, fällt hinein und setzt kurz auf, die
+  Klappe fällt zu, der Tonkopf fährt ans Band, die Aufwickelspule zieht es straff; die Kamera schaut dabei schräg von
+  oben und fährt dann auf den Spieler. Gespielt wird erst auf Klick. Im Lauf drehen Spulen und Mitnehmer nach Bandstand,
+  die Play-Taste ist gedrückt, beim Spulen die Spultaste. Auswerfen: Die Klappe springt auf, die Kassette steigt heraus
+  und fliegt als 3D-Körper in ihr Fach zurück; erst dort übernimmt wieder das Standbild. Während eines Flugs liegt die
+  Bühne über dem ganzen Fenster, der Spieler steht dabei weiter genau im Deck.
+- Bedienung: Die fünf Tasten am Spieler (Zurückspulen, Abspielen/Pause, Vorspulen, Tempo, Auswerfen) sind die Tasten des
+  Decks; Spultasten wirken, solange sie gehalten werden, das Tempo steht unter seiner Taste. Die Tastenreihe unter dem
+  Spieler ist mit 3D unsichtbar und bleibt für Tastatur und Vorleser erhalten; die Taste mit Tastaturfokus trägt am
+  Spieler einen orangen Strich. Ohne WebGL 2 ist die Tastenreihe wie bisher zu sehen.
+- Zusammengeklapptes Deck: Die Kamera rückt an die Kassette, die Striche werden kräftiger, damit sie klein lesbar bleibt.
+- `prefers-reduced-motion`: kein Ablauf, die Kassette liegt sofort im Spieler.

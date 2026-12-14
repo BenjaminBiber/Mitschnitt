@@ -10,6 +10,7 @@
     "enabled": { "type": "boolean", "default": true },
     "autostart": { "type": "boolean", "default": true },
     "onboardingCompleted": { "type": "boolean", "default": false },
+    "materialMode": { "type": "boolean", "default": false, "description": "Kassette und Spieler in 3D mit Farbe und Licht statt als reine Tintenzeichnung" },
     "schedule": {
       "type": "object",
       "additionalProperties": false,
@@ -80,6 +81,18 @@
       "properties": {
         "maxPostsPerSource": { "type": "integer", "minimum": 5, "maximum": 100, "default": 50 },
         "maxPostsPerRun": { "type": "integer", "minimum": 5, "maximum": 1000, "default": 200 }
+      }
+    },
+    "telegram": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Zustellung über den eigenen Telegram-Bot; der Token liegt im Schlüsselspeicher (Dienst telegram). chatId und chatName setzt nur telegram.connect.",
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "chatId": { "type": ["integer", "null"], "default": null },
+        "chatName": { "type": ["string", "null"], "default": null },
+        "sendAudio": { "type": "boolean", "default": true },
+        "sendReport": { "type": "boolean", "default": true }
       }
     }
   }

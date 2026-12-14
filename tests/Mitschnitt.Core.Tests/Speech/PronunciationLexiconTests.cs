@@ -26,6 +26,15 @@ public sealed class PronunciationLexiconTests
     }
 
     [Fact]
+    public void Angehaengte_Versionsnummer_gehoert_nicht_zum_Wort()
+    {
+        var lexicon = new PronunciationLexicon([new Pronunciation { Term = "Qwen", Spoken = "Kwenn" }]);
+
+        Assert.Equal("Kwenn3-Coder schlägt Kwenn2.5, Kwenn auch.", lexicon.Apply("Qwen3-Coder schlägt Qwen2.5, Qwen auch."));
+        Assert.Equal("Qwenlong, 3Qwen", lexicon.Apply("Qwenlong, 3Qwen"));
+    }
+
+    [Fact]
     public void Ausgeschaltete_Eintraege_greifen_nicht()
     {
         Assert.Equal("GitHub", Lexicon.Apply("GitHub"));

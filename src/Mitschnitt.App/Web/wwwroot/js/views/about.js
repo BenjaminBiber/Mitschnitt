@@ -1,4 +1,4 @@
-// Einstellungen › Über/Updates: installierte Version, nach Updates suchen, gefundenes Update installieren.
+// Einstellungen › Über & Updates: installierte Version, nach Updates suchen, gefundenes Update installieren.
 import { el, icon, badge, loadingState, errorState, externalLink } from "../ui.js";
 import { describeUpdate, releaseNoteLines } from "../update-format.js";
 

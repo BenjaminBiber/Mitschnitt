@@ -1,7 +1,7 @@
 /* Bereich „Verbrauch“: Dienste gegen ihr Limit, Claude-Kennzahlen, Kosten je Lauf und je Schritt, Läufe zum Aufklappen.
    Tinte für die Marken, Orange nur für Hover, Warnstufen und den größten Posten. Maße kommen als CSS-Variablen aus js/views/usage.js. */
 
-.usage{display:flex;flex-direction:column;gap:30px;max-width:1240px}
+.usage{display:flex;flex-direction:column;gap:30px}
 .usage__block{display:flex;flex-direction:column;gap:14px;min-width:0}
 .usage__title{font-size:13px;font-weight:700;font-stretch:108%;letter-spacing:.1em;text-transform:uppercase}
 .month-picker{display:flex;align-items:center;gap:14px}

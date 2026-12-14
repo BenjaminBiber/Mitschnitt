@@ -1,13 +1,51 @@
-/* Bereich „Quellen“: Liste, gruppiert nach Typ. Hinzugefügt wird im Dialog (css/dialog.css). */
-.source-view{display:flex;flex-direction:column;gap:20px;max-width:1200px}
+/* Bereich „Quellen“: je Typ ein Abschnitt unter einem Trennstrich (Zeichen, Name, Zählung, Linie bis zum Rand),
+   darin die Quellen als Kacheln. Hinzugefügt wird im Dialog (css/dialog.css). */
+.source-view{display:flex;flex-direction:column;gap:20px}
+/* Gruppen untereinander, jede über die volle Breite; die Kacheln behalten ihre Breite (auto-fill), auch wenn es nur eine ist */
+.source-groups{--tile:300px;display:grid;gap:30px}
+.source-group{display:grid;gap:12px;min-width:0}
 
-.source-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.source-row{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--ink)}
-.source-row:last-child{border-bottom:none}
-.source-row--off .source-row__main{color:var(--mute)}
-.source-row__main{display:flex;flex-direction:column;gap:6px;min-width:0}
-.source-row__title{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.source-row__title .muted{overflow-wrap:anywhere;font-size:13px}
-.source-row__error{color:var(--orange-ink);font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
-.source-row__error .material-icons{font-size:16px}
-.source-row__actions{display:flex;gap:10px;flex-shrink:0}
+.source-group__rule{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:800;font-stretch:104%;letter-spacing:.04em;text-transform:uppercase}
+.source-group__rule::after{content:"";flex:1;height:0;border-top:var(--line) solid var(--ink);margin-left:6px}
+.source-group__mark{width:22px;height:22px;flex:none}
+.source-group__count{padding:1px 8px;background:var(--ink);color:var(--paper);font-size:11px;font-weight:700;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+
+.source-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile),100%),1fr));gap:10px;margin:0;padding:0;list-style:none}
+.source-tile{position:relative;display:grid;align-content:start;gap:7px;min-width:0;padding:10px 10px 10px 12px;border:var(--line) solid var(--ink);background:var(--paper);
+  transition:transform var(--t-base) var(--antic-pop),box-shadow var(--t-base) var(--antic-pop),border-color var(--t-base),color var(--t-base);animation:rise var(--t-enter) var(--ease) backwards}
+.source-tile:nth-child(2){animation-delay:40ms}
+.source-tile:nth-child(3){animation-delay:80ms}
+.source-tile:nth-child(n+4){animation-delay:120ms}
+.source-tile:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--ink)}
+.source-tile.has-error{box-shadow:inset 5px 0 0 var(--orange);padding-left:16px}
+.source-tile.has-error:hover{box-shadow:inset 5px 0 0 var(--orange),4px 4px 0 var(--ink)}
+.source-tile.is-off{border-style:dashed;border-color:var(--mute);color:var(--mute)}
+.source-tile.is-off:hover{box-shadow:4px 4px 0 var(--mute)}
+
+/* Kopf: Schalter (ohne An/Aus-Text, der Zustand steht in der Kachel), Name mit Wert, Löschen leise bis zum Hover */
+.source-tile__head{display:flex;align-items:center;gap:10px;min-width:0}
+.source-tile .sw__state{display:none}
+/* kleiner Schalter: 40 × 22 statt 50 × 26, der Knopf läuft 18 statt 24 px */
+.source-tile .sw__track{width:40px;height:22px}
+.source-tile .sw__knob{top:3px;left:3px;width:13px;height:13px}
+.source-tile .sw:active .sw__knob{width:17px}
+.source-tile .sw input:checked + .sw__track .sw__knob{transform:translateX(18px)}
+.source-tile .sw:active input:checked + .sw__track .sw__knob{transform:translateX(14px)}
+.source-tile__name{display:grid;flex:1;min-width:0}
+/* Name und Zeile darunter: je eine Zeile, auch leer gleich hoch */
+.source-tile__name strong,.source-tile__sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.source-tile__name strong{font-size:14.5px;line-height:19px;height:19px}
+.source-tile__sub{display:block;height:17px;font-size:12px;line-height:17px;color:var(--mute)}
+.source-tile__sub.is-error{color:var(--orange-ink);font-weight:600}
+.source-tile__sub .material-icons{font-size:14px;vertical-align:-3px;margin-right:4px}
+.source-tile__delete{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
+.source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible{opacity:1}
+
+/* Fußzeile einzeilig: Abruf bleibt ganz, der Abrufweg kürzt sich, Showcase rechts */
+.source-tile__meta{display:flex;align-items:center;gap:12px;height:20px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.source-tile__meta > span:not(.badge){display:inline-flex;align-items:center;gap:4px;flex:none}
+.source-tile__meta > span.source-tile__route{flex:0 1 auto;min-width:0}
+.source-tile__route > span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.source-tile__meta .badge{flex:none}
+.source-tile__meta .material-icons{font-size:14px}
+.source-tile__meta .badge{margin-left:auto}

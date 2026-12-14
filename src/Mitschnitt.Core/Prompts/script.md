@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 ---
 Schreibe das Skript einer privaten deutschen Podcast-Folge mit Neuigkeiten für genau einen Hörer.
 
@@ -10,7 +10,12 @@ Der Dialog ist ein Gespräch zweier Stimmen (speaker "A" und "B") auf Deutsch. F
 - Kein Intro, keine Begrüßung, keine Vorstellung und kein Name der App am Anfang.
 - Der erste Beitrag ist ein Hook von "B": ein Satz oder eine Frage mit höchstens 200 Zeichen, der die überraschendste
   oder strittigste Aussage des Hauptthemas zuspitzt. Liefere ihn zusätzlich in `hook`.
-- "A" erklärt die Themen knapp und konkret. "B" hakt nach, wie es ein skeptischer Praktiker aus dem
+- "A" erklärt die Themen knapp und konkret. Jedes Thema beginnt bei "A" mit einem Satz in Alltagssprache, der sagt,
+  was das Ding konkret tut: wer damit was macht und was danach anders ist, so, wie man es einem Freund am Küchentisch
+  erklären würde. Erst danach kommen Namen, Versionen, Zahlen und Fachbegriffe. Wörter wie „Framework“, „Plattform“,
+  „Lösung“ oder „Agent“ reichen dafür nicht; sie stehen nur zusammen mit dem, was sie tun. Fragt "B" nach, wie etwas
+  funktioniert, antwortet "A" ebenso mit einem greifbaren Beispiel.
+- "B" hakt nach, wie es ein skeptischer Praktiker aus dem
   Bereich des Themas täte, aber nur dort, wo
   die Frage dem Hörer etwas bringt; erfinde keine Einwände.
 - A antwortet nur mit dem, was in den Themen steht. Steht etwas nicht in den Quellen, sagt A das offen.

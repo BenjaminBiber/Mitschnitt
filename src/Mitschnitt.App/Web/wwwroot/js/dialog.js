@@ -2,6 +2,7 @@
 // außerhalb der Ansichten: ein Neuzeichnen der Seite lässt Eingaben und Fokus im Dialog unberührt.
 // Erscheinen und Verschwinden sind in css/dialog.css animiert; Esc, das Kreuz, „Abbrechen“ und ein Klick daneben schließen.
 import { el, icon } from "./ui.js";
+import { enhance } from "./motion.js";
 
 const CLOSE_MS = 220;
 const wired = new WeakSet();
@@ -19,8 +20,10 @@ export function dialogField(id, label, control, hint) {
  * sonst nichts – dann schließt er sich. focus ist das Feld, das den Fokus bekommt; returnFocus ein Selektor für das Element,
  * das ihn nach dem Schließen bekommt (die Seite ist bis dahin meist neu gezeichnet). Gibt { form, close } zurück, ohne
  * Dialog-Element in der Seite null.
+ * Für Anleitungen: footer ersetzt „Abbrechen“ und den Absende-Knopf durch eigene Knöpfe, variant hängt eine Klasse
+ * dialog__box--<variant> an; ohne onSubmit bewirkt Absenden (z. B. Enter in einem Feld) nichts.
  */
-export function openDialog({ area, title, intro, body, submitIcon, submitLabel, onSubmit, focus, returnFocus }) {
+export function openDialog({ title, intro, body, submitIcon, submitLabel, onSubmit, focus, returnFocus, footer, variant }) {
   const host = hostNode();
   if (!host) return null;
   finish(); // ein Dialog, der sich noch schließt, weicht sofort
@@ -30,10 +33,10 @@ export function openDialog({ area, title, intro, body, submitIcon, submitLabel, 
   const submit = el("button", { class: "button", type: "submit" }, submitIcon ? icon(submitIcon) : null, submitLabel);
   let busy = false;
   const form = el("form", {
-    class: "dialog__box", novalidate: true,
+    class: `dialog__box${variant ? ` dialog__box--${variant}` : ""}`, novalidate: true,
     onsubmit: async (event) => {
       event?.preventDefault?.();
-      if (busy) return;
+      if (busy || !onSubmit) return;
       busy = true;
       submit.disabled = true;
       let message;
@@ -50,16 +53,17 @@ export function openDialog({ area, title, intro, body, submitIcon, submitLabel, 
     },
   },
   el("header", { class: "dialog__head" },
-    el("div", {}, el("p", { class: "eyebrow" }, el("i"), area), el("h2", { id: "dialog-title" }, title)),
+    el("div", {}, el("h2", { id: "dialog-title" }, title)),
     el("button", { class: "dialog__close", type: "button", "aria-label": "Dialog schließen", onclick: closeDialog }, icon("close"))),
   el("div", { class: "dialog__body" }, intro ? el("p", { class: "muted" }, intro) : null, body, error),
-  el("footer", { class: "dialog__foot" },
+  el("footer", { class: "dialog__foot" }, footer ?? [
     el("button", { class: "button button--secondary", type: "button", onclick: closeDialog }, "Abbrechen"),
-    submit));
+    submit]));
 
   current = { host, form, opener: globalThis.document?.activeElement ?? null, returnFocus: returnFocus ?? null, timer: null, onEnd: null, closing: false };
   host.replaceChildren(form);
   if (!host.open) host.showModal?.();
+  enhance(host);
   focus?.focus?.();
   focus?.select?.();
   return { form, close: closeDialog };

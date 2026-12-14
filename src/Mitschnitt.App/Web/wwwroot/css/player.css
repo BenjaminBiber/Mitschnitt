@@ -100,3 +100,22 @@ button.deck-tape:active ~ .tape-tag svg{color:var(--ink)}
   .controls{grid-template-columns:1fr;gap:16px}
   .ruler{grid-row:auto;grid-column:1}
 }
+
+/* 3D: Im Deck steht der Kassettenspieler als Bühne (Canvas), in der Liste liegt ein Standbild über der SVG-Kassette.
+   Die SVG-Kassette bleibt als Platzhalter und für Geräte ohne WebGL 2. */
+.deck-tape canvas.stage{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* Während eine Kassette fliegt, liegt die Bühne über dem ganzen Fenster; der Spieler steht dabei weiter genau im Deck. */
+canvas.stage.is-floating{position:fixed;inset:0;width:100vw;height:100vh;z-index:60;display:block;pointer-events:none}
+.well.has-3d .deck-tape svg.k{visibility:hidden}
+/* Bedient wird an den Tasten des 3D-Spielers. Die Tastenreihe bleibt unsichtbar für Tastatur und Vorleser; das Bandlineal nimmt die ganze Breite. */
+.deck.is-3d .keys{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.deck.is-3d .controls{grid-template-columns:minmax(0,1fr)}
+.deck.is-3d .ruler{grid-row:auto;grid-column:1}
+.well[data-on="K"] .deck-tape ~ .tape-tag{opacity:0}
+.well.has-3d .tape-shadow,.tape.has-3d .tape-shadow{display:none}
+.tape img.k3{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.tape.has-3d svg.k{visibility:hidden}
+/* Schaustück der Übersicht: Canvas ragt um ein Zehntel je Seite über das Standbild, damit die gekippte Kassette Platz hat */
+.tape canvas.k3-live{position:absolute;inset:-10%;width:120%;height:120%;display:block;pointer-events:none}
+.tape.is-live img.k3{visibility:hidden}
+.row.is-loaded .tape img.k3{opacity:0}

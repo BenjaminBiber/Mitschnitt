@@ -2,14 +2,15 @@
 // Maßgeblich bleibt die Prüfung im Host (SettingsValidator); die Vorprüfung hier spart nur den Weg dorthin.
 
 export const SETTINGS_TABS = [
-  { id: "general", label: "Allgemein" },
-  { id: "schedule", label: "Zeitplan" },
-  { id: "episode", label: "Folge" },
-  { id: "claude", label: "Claude" },
-  { id: "speech", label: "Stimmen" },
-  { id: "access", label: "Zugänge" },
-  { id: "limits", label: "Limits" },
-  { id: "about", label: "Über/Updates" },
+  { id: "general", label: "Allgemein", icon: "tune" },
+  { id: "schedule", label: "Zeitplan", icon: "event" },
+  { id: "episode", label: "Folge", icon: "graphic_eq" },
+  { id: "claude", label: "Claude", icon: "smart_toy" },
+  { id: "speech", label: "Stimmen", icon: "record_voice_over" },
+  { id: "access", label: "Zugänge", icon: "key" },
+  { id: "telegram", label: "Telegram", icon: "send" },
+  { id: "limits", label: "Limits", icon: "speed" },
+  { id: "about", label: "Über & Updates", icon: "info" },
 ];
 
 export const DEFAULT_SETTINGS_TAB = "general";
@@ -31,12 +32,12 @@ export const DAYS = [
 ];
 
 export const MODEL_STEPS = [
-  { id: "prefilter", label: "Vorfilter" },
-  { id: "webSearch", label: "Websuche" },
-  { id: "analyze", label: "Analyse" },
-  { id: "suggest", label: "Einsatzvorschläge" },
-  { id: "brief", label: "Projekt-Steckbriefe" },
-  { id: "script", label: "Skript" },
+  { id: "prefilter", label: "Vorfilter", hint: "Sortiert grob aus – viele kleine Aufrufe." },
+  { id: "webSearch", label: "Websuche", hint: "Liest die Originalquellen nach." },
+  { id: "analyze", label: "Analyse", hint: "Bewertet und fasst zusammen." },
+  { id: "suggest", label: "Einsatzvorschläge", hint: "Verbindet Neuigkeiten mit deinen Projekten." },
+  { id: "brief", label: "Projekt-Steckbriefe", hint: "Liest Projektordner als Schnappschuss." },
+  { id: "script", label: "Skript", hint: "Schreibt den Dialog der Folge." },
 ];
 
 export const MODEL_SUGGESTIONS = ["haiku", "sonnet", "opus"];
@@ -139,6 +140,11 @@ export function validateSettings(settings) {
     if (!String(getPath(settings, `models.${step.id}`) ?? "").trim()) add(`models.${step.id}`, `Modell für ${step.label} fehlt.`);
   }
 
+  if (getPath(settings, "telegram.enabled") === true && getPath(settings, "telegram.sendAudio") === false
+    && getPath(settings, "telegram.sendReport") === false) {
+    add("telegram.sendAudio", "Für Telegram muss Audio oder Bericht gewählt sein.");
+  }
+
   if (getPath(settings, "speech.provider") === "elevenlabs") {
     for (const voice of ["voiceA", "voiceB"]) {
       if (!String(getPath(settings, `speech.${voice}`) ?? "").trim()) {
@@ -153,16 +159,116 @@ export function validateSettings(settings) {
 export function tabOfPath(path) {
   if (path.startsWith("schedule.")) return "schedule";
   if (path.startsWith("models.") || path.startsWith("claude.")) return "claude";
-  if (path === "speech.style") return "episode";
   if (path.startsWith("speech.")) return "speech";
   if (path.startsWith("limits.") || path.startsWith("xApi.")) return "limits";
-  if (path === "enabled" || path === "autostart" || path === "outputFolder") return "general";
+  if (path === "enabled" || path === "autostart" || path === "outputFolder" || path === "materialMode") return "general";
+  if (path.startsWith("telegram.")) return "telegram";
   return "episode";
 }
 
 /** Meldungen des Hosts (VALIDATION, eine je Zeile) als Liste. */
 export function serverErrors(message) {
   return String(message ?? "").split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
+}
+
+/**
+ * Geänderte Einstellungen als Pfade ("schedule.time", "models.script"); Listen zählen als ein Wert.
+ * Fehlt eine Seite, gilt nichts als geändert.
+ */
+export function changedPaths(saved, draft, prefix = "") {
+  if (!saved || !draft) return [];
+  const keys = new Set([...Object.keys(saved), ...Object.keys(draft)]);
+  const out = [];
+  for (const key of keys) {
+    const a = saved[key], b = draft[key];
+    const path = prefix ? `${prefix}.${key}` : key;
+    const nested = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+    if (nested(a) && nested(b)) out.push(...changedPaths(a, b, path));
+    else if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) out.push(path);
+  }
+  return out;
+}
+
+/** Sekunden als „6:00 min“. */
+export function minutesText(seconds) {
+  const value = Math.max(0, Math.round(Number(seconds) || 0));
+  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")} min`;
+}
+
+/** Startzeit des Laufs: Uhrzeit der fertigen Folge minus Vorlauf, über Mitternacht hinweg; null bei ungültiger Uhrzeit. */
+export function startTime(schedule) {
+  const time = String(schedule?.time ?? "");
+  if (!TIME_PATTERN.test(time)) return null;
+  const [h, m] = time.split(":").map(Number);
+  const lead = Number(schedule?.leadMinutes) || 0;
+  const t = (((h * 60 + m - lead) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** Die nächsten Folgen nach dem Zeitplan ab now: [{ day, date, time }]; day ist das Kürzel (Mo …). */
+export function nextRuns(schedule, now = new Date(), count = 3) {
+  const days = schedule?.days ?? [];
+  const time = String(schedule?.time ?? "");
+  if (days.length === 0 || !TIME_PATTERN.test(time)) return [];
+  const [h, m] = time.split(":").map(Number);
+  const out = [];
+  for (let i = 0; out.length < count && i < 15; i++) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m);
+    if (date <= now) continue;
+    const day = DAYS[(date.getDay() + 6) % 7];
+    if (days.includes(day.id)) out.push({ day: day.label, date: `${date.getDate()}.${date.getMonth() + 1}.`, time });
+  }
+  return out;
+}
+
+const STYLE_LABELS = Object.fromEntries(SPEECH_STYLES.map((s) => [s.id, s.label]));
+
+/**
+ * Kurzfassung eines Reiters für die Navigation, aus Entwurf und geladenen Zuständen.
+ * info: { secrets: [{isSet}], version, claudeOk, providerLabel }
+ */
+export function tabSummary(tab, draft, info = {}) {
+  if (tab === "access") {
+    const items = info.secrets ?? null;
+    return items ? `${items.filter((i) => i.isSet).length} von ${items.length} hinterlegt` : "Schlüssel der Dienste";
+  }
+  if (tab === "about") return info.version ? `Version ${info.version}` : "Version und Updates";
+  if (!draft) return "";
+  switch (tab) {
+    case "general": return `${draft.enabled ? "Aktiv" : "Aus"} · ${draft.autostart ? "Autostart" : "kein Autostart"}`;
+    case "schedule": {
+      const days = DAYS.filter((d) => (draft.schedule?.days ?? []).includes(d.id)).map((d) => d.label).join(", ");
+      return `${days || "kein Tag"} · ${draft.schedule?.time ?? ""}`;
+    }
+    case "episode": return `${draft.maxTopics} Themen · ≤ ${minutesText((Number(draft.maxDialogueSeconds) || 0) + (Number(draft.maxClosingSeconds) || 0))}`;
+    case "claude": return `${draft.claude?.profile || "standard"}${info.claudeOk === true ? " · geprüft" : ""}`;
+    case "speech": return `${info.providerLabel ?? draft.speech?.provider ?? ""} · ${STYLE_LABELS[draft.speech?.style] ?? draft.speech?.style ?? ""}`;
+    case "limits": return `Warnung ab ${draft.limits?.warnAtPercent ?? "–"} %`;
+    case "telegram": {
+      const plan = telegramPlan(draft.telegram);
+      return plan.connected ? `${plan.automatic ? "An" : "Aus"} · ${plan.chat}` : "Nicht verbunden";
+    }
+    default: return "";
+  }
+}
+
+/**
+ * Was über Telegram ankommt, aus settings.telegram (fehlende Schalter wie im Host: Audio und Bericht an).
+ * { connected, chat, automatic, mode, content }
+ */
+export function telegramPlan(telegram) {
+  const t = telegram ?? {};
+  const connected = t.chatId !== null && t.chatId !== undefined;
+  const audio = t.sendAudio !== false;
+  const report = t.sendReport !== false;
+  const automatic = connected && t.enabled === true;
+  return {
+    connected,
+    chat: connected ? (String(t.chatName ?? "").trim() || "verbunden") : "nicht verbunden",
+    automatic,
+    mode: !connected ? "–" : automatic ? "nach jedem Lauf" : "nur auf Wunsch aus der Folge",
+    content: audio && report ? "Audio und Bericht" : audio ? "Audio (ohne Audio der Bericht)" : "Bericht zum Lesen",
+  };
 }
 
 /** Ob der Entwurf vom gespeicherten Stand abweicht. */

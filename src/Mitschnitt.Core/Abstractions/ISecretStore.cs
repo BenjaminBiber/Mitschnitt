@@ -1,7 +1,7 @@
 namespace Mitschnitt.Core.Abstractions;
 
 /// <summary>
-/// Schlüssel externer Dienste (ElevenLabs, X, Reddit, GitHub), verschlüsselt abgelegt (research.md › R12).
+/// Schlüssel externer Dienste (ElevenLabs, X, Reddit, GitHub, Telegram), verschlüsselt abgelegt (research.md › R12).
 /// Werte gehen nie in Logs oder zurück in die Bridge.
 /// </summary>
 public interface ISecretStore

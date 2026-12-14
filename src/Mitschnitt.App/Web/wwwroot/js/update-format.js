@@ -1,4 +1,4 @@
-// Reine Logik für „Über/Updates“: Zustand des Update-Vorgangs (Bridge `update.*`) in Texte und Schaltflächen übersetzen.
+// Reine Logik für „Über & Updates“: Zustand des Update-Vorgangs (Bridge `update.*`) in Texte und Schaltflächen übersetzen.
 
 const DATE_TIME = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
 

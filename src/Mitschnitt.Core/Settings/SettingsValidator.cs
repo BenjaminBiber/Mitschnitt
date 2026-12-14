@@ -78,6 +78,11 @@ public sealed partial class SettingsValidator
             errors.Add("Der Ausgabeordner existiert nicht.");
         }
 
+        if (settings.Telegram.Enabled && !settings.Telegram.SendAudio && !settings.Telegram.SendReport)
+        {
+            errors.Add("Für Telegram muss Audio oder Bericht gewählt sein.");
+        }
+
         return errors;
     }
 

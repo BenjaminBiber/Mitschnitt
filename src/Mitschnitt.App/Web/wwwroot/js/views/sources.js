@@ -1,10 +1,11 @@
-// Quellen unter #/sources: Liste, gruppiert nach Typ, an/aus, löschen; letzter Abruf, Fehler, Abrufweg. Hinzufügen im Dialog mit Prüfung je Typ.
-import { el, icon, badge, pageBar, emptyState, loadingState, errorState } from "../ui.js";
+// Quellen unter #/sources: je Typ ein Abschnitt (untereinander) unter einem Trennstrich mit Anbieter-Zeichen, darin die Quellen als
+// Kacheln (an/aus, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ.
+import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
+import { switchControl } from "../controls.js";
 import { dialogField, openDialog } from "../dialog.js";
-import { formatDateTime } from "../format.js";
-import { SOURCE_TYPES, fetchPathLabel, groupSources, sourceName, sourceStatus, typeInfo, validateSource } from "../source-format.js";
+import { formatShortDateTime } from "../format.js";
+import { SOURCE_TYPES, fetchPathLabel, groupSources, sourceMark, sourceName, typeInfo, validateSource } from "../source-format.js";
 
-const STATUS_BADGE = { off: "muted", error: "warn", never: "muted", ok: "accent" };
 
 export const sourcesView = {
   /** Zustandsteile, deren Änderung die Ansicht neu zeichnet. */
@@ -34,36 +35,47 @@ export const sourcesView = {
         el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen")),
       groups.length === 0
         ? emptyState("Noch keine Quelle eingetragen.", { label: "Quelle hinzufügen", run: open })
-        : groups.map((group) => el("section", { class: "section source-group", "data-type": group.type },
-          el("h2", {}, group.label, el("span", { class: "muted" }, ` · ${group.items.length}`)),
-          el("ul", { class: "source-list" }, group.items.map((source) => row(source, ctx))))));
+        : el("div", { class: "source-groups" }, groups.map((group) => groupSection(group, ctx))));
   },
 };
 
-function row(source, ctx) {
-  const status = sourceStatus(source);
+// Abschnitt je Typ: Trennstrich mit Zeichen, Name und Zählung, darunter die Kacheln. Die Abschnitte stehen untereinander.
+function groupSection(group, ctx) {
+  const mark = sourceMark(group.type);
+  const on = group.items.filter((source) => source.enabled).length;
+  return el("section", { class: "source-group", "data-type": group.type },
+    el("h2", { class: "source-group__rule" },
+      mark ? sprite(mark, "source-group__mark") : null,
+      el("span", {}, group.label),
+      el("span", { class: "source-group__count" }, group.items.length === on ? `${on}` : `${on} von ${group.items.length} an`)),
+    el("ul", { class: "source-tiles" }, group.items.map((source) => tile(source, ctx))));
+}
+
+// Kachel mit fester Form, damit alle gleich hoch sind: Kopf mit Schalter, Name und Löschen; unter dem Namen eine
+// Zeile, die den letzten Fehler zeigt oder sonst den Wert hinter dem Anzeigenamen (oder leer bleibt); darunter eine
+// Zeile mit letztem Abruf, Abrufweg und Showcase. Jede Zeile ist einzeilig, der volle Text steht im Tooltip.
+// Aus = gestrichelt, Fehler = orangener Rand links.
+function tile(source, ctx) {
   const name = sourceName(source);
-  return el("li", { class: `source-row${source.enabled ? "" : " source-row--off"}`, "data-id": source.id },
-    el("div", { class: "source-row__main" },
-      el("div", { class: "source-row__title" },
-        el("strong", {}, name),
-        source.label ? el("span", { class: "muted" }, source.value) : null,
-        el("div", { class: "badges" },
-          badge({ label: status.label, kind: STATUS_BADGE[status.kind] }),
-          source.isShowcaseSource ? badge({ label: "Showcase", kind: "accent" }) : null)),
-      el("div", { class: "card__meta" },
-        el("span", {}, icon("schedule"), " ", source.lastFetchedAt ? `Zuletzt ${formatDateTime(source.lastFetchedAt)}` : "Noch nie abgerufen"),
-        el("span", {}, icon("route"), " Abrufweg: ", fetchPathLabel(source))),
-      source.lastError ? el("p", { class: "source-row__error", role: "note" }, icon("error_outline"), " ", source.lastError) : null),
-    el("div", { class: "source-row__actions" },
+  const error = source.enabled && source.lastError ? source.lastError : null;
+  const sub = error ?? (source.label ? source.value : "");
+  const route = fetchPathLabel(source);
+  return el("li", { class: `source-tile${source.enabled ? "" : " is-off"}${error ? " has-error" : ""}`, "data-id": source.id },
+    el("div", { class: "source-tile__head" },
+      switchControl({ id: `source-on-${source.id}`, checked: source.enabled, label: `${name} abrufen`,
+        onChange: (on) => ctx.actions.toggleSource(source.id, on) }),
+      el("div", { class: "source-tile__name" },
+        el("strong", { title: source.label ? `${name} · ${source.value}` : name }, name),
+        el("span", { class: `source-tile__sub${error ? " is-error" : ""}`, title: sub || null, role: error ? "note" : null },
+          error ? icon("error_outline") : null, sub)),
       el("button", {
-        class: "button button--secondary", type: "button", "data-action": "toggle", "aria-pressed": source.enabled ? "true" : "false",
-        onclick: () => ctx.actions.toggleSource(source.id, !source.enabled),
-      }, icon(source.enabled ? "toggle_on" : "toggle_off"), source.enabled ? "An" : "Aus"),
-      el("button", {
-        class: "button button--danger", type: "button", "data-action": "delete", "aria-label": `${name} löschen`,
+        class: "button button--danger button--icon source-tile__delete", type: "button", "data-action": "delete", "aria-label": `${name} löschen`, title: "Löschen",
         onclick: () => ctx.actions.deleteSource(source.id, name),
-      }, icon("delete"))));
+      }, icon("delete"))),
+    el("p", { class: "source-tile__meta" },
+      el("span", { title: "Letzter Abruf" }, icon("schedule"), source.lastFetchedAt ? formatShortDateTime(source.lastFetchedAt) : "Noch nie abgerufen"),
+      el("span", { class: "source-tile__route", title: `Abrufweg: ${route}` }, icon("route"), el("span", {}, route)),
+      source.isShowcaseSource ? badge({ label: "Showcase", kind: "accent" }) : null));
 }
 
 /** Dialog „Quelle hinzufügen“: Beschriftung und Beispiel des Wertfelds folgen dem Typ. */
@@ -81,7 +93,7 @@ function openSourceDialog(ctx) {
   });
 
   return openDialog({
-    area: "Quellen", title: "Quelle hinzufügen",
+    title: "Quelle hinzufügen",
     intro: "Der Wert wird je Typ geprüft. Die neue Quelle ist sofort an und wird beim nächsten Lauf abgerufen.",
     body: [
       dialogField("source-type", "Typ", type),

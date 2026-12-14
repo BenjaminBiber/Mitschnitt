@@ -1,29 +1,7 @@
-/* Formulare und Einstellungen: Unterreiter, Felder, Speichern-Leiste, Zugänge, Aussprache. */
+/* Formulare: Felder in Dialogen und der Ersteinrichtung. Die Einstellungen haben ihre eigene Aufteilung (settings.css). */
 
-.settings{display:flex;flex-direction:column;gap:20px;max-width:1100px}
-.settings__panel{display:flex;flex-direction:column;gap:20px;min-width:0}
-/* Schrittwechsel der Ersteinrichtung: der Inhalt fährt aus der Richtung des Wechsels ein (--dir: 1 von rechts, -1 von links).
-   Die Einstellungen bewegen Marke und Inhalt per Skript (js/views/settings.js), weil sie beim Wechsel mehrfach neu zeichnen. */
 .wizard__stage.is-entering{animation:panel-in .42s var(--ease) both}
 @keyframes panel-in{from{opacity:0;transform:translateX(calc(var(--dir,1) * 36px))}}
-.settings__body{display:flex;flex-direction:column;gap:16px}
-
-.subtabs{position:relative;isolation:isolate;display:flex;flex-wrap:wrap;background:var(--paper);border-bottom:var(--line) solid var(--ink)}
-.subtab{position:relative;display:inline-flex;align-items:center;height:36px;padding:0 14px;font-size:11.5px;font-weight:700;font-stretch:108%;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;
-  background:linear-gradient(var(--orange),var(--orange)) left/0 100% no-repeat;transition:background-size .26s var(--ease),color .15s}
-.subtab:hover{background-size:100% 100%}
-.subtab:active{background-image:linear-gradient(var(--ink),var(--ink));color:var(--paper)}
-.subtab--active,.subtab--active:hover{background:var(--ink);color:var(--paper)}
-/* Gleitende Tintenmarke (js/views/settings.js): Sie ist weiß und rechnet sich per „difference“ gegen Papier und Schrift –
-   über Papier wird sie Tinte, die Schrift darunter hell. So kippt die Beschriftung genau dort, wo die Marke gerade ist.
-   Solange die Marke nicht gesetzt ist (.has-ink fehlt), bleibt der aktive Reiter schlicht gefüllt. */
-.subtabs__ink{position:absolute;left:0;top:0;width:0;height:36px;background:#fff;mix-blend-mode:difference;pointer-events:none;opacity:0}
-.subtabs.has-ink .subtabs__ink{opacity:1}
-.subtabs.has-ink .subtab--active,.subtabs.has-ink .subtab--active:hover{background:none;color:inherit}
-
-.settings-form{display:flex;flex-direction:column;gap:14px}
-.form-section{gap:18px}
-
 .field{display:flex;flex-direction:column;gap:6px;min-width:0;border:none;margin:0;padding:0}
 .field__label,legend.field__label{font-size:10.5px;font-weight:700;font-stretch:108%;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);padding:0}
 /* Legenden so breit wie der Text, wie in Chromium; WebKit macht sie sonst zeilenbreit (plan-mac-windows.md › 12.2). */
@@ -31,57 +9,14 @@ legend.field__label{width:fit-content}
 .field__hint{color:var(--mute);font-size:12.5px}
 .field__row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .field__row > .input{flex:1;min-width:240px}
-.field--invalid .field__label{color:var(--orange-ink)}
-.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
-
-.input,.field__input{font:inherit;font-size:14px;width:100%;min-width:0;padding:7px 10px;border:var(--line) solid var(--ink);border-radius:0;background:var(--paper);color:var(--ink);transition:box-shadow .14s var(--ease)}
+/* Textfelder wie .in (controls.css): Rahmen hebt sich, beim Fokus oranger Schatten und Balken unten */
+.input,.field__input{font:inherit;font-size:14px;width:100%;min-width:0;padding:7px 10px;border:var(--line) solid var(--ink);border-radius:0;background:var(--paper);color:var(--ink);
+  transition:box-shadow var(--t-base) var(--antic)}
 .input:hover,.field__input:hover{box-shadow:3px 3px 0 var(--ink)}
-.input:focus-visible,.field__input:focus-visible{outline:3px solid var(--orange);outline-offset:0;box-shadow:none}
-.input[aria-invalid="true"]{border-color:var(--orange-ink);border-left-width:6px}
-.input--number{max-width:160px}
-select.input{max-width:280px}
+.input:focus,.field__input:focus{outline:none;box-shadow:3px 3px 0 var(--orange),inset 0 -4px 0 var(--orange)}
+.input[aria-invalid="true"],.field__input[aria-invalid="true"]{border-color:var(--orange-ink);border-left-width:6px;animation:nudge var(--t-move) var(--ease)}
 textarea.input,textarea.field__input{resize:vertical}
 ::placeholder{color:var(--mute);opacity:1}
 input[type="checkbox"],input[type="radio"]{width:16px;height:16px;margin:0;accent-color:var(--orange);flex:none}
 
-.check{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
-.check input{margin-top:3px}
-.check > span{display:flex;flex-direction:column;gap:2px}
-.check__label{font-weight:700}
-.radios{display:flex;flex-wrap:wrap;gap:18px}
-
-.days__list{display:flex;flex-wrap:wrap}
-.day{position:relative;cursor:pointer}
-.day + .day{margin-left:-1.5px}
-.day input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
-.day span{display:grid;place-items:center;min-width:46px;height:46px;padding:0 10px;border:var(--line) solid var(--ink);background:var(--paper);font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;transition:background-color .14s,color .14s}
-.day:hover span{background:var(--orange)}
-.day input:checked + span{background:var(--ink);color:var(--paper)}
-.day:hover input:checked + span{color:var(--orange)}
-.day input:focus-visible + span{outline:3px solid var(--orange);outline-offset:3px;z-index:1;position:relative}
-
-.form-actions{position:sticky;bottom:-72px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 0;background:var(--paper);border-top:var(--line) solid var(--ink)}
-.form-actions__ok{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-.form-actions__ok .material-icons{color:var(--orange)}
-.form-errors{flex-basis:100%;color:var(--orange-ink);font-weight:600}
-.form-errors ul{margin:4px 0 0;padding-left:20px}
-
-.form-message,.form-error{display:flex;align-items:center;gap:8px;font-weight:600}
-.form-message--ok .material-icons{color:var(--orange)}
-.form-message--error,.form-error{color:var(--orange-ink)}
-
-.check-result{display:inline-flex;align-items:center;gap:8px;color:var(--mute);font-weight:600}
-.check-result--ok{color:var(--ink)}
-.check-result--ok .material-icons{color:var(--orange)}
-.check-result--error{color:var(--orange-ink)}
-
-.preview-audio{width:100%;max-width:480px}
-
-.secrets{display:flex;flex-direction:column;gap:18px}
-.secret{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--ink)}
-.secret:first-child{border-top:none;padding-top:0}
-.secret__head{display:flex;align-items:center;gap:10px}
-
-.pronunciations td{vertical-align:middle}
-.table__actions{display:flex;gap:8px;justify-content:flex-end;white-space:nowrap}
-.pronunciations__add td{border-bottom:none}
+.form-error{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--orange-ink)}

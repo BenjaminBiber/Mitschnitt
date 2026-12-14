@@ -14,7 +14,7 @@
 |---|---|
 | Aufbau | Eigenständige Windows-Desktop-App im Infobereich; der Biber-News-Teil des Portfolios entfällt vollständig |
 | Zielgruppe | Genau ein Nutzer auf seinem eigenen Rechner; alle Inhalte sind privat |
-| Veröffentlichung | Keine. Kein Portfolio-Beitrag, kein Telegram, kein öffentlicher Podcast |
+| Veröffentlichung | Keine. Kein Portfolio-Beitrag, kein öffentlicher Podcast. Ein eigener Telegram-Bot, der nur in den verbundenen privaten Chat des Nutzers schreibt, ist Zustellung, keine Veröffentlichung (Klärung 2026-12-14) |
 | Sprachmodell | Ausschließlich über den lokal installierten Claude-Prozess mit dem Abo des Nutzers, kein API-Schlüssel |
 | Claude-Konto | Wählbares Profil (Standard-Login oder ein MCACC-Profil) |
 | Abschirmung | Claude-Aufrufe laufen ohne die persönlichen Hooks, Anweisungsdateien, Plugins und Tool-Server des Nutzers; nur lesende Recherche-Werkzeuge, kein Ausführen, kein Schreiben |
@@ -25,7 +25,7 @@
 | Folge | Eine private Audio: Dialog zweier Stimmen über die Themen (bis ca. 6 Minuten), danach ein Schlussblock „Für deine Projekte“ (bis ca. 1 Minute) mit den Einsatzvorschlägen |
 | Podcast-Stil | Deutsch; ohne Intro, beginnt mit einem Hook; ein Sprecher erklärt, der andere hinterfragt, wo es sinnvoll ist; lebhaft gesprochen mit Regiehinweisen, Stärke einstellbar; Fachbegriffe bleiben englisch, nur ihre Aussprache wird verbessert |
 | Stimmen | Austauschbarer Sprachdienst: ElevenLabs als Standard, lokale Windows-Stimme als Ersatz |
-| Zustellung | Windows-Benachrichtigung, Player und Archiv in der App, MP3 zusätzlich in einen wählbaren Ordner (z. B. zum Synchronisieren aufs Handy) |
+| Zustellung | Windows-Benachrichtigung, Player und Archiv in der App, MP3 zusätzlich in einen wählbaren Ordner (z. B. zum Synchronisieren aufs Handy); optional über einen eigenen Telegram-Bot als Audio und/oder als Bericht zum Lesen |
 | Eigene Tipps | Links nur über ein Eingabefeld in der App; Vorrang in der nächsten Folge |
 | Quellen | Reddit, Hacker News, YouTube, GitHub, Hersteller-Blogs und Feeds, X |
 | X | Zuerst über die Websuche des Claude-Prozesses; liefert sie für einen konfigurierten X-Account oder eine X-Suchanfrage nichts Aktuelles, wird genau diese über die bezahlte X-API abgefragt |
@@ -49,6 +49,10 @@
 - Q: Wann startet ein geplanter Lauf, damit die Folge zum Termin fertig ist? → A: Mit Vorlauf, Standard 60 Minuten vor dem Termin (einstellbar); läuft der Rechner dann nicht, wird beim nächsten Start nachgeholt.
 - Q: Soll ein Lauf auch im Akkubetrieb oder Energiesparmodus starten? → A: Ja, immer, unabhängig von der Stromquelle.
 - Q: Wie viele MP3s bleiben im Ausgabeordner liegen? → A: Alle; die App löscht im Ausgabeordner nichts.
+
+### Session 2026-12-14
+
+- Q: Soll eine fertige Folge auch aufs Handy kommen, ohne Ordner-Synchronisierung? → A: Ja, optional über einen eigenen Telegram-Bot des Nutzers. Er schickt die Audio und/oder einen Bericht zum Lesen (Titel, Aufhänger, je Thema Zusammenfassung, Belege mit Quellen, Links, Einsatzvorschlag) in genau einen verbundenen privaten Chat. Der Bot liest keine Befehle; eingehende Nachrichten nutzt die App nur beim Verbinden, um den Chat zu finden.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -183,6 +187,8 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 - Ein eingetragener Projektordner existiert nicht mehr oder ist nicht lesbar: Der Steckbrief wird als veraltet markiert, der Nutzer informiert, Folgen entstehen weiter ohne Vorschläge zu diesem Projekt.
 - Ein Projektordner ist sehr groß oder enthält Abhängigkeits- und Build-Ordner: Gelesen werden nur aussagekräftige Dateien in begrenztem Umfang; Geheimnisdateien (z. B. Umgebungsdateien mit Schlüsseln) werden nicht gelesen.
 - Der Ausgabeordner für die MP3 ist nicht erreichbar: Die Folge bleibt im Archiv vollständig, der Nutzer erfährt, dass die Kopie fehlt.
+- Telegram ist nicht erreichbar, der Bot-Token ungültig oder der Chat hat den Bot blockiert: Die Folge bleibt im Archiv vollständig, der Lauf endet mit Hinweis, und der Nutzer kann die Folge später aus der App erneut senden.
+- Die Audio ist größer, als Telegram für Bots annimmt (50 MB): Der Bericht wird trotzdem gesendet, die Audio entfällt mit Hinweis.
 - Der Nutzer bewertet ein Thema mehrfach oder ändert seine Bewertung: Es gilt die letzte Bewertung.
 - Die Ersatzstimme ist auf dem Rechner nicht verfügbar und das ElevenLabs-Kontingent leer: Die Folge entsteht ohne Audio, mit Skript als Text, und der Nutzer wird informiert.
 - Die App wird während eines Updates neu gestartet: Ein aktiver Lauf setzt danach fort.
@@ -255,8 +261,8 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 - **FR-041**: Die App MUSS eine Kopfzeile mit Status (nächster Termin, aktiver Lauf mit Schritt) und „Folge jetzt erzeugen“ sowie die Bereiche Übersicht, Folgen, Tipps, Quellen, Themen, Projekte, Verbrauch und Einstellungen bieten.
 - **FR-042**: Der Bereich „Folgen“ MUSS alle Folgen als Karten zeigen; eine Folge MUSS Player, Themen mit Vorschaubild, Zusammenfassung, Quellen- und Ressourcenlinks, Einsatzvorschläge, Bewertungsknöpfe und das Dialogskript zeigen.
 - **FR-043**: Der Nutzer MUSS eigene Tipps (Links) in der App einreichen, die offenen Tipps sehen und löschen können; ungültige Links werden abgelehnt.
-- **FR-044**: Der Nutzer MUSS in der App Quellen (Subreddits, YouTube-Kanäle, Feeds, X-Accounts und -Suchanfragen), Interessenthemen, Vorlauf, Projekte, Zeitplan, Höchstlängen, Showcase-Plätze, Aktualitätsfenster, Modellzuordnung je Schritt, Stimmen, Sprechweise, Ausgabeordner, Claude-Konto, Zugänge für ElevenLabs, X und Reddit sowie Limits pflegen können.
-- **FR-045**: Das System MUSS Zugangsschlüssel für ElevenLabs, X und Reddit geschützt für den Windows-Benutzer speichern und DARF sie nicht im Klartext anzeigen oder protokollieren.
+- **FR-044**: Der Nutzer MUSS in der App Quellen (Subreddits, YouTube-Kanäle, Feeds, X-Accounts und -Suchanfragen), Interessenthemen, Vorlauf, Projekte, Zeitplan, Höchstlängen, Showcase-Plätze, Aktualitätsfenster, Modellzuordnung je Schritt, Stimmen, Sprechweise, Ausgabeordner, Claude-Konto, Zugänge für ElevenLabs, X, Reddit und den Telegram-Bot, die Telegram-Zustellung sowie Limits pflegen können.
+- **FR-045**: Das System MUSS Zugangsschlüssel für ElevenLabs, X, Reddit und den Telegram-Bot geschützt für den Windows-Benutzer speichern und DARF sie nicht im Klartext anzeigen oder protokollieren.
 - **FR-046**: Das System MUSS alle Folgen samt Audio, Themen und Bewertungen dauerhaft aufbewahren, bis der Nutzer sie löscht; Fundstücke werden nach 90 Tagen gelöscht.
 
 **Verbrauch und Limits**
@@ -266,9 +272,15 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 - **FR-049**: Das System MUSS warnen, wenn 80 % eines Limits erreicht sind, und informieren, wenn wegen eines Limits eine Quelle nur eingeschränkt abgefragt oder die Ersatzstimme verwendet wird.
 - **FR-050**: Das System MUSS einen Lauf, der am Nutzungslimit des Claude-Abos scheitert, pausieren und automatisch fortsetzen, sobald wieder Nutzung möglich ist, und den Nutzer darüber informieren.
 
+**Telegram (optional)**
+
+- **FR-053**: Der Nutzer MUSS einen eigenen Telegram-Bot verbinden können: Bot-Token im geschützten Schlüsselspeicher hinterlegen, dem Bot schreiben und den Chat in der App übernehmen, eine Testnachricht senden und die Verbindung wieder trennen. Name, Beschreibung und Profilbild des Bots MUSS die App selbst setzen, sobald der Token hinterlegt oder der Chat verbunden wird; ein vorhandenes eigenes Profilbild bleibt, Fehler dabei verhindern die Verbindung nicht.
+- **FR-054**: Ist Telegram eingeschaltet und ein Chat verbunden, MUSS das System jede fertige Folge an genau diesen Chat schicken, wahlweise als Audio, als Bericht zum Lesen oder beides; bei Flaute nur einen kurzen Hinweis. Ein Fehlschlag beim Senden macht die Folge nicht ungültig, sondern wird zum Hinweis des Laufs.
+- **FR-055**: Der Nutzer MUSS eine Folge aus dem Archiv jederzeit erneut an den verbundenen Chat senden können.
+
 **Privatsphäre**
 
-- **FR-051**: Das System DARF KEINE Telemetrie senden und KEINE Inhalte veröffentlichen; Netzwerkzugriffe gehen nur zu den Quellen, den Seiten, die für die Recherche gelesen werden, den eingerichteten Diensten (ElevenLabs, X-API), dem Claude-Dienst über den Claude-Prozess und der Update-Quelle.
+- **FR-051**: Das System DARF KEINE Telemetrie senden und KEINE Inhalte veröffentlichen; Netzwerkzugriffe gehen nur zu den Quellen, den Seiten, die für die Recherche gelesen werden, den eingerichteten Diensten (ElevenLabs, X-API, Telegram-Bot-API), dem Claude-Dienst über den Claude-Prozess und der Update-Quelle.
 - **FR-052**: Das System DARF KEINEN von außen erreichbaren Netzwerk-Port öffnen. Ausnahme: Die Avalonia-Hülle
   (macOS) liefert die Oberfläche über einen Server aus, der nur an `127.0.0.1` gebunden ist, einen Zufallsport
   nutzt, nur mit Zugangsschlüssel antwortet und erst beim ersten Zeigen des Fensters startet
@@ -287,7 +299,7 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 - **Folge**: Ergebnis eines Laufs mit Datum, Themenbeiträgen, Dialogskript, Audio, Ausgabestatus und Hinweisen (ausgefallene Quellen, Ersatzstimme).
 - **Lauf**: Eine Ausführung der Pipeline (geplant, nachgeholt oder manuell) mit Schritten, Status, Fehlern, Dauer und Verbrauch je Schritt.
 - **Verbrauch und Limit**: Monatslimit je kostenpflichtigem Dienst und der aufgelaufene Verbrauch; Claude-Verbrauch nur erfasst.
-- **Einstellungen**: Zeitplan, Höchstlängen, Showcase-Plätze, Aktualitätsfenster, Modellzuordnung, Stimmen, Sprechweise, Ausgabeordner, Claude-Konto, Hauptschalter, Autostart.
+- **Einstellungen**: Zeitplan, Höchstlängen, Showcase-Plätze, Aktualitätsfenster, Modellzuordnung, Stimmen, Sprechweise, Ausgabeordner, Telegram-Zustellung, Claude-Konto, Hauptschalter, Autostart, Material-Ansicht der Kassette.
 
 ## Success Criteria *(mandatory)*
 
@@ -310,7 +322,7 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 
 ## Assumptions
 
-- Es gibt genau einen Nutzer auf einem Windows-Rechner; Mehrbenutzerbetrieb, Synchronisierung zwischen Rechnern, ein Podcast-Feed, Veröffentlichung, Telegram, Video, macOS und das Ausprobieren von Tools durch Ausführen sind nicht Teil des Umfangs.
+- Es gibt genau einen Nutzer auf einem Windows-Rechner; Mehrbenutzerbetrieb, Synchronisierung zwischen Rechnern, ein Podcast-Feed, Veröffentlichung, ein Telegram-Bot mit Befehlen oder für mehrere Chats, Video, macOS und das Ausprobieren von Tools durch Ausführen sind nicht Teil des Umfangs.
 - Der Rechner läuft an den meisten Terminen; wenn nicht, genügt das Nachholen beim nächsten Start. Ein Wecken des Rechners aus dem Ruhezustand ist nicht Teil des Umfangs.
 - Der Claude-Prozess (Claude Code) ist installiert und mit einem Abo angemeldet; MCACC ist optional und wird nur für die Profilwahl genutzt. Die vom Claude-Prozess gemeldeten Kosten sind ein Richtwert, keine Rechnung.
 - Inhalte der eingetragenen Projekte dürfen zur Analyse an den Claude-Dienst übermittelt werden; eingetragen werden nur private Projekte des Nutzers.

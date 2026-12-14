@@ -23,8 +23,9 @@ public sealed class PronunciationLexicon
             return;
 
         // Längere Begriffe zuerst, damit „Claude Code“ vor „Claude“ greift; nur ganze Wörter, Groß-/Kleinschreibung beachtet.
+        // Eine angehängte Versionsnummer gehört nicht zum Wort: „Qwen3“ und „Qwen2.5“ greifen wie „Qwen“.
         var alternatives = _spoken.Keys.OrderByDescending(t => t.Length).Select(Regex.Escape);
-        _pattern = new Regex(@"(?<![\p{L}\p{N}_])(?:" + string.Join("|", alternatives) + @")(?![\p{L}\p{N}_])", RegexOptions.CultureInvariant);
+        _pattern = new Regex(@"(?<![\p{L}\p{N}_])(?:" + string.Join("|", alternatives) + @")(?![\p{L}_])", RegexOptions.CultureInvariant);
     }
 
     /// <summary>Leeres Lexikon.</summary>

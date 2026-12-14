@@ -2,6 +2,7 @@
 // als Kassette, die in den Beitrag führt; Detail eines Laufs unter #/overview/run/<id>.
 import { el, icon, badge, sprite, kpi, emptyState, loadingState, errorState } from "../ui.js";
 import { buildCassette, cassetteInfo } from "../cassette.js";
+import { dressTape, handTape, loadTape3d } from "../tape-art.js";
 import { buildRoute } from "../router.js";
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../format.js";
 import { canRetryRun, headerStatus, isProblemRunStatus, progressText, runStatusLabel, stepLabel, stepStatusLabel } from "../run-status.js";
@@ -102,25 +103,56 @@ function tipsKpi(openTips) {
   return kpi({ label: "Offene Tipps", value: formatNumber(count), sub: count > 0 ? "Kommen in den nächsten Lauf" : "Keiner wartet", href: buildRoute("tips") });
 }
 
-/** Letzte Folge: links Bandnummer, Titel und Hook, rechts dieselbe Kassette wie im Archiv. Ein Klick öffnet den Beitrag; gespielt wird dort. */
+/**
+ * Letzte Folge als eigener Abschnitt: Kopfzeile mit Weg ins Archiv, links Band, Titel, Hook, Eckdaten und der Knopf,
+ * rechts dieselbe Kassette wie im Archiv, als 3D-Körper, der sich dem Zeiger zuneigt. Knopf, Titel und Kassette öffnen den
+ * Beitrag; die Kassette fliegt dabei von hier ins Deck. Gespielt wird dort.
+ */
 function latestEpisode(episode) {
   const info = cassetteInfo(episode), href = buildRoute("episodes", episode.id);
-  return el("section", { class: "latest" },
+  const tape = el("span", { class: "tape" }, el("span", { class: "tape-shadow" }), buildCassette(info));
+  dressTape(tape, info); // 3D-Standbild über der SVG-Kassette, sobald das Modell geladen ist
+  // Darüber die Kassette als Körper, der sich dem Zeiger zuneigt; ohne WebGL 2 bleibt das Standbild.
+  let show = null;
+  loadTape3d().then((tape3d) => {
+    show = tape3d?.showpiece?.() ?? null;
+    if (!show) return;
+    tape.append(show.canvas);
+    tape.classList.add("is-live");
+    show.rest(true);
+    show.set(info);
+  });
+  const owns = () => show?.canvas.parentNode === tape;
+  const lean = (event) => {
+    if (!owns() || event.pointerType === "touch") return;
+    const r = tape.getBoundingClientRect();
+    if (r.width > 0) show.tilt((event.clientX - (r.left + r.width / 2)) / (r.width * 0.8), (event.clientY - (r.top + r.height / 2)) / (r.height * 0.9));
+  };
+  // Beim Öffnen übernimmt das Archiv die Kassette von ihrem Platz hier und lässt sie ins Deck fliegen.
+  const hand = () => {
+    if (owns()) show.rest(true);
+    const r = tape.getBoundingClientRect();
+    handTape(episode.id, { left: r.left, top: r.top, width: r.width, height: r.height });
+  };
+  const fact = (label, value) => el("div", { class: "latest__fact" }, el("dt", {}, label), el("dd", {}, value));
+  return el("section", { class: "latest", "aria-labelledby": "latest-head", onpointermove: lean, onpointerleave: () => { if (owns()) show.rest(); } },
+    el("header", { class: "latest__head" },
+      el("h2", { class: "latest__label", id: "latest-head" }, "Letzte Folge"),
+      el("a", { class: "latest__all", href: buildRoute("episodes") }, "Alle Folgen", sprite("i-arrow", null))),
     el("div", { class: "latest__meta" },
-      el("span", { class: "tile__label" }, "Letzte Folge"),
-      el("span", { class: "latest__num", "aria-hidden": "true" }, info.no),
-      el("h2", { class: "latest__title" }, el("a", { class: "latest__link", href }, episode.title)),
-      el("div", { class: "card__meta" },
-        el("span", {}, formatDateTime(episode.createdAt)),
-        el("span", {}, topicCountLabel(episode.topicCount)),
-        episode.durationSeconds ? el("span", {}, formatDuration(episode.durationSeconds)) : null,
-        ...episodeBadges(episode).map(badge)),
-      episode.hook ? el("p", { class: "latest__hook" }, episode.hook) : null),
-    el("a", { class: "latest__tape", href, "aria-label": `Folge ${info.no} öffnen: ${episode.title}` },
+      el("div", { class: "latest__band" }, el("span", {}, `Band ${info.no}`), ...episodeBadges(episode).map(badge)),
+      el("h3", { class: "latest__title" }, el("a", { class: "latest__link", href, onclick: hand }, episode.title)),
+      episode.hook ? el("p", { class: "latest__hook" }, episode.hook) : null,
+      el("dl", { class: "latest__facts" },
+        fact("Erschienen", formatDateTime(episode.createdAt)),
+        episode.durationSeconds ? fact("Länge", `${formatDuration(episode.durationSeconds)} Min.`) : null,
+        fact("Inhalt", topicCountLabel(episode.topicCount))),
+      el("a", { class: "button button--solid latest__open", href, onclick: hand }, sprite("i-play", null), "Folge öffnen")),
+    // Die Kassette ist derselbe Weg noch einmal als Bild: für Maus, nicht für Tastatur und Vorleser.
+    el("a", { class: "latest__tape", href, tabindex: "-1", "aria-hidden": "true", onclick: hand },
       el("span", { class: "well" },
         el("i", { class: "crop tl" }), el("i", { class: "crop tr" }), el("i", { class: "crop bl" }), el("i", { class: "crop br" }),
-        el("span", { class: "tape" }, el("span", { class: "tape-shadow" }), buildCassette(info))),
-      el("span", { class: "latest__open" }, sprite("i-play", null), "Folge öffnen")));
+        tape)));
 }
 
 function renderRun(loadable, id, ctx) {

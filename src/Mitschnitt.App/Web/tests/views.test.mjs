@@ -77,8 +77,12 @@ test("Übersicht mit Kennzahlen und letzter Folge als Kassette, die in den Beitr
   assert.match(node.textContent, /Ersatzstimme/);
   // Gespielt wird im Archiv: kein Player auf der Übersicht, die Kassette ist ein Link zur Folge.
   assert.equal(node.querySelector("audio"), null);
-  assert.equal(links(node).filter((href) => href === "#/episodes/9").length, 2);
-  assert.match(node.textContent, /009/);
+  // Titel, Knopf und Kassette öffnen den Beitrag; die Kopfzeile führt ins Archiv.
+  assert.equal(links(node).filter((href) => href === "#/episodes/9").length, 3);
+  assert.ok(links(node).includes("#/episodes"));
+  assert.match(node.textContent, /Letzte Folge/);
+  assert.match(node.textContent, /Band 009/);
+  assert.match(node.textContent, /Erschienen.*Länge6:12 Min\.Inhalt1 Thema/);
   assert.match(node.textContent, /Folge öffnen/);
   assert.ok(links(node).includes("#/overview/run/3"));
 });
@@ -190,12 +194,49 @@ test("Folgen-Detail mit Thema, Belegen, Links, Skript und ohne unsichere Links",
   };
   const node = episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(detail) }, ctx());
   const text = node.textContent;
-  for (const expected of ["KI-Woche", "Hauptthema", "Tipp", "Belegt", "Preis?", "Einsatzvorschlag für Mitschnitt", "Repo", "Willkommen zurück", "Ersatzstimme genutzt"]) {
+  for (const expected of ["KI-Woche", "Hauptthema", "Tipp", "Belegt", "Preis?", "Einsatzidee", "für Mitschnitt", "Ausprobieren", "Repo", "Willkommen zurück", "Ersatzstimme genutzt"]) {
     assert.ok(text.includes(expected), expected);
   }
+  // Belege und offene Fragen sind eingeklappt und lassen sich aufklappen.
+  const toggles = node.querySelectorAll("button").filter((b) => b.attributes["aria-expanded"] !== undefined);
+  assert.deepEqual(toggles.map((b) => [b.textContent.replace(/[a-z_]+(?=[A-Z])/, ""), b.attributes["aria-expanded"]]), [["Belege1add", "false"], ["Offene Fragen1add", "false"]]);
+  toggles[0].click();
+  assert.equal(toggles[0].attributes["aria-expanded"], "true");
   assert.equal(node.querySelector("img"), null);
   assert.ok(links(node).every((href) => href.startsWith("#/") || href.startsWith("https://")));
   assert.ok(node.querySelector("audio"));
+});
+
+test("Folgen-Detail: An Telegram senden nennt den Chat und ruft die Aktion", async () => {
+  const detail = { episode, notes: [], script: null, topics: [] };
+  const sent = [];
+  const telegramCtx = (settings) => ({
+    ...ctx(),
+    store: { get: () => ({ settings }) },
+    actions: { ...ctx().actions, sendToTelegram: async (id) => sent.push(id) },
+  });
+  const button = (node) => node.querySelectorAll("button").find((b) => b.textContent.includes("An Telegram senden"));
+  const state = { route: { tab: "episodes", params: ["9"] }, episode: ready(detail) };
+
+  assert.match(button(episodesView.render(state, telegramCtx(undefined))).textContent, /an den verbundenen Chat/);
+  assert.match(button(episodesView.render(state, telegramCtx(ready({ telegram: { chatId: null } })))).textContent, /Einstellungen › Telegram verbinden/);
+  const connected = button(episodesView.render(state, telegramCtx(ready({ telegram: { chatId: 42, chatName: "Ben" } }))));
+  assert.match(connected.textContent, /an Ben/);
+  connected.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent, [episode.id]);
+});
+
+test("Folgen-Detail: Abbildung ist ein Knopf, der sie im Vollbild zeigt", () => {
+  const detail = {
+    episode, notes: [], script: null,
+    topics: [{ id: 21, position: 1, title: "Neues Modell", summary: "Kurz.", imageUrl: "https://img.example/a.png", facts: [], openQuestions: [], links: [], sourceUrls: [], rating: null }],
+  };
+  const node = episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(detail) }, ctx());
+  const open = node.querySelectorAll("button").find((b) => b.attributes["aria-label"] === "Abb. 1 im Vollbild zeigen");
+  assert.ok(open);
+  assert.equal(open.querySelector("img").attributes.src, "https://img.example/a.png");
+  open.click(); // ohne Fenster bleibt der Klick folgenlos
 });
 
 test("Folgen-Detail: Daumen bewerten, aktiver Daumen nimmt zurück", () => {
@@ -345,7 +386,7 @@ test("Kopfzeile: Knopf bleibt derselbe und ist bei aktivem Lauf gesperrt", () =>
 
 const { sourcesView } = await import("../wwwroot/js/views/sources.js");
 
-test("Quellen gruppiert nach Typ mit Abruf, Fehler, Abrufweg; Schalten, Löschen, Hinzufügen mit Prüfung", async () => {
+test("Quellen als Kacheln je Typ mit Abruf, Fehler, Abrufweg; Schalten, Löschen, Hinzufügen mit Prüfung", async () => {
   const calls = [];
   const c = {
     actions: {
@@ -371,8 +412,12 @@ test("Quellen gruppiert nach Typ mit Abruf, Fehler, Abrufweg; Schalten, Löschen
   assert.match(x, /X-API \(zuletzt\), sonst Websuche/);
   assert.match(groups[0].textContent, /Noch nie abgerufen/);
   assert.match(groups[0].textContent, /Showcase/);
+  // Trennstrich je Typ mit Zählung; ausgeschaltete und fehlerhafte Kacheln sind gekennzeichnet.
+  assert.equal(groups[0].querySelector("h2").textContent, "Show HN0 von 1 an");
+  assert.equal(groups[1].querySelector("h2").textContent, "X-Account1");
+  assert.deepEqual(node.querySelectorAll("li").map((li) => li.attributes.class), ["source-tile is-off", "source-tile has-error"]);
 
-  groups[0].querySelector("button[data-action=toggle]").click();
+  for (const handler of groups[0].querySelector("input").listeners.change) handler({ target: { checked: true } });
   groups[1].querySelector("button[data-action=delete]").click();
   assert.deepEqual(calls, [["toggle", 2, true], ["delete", 1, "@simonw"]]);
 
@@ -632,7 +677,7 @@ const button = (node, action) => node.querySelector(`button[data-action=${action
 test("Ersteinrichtung: Claude-Konto wählen, prüfen und Fehler mit Anleitung", () => {
   const { calls, ctx: c } = onboardingCtx();
   let node = onboardingView.render(onboardingState(wizardOf()), c);
-  assert.match(node.textContent, /01Schritt 1 von 6Claude-Konto wählen und prüfen/);
+  assert.match(node.textContent, /01Claude-Konto wählen und prüfen/);
   // Schrittleiste: sechs nummerierte Zeilen, die erste ist die aktuelle; kein Material Icon in der Leiste.
   const steps = node.querySelectorAll("li");
   assert.deepEqual(steps.map((li) => li.attributes.class), ["wizard__step is-current", ...Array(5).fill("wizard__step is-todo")]);
@@ -685,7 +730,7 @@ test("Ersteinrichtung: Quellen, Projekte und Stimmen", () => {
   done[0].click();
   assert.deepEqual(calls, [["set", { step: 0, error: null }]]);
   const projects = onboardingView.render(onboardingState(wizardOf({ step: 3 })), c);
-  assert.match(projects.textContent, /04Schritt 4 von 6 · optionalProjekte/);
+  assert.match(projects.textContent, /04Projekteoptional/);
   assert.match(projects.textContent, /Noch keine Projekte/);
 
   let node = onboardingView.render(onboardingState(wizardOf({ step: 4 })), c);

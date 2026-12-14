@@ -3,12 +3,15 @@
 // Scrollstand und eine laufende Folge ein Neuzeichnen überstehen.
 import { el, icon, badge, sprite, externalLink, emptyState, loadingState, errorState } from "../ui.js";
 import { buildRoute } from "../router.js";
+import { openLightbox } from "../lightbox.js";
+import { disclosure } from "../controls.js";
 import { formatDuration } from "../format.js";
 import {
   episodeBadges, nextRating, safeHttpUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions, topicSources, topicSuggestion,
 } from "../episode-format.js";
 import { barcodeBars, buildCassette, cassetteInfo, setTape } from "../cassette.js";
 import { canAnimate, createMotion, rectOf } from "../archive-motion.js";
+import { hasHandedTape, loadTape3d, takeTape } from "../tape-art.js";
 
 const episodeId = (route) => (route?.params?.length > 0 ? Number(route.params[0]) : null);
 const instances = new WeakMap();
@@ -59,7 +62,7 @@ function instanceFor(ctx) {
   if (view) return view;
   const list = el("ol", { class: "list" });
   const foot = { doc: el("p", { class: "foot-doc" }), barcode: el("div", { class: "barcode", "aria-hidden": "true" }), note: el("p", { class: "foot-note" }) };
-  foot.node = el("footer", { class: "foot" }, el("div", { class: "foot-id" }, el("p", { class: "eyebrow" }, "Bandende"), foot.doc, foot.barcode, foot.note));
+  foot.node = el("footer", { class: "foot" }, el("div", { class: "foot-id" }, foot.doc, foot.barcode, foot.note));
   const index = el("div", { class: "index" });
   const thumb = el("i");
   const post = el("article", { class: "post" });
@@ -69,10 +72,12 @@ function instanceFor(ctx) {
     root: el("div", { class: "archive" }, index, el("div", { class: "strip", "aria-hidden": "true" }, thumb), pane),
     rows: new Map(), items: null, listKey: null, heard: new Map(),
     mode: "index", openId: null, deck: null, detailKey: null, navKey: null, message: null, stale: true, motion: null,
+    tape3d: null, watch: null, openInfo: null, wantId: null, pendingOpen: null,
   };
   if (canAnimate()) {
     view.motion = createMotion(view, () => view.deck);
     document.addEventListener("keydown", (event) => onKey(view, event));
+    load3d(view);
   }
   instances.set(ctx, view);
   return view;
@@ -89,6 +94,63 @@ function onKey(view, event) {
 }
 
 const mark = (node, name, on) => node?.classList?.toggle(name, on);
+
+/* ───────── 3D ───────── */
+
+/** Lädt Kassette und Spieler als 3D-Modell nach; ohne WebGL 2 bleibt die Ansicht bei den SVG-Kassetten. */
+function load3d(view) {
+  loadTape3d().then((tape3d) => {
+    if (!tape3d) return;
+    view.tape3d = tape3d;
+    // Standbilder entstehen erst, wenn eine Reihe in Sicht kommt.
+    view.watch = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const id = Number(entry.target.dataset.id);
+        dress(view, view.rows.get(id), id, true);
+      }
+    }, { root: view.index, rootMargin: "400px" });
+    watchRows(view);
+    view.pane.addEventListener("scroll", () => tape3d.stage.refresh(), { passive: true });   // das Deck klappt beim Lesen zusammen
+    if (view.deck && view.openInfo && view.root.isConnected) { // eine Folge liegt schon im Deck
+      tape3d.stage.attach(view.deck, view.openInfo);
+      tape3d.stage.settle();
+      view.motion?.measureDeck();
+    }
+  });
+}
+
+function watchRows(view) {
+  if (!view.watch) return;
+  view.watch.disconnect();
+  for (const row of view.rows.values()) view.watch.observe(row.link);
+}
+
+/** Legt das 3D-Standbild der Kassette mit ihrem Bandstand über die SVG-Kassette der Reihe; seen holt es sofort. */
+function dress(view, row, id, seen = false) {
+  if (!view.tape3d || !row) return;
+  if (seen) row.seen = true;
+  if (!row.seen) return;
+  const p = view.heard.get(id) ?? 0;
+  if (row.shot === p) return;
+  row.shot = p;
+  if (!row.img) {
+    row.img = el("img", { class: "k3", alt: "", draggable: "false" });
+    row.tape.append(row.img);
+    row.tape.classList.add("has-3d");
+  }
+  row.img.src = view.tape3d.snapshot(row.info, p);
+}
+
+/** Was die Reihe zeigt: das 3D-Standbild, sonst die SVG-Kassette. */
+const art = (row) => row.img ?? row.cassette;
+/** Beendet laufende Flüge sofort, die der SVG-Kassetten und die der 3D-Bühne. */
+function finishFlights(view) {
+  view.motion?.finishFlights();
+  view.tape3d?.stage.finishFlights();
+}
+/** Die 3D-Bühne, wenn sie in diesem Deck steckt. */
+const stageOf = (view, deck) => (deck && view.tape3d?.stage.owner === deck ? view.tape3d.stage : null);
 
 /* ───────── Liste ───────── */
 
@@ -124,6 +186,7 @@ function syncList(view, loadable) {
     rows.set(item.id, old?.key === keys[i] ? old : buildRow(item, keys[i], view.heard.get(item.id) ?? 0));
   });
   view.rows = rows;
+  watchRows(view);
   mark(rows.get(view.openId)?.link, "is-loaded", true);
   view.list.replaceChildren(...[...rows.values()].map((row) => row.node));
   const newest = cassetteInfo(items[0]);
@@ -149,7 +212,7 @@ function buildRow(item, key, heard) {
         .filter(Boolean).join(" · ")),
       el("span", { class: "badges" }, episodeBadges(item).map(badge))),
     tape);
-  return { key, node: el("li", { class: "row-wrap" }, link), link, tape, cassette };
+  return { key, node: el("li", { class: "row-wrap" }, link), link, tape, cassette, info };
 }
 
 function bars(node, seed, count) {
@@ -166,6 +229,7 @@ function bars(node, seed, count) {
 /* ───────── Deck und Beitrag ───────── */
 
 function syncPane(view, loadable, id) {
+  view.wantId = id;
   if (id === null) {
     if (view.openId !== null || view.message) closePane(view);
     return;
@@ -183,7 +247,7 @@ function syncPane(view, loadable, id) {
   }
   // Solange die Folge lädt, bleibt alles stehen: Die Kassette fliegt erst, wenn der Beitrag da ist.
   // Ohne Reihe (Sprung von außen) oder ohne Bewegung zeigt die Seite stattdessen den Ladezustand.
-  if (view.openId === null && (!view.motion || !view.root.isConnected || !view.rows.has(id))) {
+  if (view.openId === null && view.pendingOpen !== id && !hasHandedTape(id) && (!view.motion || !view.root.isConnected || !view.rows.has(id))) {
     showMessage(view, id, "loading", () => loadingState("Lade Folge …"));
   }
 }
@@ -198,35 +262,65 @@ function setMode(view, mode, keep) {
 function eject(view, live) {
   const id = view.openId, deck = view.deck;
   if (id === null || !deck) return;
-  const row = view.rows.get(id) ?? null;
+  const row = view.rows.get(id) ?? null, stage = stageOf(view, deck);
   view.heard.set(id, deck.deck?.progress() ?? 0);
   deck.deck?.pause();
-  if (row) setTape(row.cassette, view.heard.get(id));
-  const cassette = live && row ? deck.querySelector("svg.k") : null;
-  if (cassette) {
-    const from = rectOf(cassette);
-    view.motion.fly(cassette, from, rectOf(row.tape), 620, () => mark(row.link, "is-loaded", false));
+  const flies = Boolean(stage && live && row);
+  if (row) {
+    setTape(row.cassette, view.heard.get(id));
+    if (!flies) dress(view, row, id, true);
+  }
+  const cassette = live && row && !stage ? deck.querySelector("svg.k") : null;
+  if (flies) { // die 3D-Kassette fliegt selbst zurück; ihr Standbild mit dem neuen Bandstand entsteht erst bei der Landung, damit der Start nicht stockt
+    stage.flyOut(rectOf(row.tape), 620, () => {
+      dress(view, row, id, true);
+      mark(row.link, "is-loaded", false);
+    });
+  } else if (cassette) {
+    view.motion.fly(cassette, rectOf(cassette), rectOf(row.tape), 620, () => mark(row.link, "is-loaded", false));
   } else {
     mark(row?.link, "is-loaded", false);
+    stage?.clear();
   }
   view.motion?.resetDeck(deck);
 }
 
 function openEpisode(view, detail) {
   const episode = detail.episode, id = episode.id, motion = view.motion;
+  if (motion && !view.root.isConnected) {
+    // Die Ansicht hängt noch nicht im Fenster (Wechsel aus einem anderen Bereich, Folge schon geladen): Ohne Maße gäbe es
+    // weder Flug noch Bühne. Eingelegt wird deshalb im nächsten Bild, wenn die Seite steht.
+    if (view.pendingOpen === id) return;
+    view.pendingOpen = id;
+    requestAnimationFrame(() => {
+      if (view.pendingOpen !== id) return;
+      view.pendingOpen = null;
+      if (!view.root.isConnected || view.wantId !== id || view.openId === id) return;
+      openEpisode(view, detail);
+      motion.applyView(view.mode);
+    });
+    return;
+  }
+  view.pendingOpen = null;
   const live = Boolean(motion) && view.root.isConnected;
-  motion?.finishFlights();
+  finishFlights(view);
   const row = view.rows.get(id) ?? null, wasSplit = view.mode === "split";
+  // Von der Übersicht geöffnet: Die Kassette startet dort, wo sie eben noch stand, nicht in ihrer Reihe.
+  const handed = takeTape(id);
   let from = null;
-  if (live && row) {
+  if (live && handed) {
+    from = handed;
+  } else if (live && row) {
     if (wasSplit) row.link.scrollIntoView({ block: "nearest" });
-    from = rectOf(row.cassette);
+    dress(view, row, id, true);
+    from = rectOf(art(row));
   }
   eject(view, live);
 
   const deck = view.ctx.players.get(episode);
   view.openId = id;
   view.deck = deck;
+  view.openInfo = cassetteInfo(episode);
   view.message = null;
   view.detailKey = null;
   refreshPost(view, detail);
@@ -235,7 +329,12 @@ function openEpisode(view, detail) {
   if (view.pane.scrollTop) view.pane.scrollTop = 0;
   setMode(view, "split", row?.link);
   mark(row?.link, "is-loaded", true);
-  if (!live) return;
+  const stage = view.tape3d?.stage ?? null;
+  stage?.attach(deck, view.openInfo);
+  if (!live) {
+    stage?.settle();
+    return;
+  }
 
   motion.measureDeck();
   view.stale = false;
@@ -243,7 +342,14 @@ function openEpisode(view, detail) {
   void view.post.offsetWidth;
   view.post.classList.add("is-in");
   const well = deck.querySelector(".well"), target = deck.querySelector("svg.k");
-  if (!from || !well || !target) return;
+  if (stage) { // die Kassette hebt als 3D-Körper aus der Reihe ab und fliegt bis in die Klappe
+    // Solange der Beitrag hereinfährt, steht das Deck noch rechts von seinem Endplatz; die Kassette zielt trotzdem schon dorthin.
+    const drift = () => { const pane = view.pane.getBoundingClientRect(); return pane.left - (window.innerWidth - pane.width); };
+    if (from) stage.flyIn(from, wasSplit ? 760 : 900, () => { if (view.deck === deck) deck.querySelector(".deck-tape")?.focus({ preventScroll: true }); }, drift);
+    else stage.settle();
+    return;
+  }
+  if (!from || !row || !well || !target) return;
   well.classList.add("is-empty");
   const to = rectOf(target);
   if (!wasSplit) { // der Beitrag fährt noch herein: das Ziel ist sein Platz am Ende der Fahrt
@@ -260,21 +366,33 @@ function openEpisode(view, detail) {
 
 function closePane(view) {
   const motion = view.motion, live = Boolean(motion) && view.root.isConnected;
-  motion?.finishFlights();
-  const id = view.openId, deck = view.deck, row = id === null ? null : view.rows.get(id) ?? null;
+  finishFlights(view);
+  const id = view.openId, deck = view.deck, row = id === null ? null : view.rows.get(id) ?? null, stage = stageOf(view, deck);
   let cassette = null, from = null;
   if (deck && id !== null) {
     view.heard.set(id, deck.deck?.progress() ?? 0);
     deck.deck?.pause();
-    if (row) setTape(row.cassette, view.heard.get(id));
-    if (live && row) {
+    if (row) {
+      setTape(row.cassette, view.heard.get(id));
+      if (!(stage && live)) dress(view, row, id, true);
+    }
+    if (live && row && !stage) {
       cassette = deck.querySelector("svg.k");
       from = cassette ? rectOf(cassette) : null;
     }
   }
   const places = setMode(view, "index", row?.link);
-  const to = from ? places?.get(row.tape) : null;
-  if (to) {
+  const home = stage && live && row ? places?.get(row.tape) : null, to = from ? places?.get(row.tape) : null;
+  if (home) { // die 3D-Kassette steigt aus der Klappe und fliegt an ihren Platz in der Liste
+    stage.flyOut(home, 820, () => {
+      dress(view, row, id, true); // Standbild mit dem neuen Bandstand erst jetzt, damit der Start nicht stockt
+      mark(row.link, "is-loaded", false);
+      motion.resetDeck(deck);
+      if (view.openId !== null) return;
+      stage.detach();
+      if (view.root.isConnected) row.link.focus({ preventScroll: true });
+    });
+  } else if (to) {
     const well = deck.querySelector(".well");
     well?.classList.add("is-empty");
     motion.fly(cassette, from, to, 820, () => {
@@ -285,6 +403,7 @@ function closePane(view) {
     });
   } else {
     mark(row?.link, "is-loaded", false);
+    stage?.clear();
     motion?.resetDeck(deck);
   }
   view.pane.setAttribute("aria-hidden", "true");
@@ -299,7 +418,7 @@ function closePane(view) {
 function showMessage(view, id, kind, build) {
   const key = `${id}:${kind}`;
   if (view.message === key) return;
-  view.motion?.finishFlights();
+  finishFlights(view);
   eject(view, false);
   view.openId = null;
   view.deck = null;
@@ -314,13 +433,17 @@ function showMessage(view, id, kind, build) {
 
 /** Zurück in den Ausgangszustand, ohne Bewegung (Bereich verlassen). */
 function reset(view) {
-  view.motion?.finishFlights();
+  finishFlights(view);
   if (view.openId !== null && view.deck) {
     view.heard.set(view.openId, view.deck.deck?.progress() ?? 0);
     const row = view.rows.get(view.openId);
-    if (row) setTape(row.cassette, view.heard.get(view.openId));
+    if (row) {
+      setTape(row.cassette, view.heard.get(view.openId));
+      dress(view, row, view.openId);
+    }
     mark(row?.link, "is-loaded", false);
   }
+  view.tape3d?.stage.detach();
   view.motion?.resetDeck(view.deck);
   view.pane.replaceChildren();
   view.pane.setAttribute("aria-hidden", "true");
@@ -329,6 +452,7 @@ function reset(view) {
   view.deck = null;
   view.detailKey = null;
   view.message = null;
+  view.pendingOpen = null;
   view.stale = true;
   view.motion?.clearView();
 }
@@ -358,7 +482,6 @@ function refreshPost(view, detail) {
       spec("Art", episode.isNothing ? "Flaute" : episode.kind === "SHORT" ? "Kurzfolge" : "Folge"),
       spec("Laufzeit", episode.durationSeconds ? `${formatDuration(episode.durationSeconds)} min` : "–"),
       spec("Themen", topicCountLabel(episode.topicCount))),
-    el("header", { class: "post-head" }, el("p", { class: "eyebrow" }, el("i"), `Folge ${info.no} · Seite A`)),
     el("div", { class: "post-grid" },
       el("div", { class: "post-main" },
         el("h1", {}, episode.title),
@@ -369,7 +492,7 @@ function refreshPost(view, detail) {
         el("div", { class: "post-body" }, sections, script(detail.script)),
         el("footer", { class: "post-foot" },
           el("div", { class: "docline" },
-            el("div", {}, el("p", { class: "eyebrow" }, "Dokument Nr."), el("p", { class: "doc-no" }, `MS.${info.no}${info.year ? `.${info.year}` : ""}`)),
+            el("div", {}, el("p", { class: "doc-no" }, `MS.${info.no}${info.year ? `.${info.year}` : ""}`)),
             barcode, el("i", { class: "sq" })),
           view.items ? el("nav", { class: "np", "aria-label": "Weitere Folgen" }, neighbour(newer, "newer"), neighbour(older, "older")) : null)),
       el("aside", { class: "side" },
@@ -384,10 +507,33 @@ function refreshPost(view, detail) {
           el("button", { class: "button btn-wide", type: "button", onclick: () => ctx.actions.openFolder(id) },
             el("span", {}, "Ordner öffnen"), el("small", {}, typeof detail.exportPath === "string" && detail.exportPath ? detail.exportPath : "Ordner mit der MP3"),
             icon("folder_open")),
+          telegramButton(ctx, id),
           el("a", { class: "button btn-wide", href: buildRoute("overview", "run", episode.runId) },
             el("span", {}, "Lauf ansehen"), el("small", {}, `Lauf ${episode.runId}`), sprite("i-arrow", null)),
           el("button", { class: "button btn-wide button--danger", type: "button", onclick: () => ctx.actions.deleteEpisode(id, episode.title) },
             el("span", {}, "Folge löschen"), el("small", {}, "Die Kopie im Ausgabeordner bleibt"), icon("delete"))))));
+}
+
+/** „An Telegram senden“; ohne verbundenen Chat meldet die App, wo man ihn verbindet. */
+function telegramButton(ctx, id) {
+  // Die Einstellungen sind erst geladen, wenn man sie einmal geöffnet hat; bis dahin ein neutraler Text.
+  const settings = ctx.store?.get().settings?.data;
+  const telegram = settings?.telegram;
+  const chat = telegram?.chatId !== null && telegram?.chatId !== undefined ? (telegram.chatName || "verbundener Chat") : null;
+  const hint = !settings ? "an den verbundenen Chat" : chat ? `an ${chat}` : "Chat unter Einstellungen › Telegram verbinden";
+  const button = el("button", {
+    class: "button btn-wide", type: "button",
+    onclick: async () => {
+      button.disabled = true;
+      try {
+        await ctx.actions.sendToTelegram(id);
+      } finally {
+        button.disabled = false;
+      }
+    },
+  },
+  el("span", {}, "An Telegram senden"), el("small", {}, hint), icon("send"));
+  return button;
 }
 
 function neighbour(episode, direction) {
@@ -421,6 +567,31 @@ function ratingButtons(t, ctx) {
     button("DOWN", "thumb_down", "Gefällt mir nicht – weniger davon"));
 }
 
+// Abbildung grau in der Spalte; ein Klick öffnet sie im Vollbild und in Farbe (js/lightbox.js).
+function figure(src, position, title) {
+  const no = `Abb. ${position + 1}`;
+  const img = el("img", { class: "topic__image", src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
+  return el("figure", { class: "fig" },
+    el("button", {
+      class: "fig-frame", type: "button", "aria-label": `${no} im Vollbild zeigen`, title: "Im Vollbild zeigen",
+      onclick: () => openLightbox({ src, caption: `${no} · ${title}`, from: img }),
+    }, img, el("span", { class: "fig-no" }, no), el("span", { class: "fig-zoom", "aria-hidden": "true" }, icon("open_in_full"))));
+}
+
+const more = (glyph, label, count) => el("span", { class: "topic__more-label" }, icon(glyph), label, el("small", {}, String(count)));
+
+// Einsatzidee als Kachel: Kopf mit Projekt, die Idee groß, darunter „Wo“ und „Was es bringt“ nebeneinander.
+function idea(s) {
+  return el("article", { class: "idea" },
+    el("header", { class: "idea__head" },
+      el("span", { class: "idea__kind" }, icon("tips_and_updates"), "Einsatzidee"),
+      s.project ? el("span", { class: "idea__project" }, "für ", el("b", {}, s.project)) : null),
+    el("p", { class: "idea__text" }, s.idea),
+    s.area || s.benefit ? el("dl", { class: "idea__facts" },
+      s.area ? el("div", {}, el("dt", {}, "Wo"), el("dd", {}, s.area)) : null,
+      s.benefit ? el("div", {}, el("dt", {}, "Was es bringt"), el("dd", {}, s.benefit)) : null) : null);
+}
+
 function topic(t, position, ctx) {
   const image = safeHttpUrl(t.imageUrl);
   const facts = topicFacts(t);
@@ -431,19 +602,16 @@ function topic(t, position, ctx) {
   return el("section", { class: "topic", id: `topic-${t.id}` },
     el("div", { class: "topic__head" }, el("span", { class: "topic__no" }, String(position + 1).padStart(2, "0")), topicBadges(t).map(badge)),
     el("h2", { class: "topic__title" }, t.title),
-    image ? el("figure", { class: "fig" }, el("div", { class: "fig-frame" },
-      el("img", { class: "topic__image", src: image, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }),
-      el("span", { class: "fig-no" }, `Abb. ${position + 1}`))) : null,
+    image ? figure(image, position, t.title) : null,
     el("div", { class: "topic__body" },
       el("p", {}, t.summary),
-      facts.length ? el("div", {}, el("h4", {}, "Belege"),
-        el("ul", { class: "facts" }, facts.map((f) => el("li", {}, f.text, f.url ? [" ", externalLink(f.url, icon("open_in_new"))] : null)))) : null,
-      questions.length ? el("div", {}, el("h4", {}, "Offene Fragen"), el("ul", {}, questions.map((q) => el("li", {}, q)))) : null,
-      suggestion ? el("div", { class: "suggestion" }, el("h4", {}, icon("tips_and_updates"), " Einsatzvorschlag",
-        suggestion.project ? ` für ${suggestion.project}` : ""),
-        suggestion.area ? el("p", { class: "muted" }, suggestion.area) : null,
-        el("p", {}, suggestion.idea),
-        suggestion.benefit ? el("p", { class: "muted" }, suggestion.benefit) : null) : null,
+      suggestion ? idea(suggestion) : null,
+      // Belege und offene Fragen braucht man selten beim ersten Lesen: eingeklappt, mit Anzahl.
+      facts.length || questions.length ? el("div", { class: "topic__more" },
+        facts.length ? disclosure(more("fact_check", "Belege", facts.length),
+          el("ul", { class: "facts" }, facts.map((f) => el("li", {}, f.text, f.url ? [" ", externalLink(f.url, icon("open_in_new"))] : null)))) : null,
+        questions.length ? disclosure(more("help_outline", "Offene Fragen", questions.length),
+          el("ul", {}, questions.map((q) => el("li", {}, q)))) : null) : null,
       links.length ? el("div", { class: "links" }, links.map((l) => externalLink(l.url, icon(l.icon), " ", l.label))) : null,
       sources.length ? el("div", { class: "sources muted" }, "Quellen: ",
         sources.map((s, i) => [i > 0 ? " · " : null, externalLink(s.url, s.label)])) : null,

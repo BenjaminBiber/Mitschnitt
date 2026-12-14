@@ -182,6 +182,16 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 ---
 
+## Phase 10: Zustellung über Telegram (Klärung 2026-12-14)
+
+- [x] T052 Spezifikation, R15, Bridge-Vertrag, Schema und V20 um die Telegram-Zustellung ergänzen (FR-053 bis FR-055)
+- [x] T053 [P] `TelegramSettings`, Geheimnis `telegram`, `ITelegramApi`/`TelegramBotApi` und `TelegramReport` (Bericht als HTML, Aufteilung unter 4096 Zeichen) in `src/Mitschnitt.Core/Telegram/` mit Tests
+- [x] T054 `TelegramService` (Status, Verbinden über `getUpdates`, Trennen, Testnachricht, Folge senden) und Zustellung in `FinalizeStep` (Fehler → Hinweis, `PARTIAL`) mit Tests
+- [x] T055 Bridge-Handler `telegram.*`, Reiter „Telegram“ in den Einstellungen und „An Telegram senden“ in der Folge
+- [x] T056 Anleitung „Telegram einrichten“ (Dialog mit fünf bebilderten Schritten) und Profil des Bots (`telegram.profile`: Name, Beschreibungen, Profilbild aus `bot-photo.jpg`) mit Tests
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

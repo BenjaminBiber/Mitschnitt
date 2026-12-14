@@ -68,7 +68,7 @@ function openTipDialog(ctx) {
   const url = el("input", { id: "tip-url", class: "field__input", type: "url", maxlength: URL_MAX, placeholder: "https://…", autocomplete: "off" });
   const note = el("textarea", { id: "tip-note", class: "field__input", rows: 3, maxlength: NOTE_MAX });
   return openDialog({
-    area: "Tipps", title: "Tipp einreichen",
+    title: "Tipp einreichen",
     intro: "Die Adresse kommt in den nächsten Lauf. Die Notiz hilft bei der Einordnung.",
     body: [dialogField("tip-url", "Adresse", url), dialogField("tip-note", "Notiz (optional)", note)],
     submitIcon: "add", submitLabel: "Einreichen", focus: url, returnFocus: "[data-action=tip-add]",

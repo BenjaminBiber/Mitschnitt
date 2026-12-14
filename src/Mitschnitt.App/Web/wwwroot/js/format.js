@@ -40,6 +40,19 @@ export function formatDateTime(value, { timeZone } = {}) {
   return `${p.weekday}, ${p.day}.${p.month}.${p.year}, ${p.hour}:${p.minute}`;
 }
 
+/** Kurz für Listen: "heute 06:02", "gestern 06:02", im selben Jahr "Fr. 11.12., 06:02", sonst wie formatDateTime. */
+export function formatShortDateTime(value, { now = new Date(), timeZone } = {}) {
+  const date = toDate(value);
+  if (!date) return "–";
+  const p = dateParts(date, timeZone, true);
+  const day = (d) => { const q = dateParts(d, timeZone, false); return `${q.year}-${q.month}-${q.day}`; };
+  const time = `${p.hour}:${p.minute}`;
+  if (day(date) === day(now)) return `heute ${time}`;
+  if (day(date) === day(new Date(now.getTime() - 86400000))) return `gestern ${time}`;
+  if (p.year === dateParts(now, timeZone, false).year) return `${p.weekday} ${p.day}.${p.month}., ${time}`;
+  return formatDateTime(date, { timeZone });
+}
+
 /** Sekunden als "6:12" bzw. "1:02:03". */
 export function formatDuration(seconds) {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return "–";

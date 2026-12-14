@@ -12,6 +12,15 @@ public static class SeedData
     /// <summary>Die Startquellen: das Quellen-Paket des Bereichs KI. YouTube-Kanäle sind nicht voreingestellt.</summary>
     public static IReadOnlyList<Source> Sources { get; } = TopicAreas.Find(TopicAreas.Ki)!.Sources;
 
+    /// <summary>
+    /// Aussprache, die nach der ersten Version dazukam. Bestehende Installationen bekommen sie einmalig nachgetragen
+    /// (<see cref="DatabaseSeeder"/>); ein gleichnamiger Eintrag des Nutzers bleibt.
+    /// </summary>
+    public static IReadOnlyList<Pronunciation> LaterPronunciations { get; } =
+    [
+        new() { Term = "Qwen", Spoken = "Kwenn" },
+    ];
+
     /// <summary>Aussprache-Startliste (Begriff → Sprechform).</summary>
     public static IReadOnlyList<Pronunciation> Pronunciations { get; } =
     [
@@ -19,5 +28,6 @@ public static class SeedData
         new() { Term = "Anthropic", Spoken = "Anthropik" },
         new() { Term = "GitHub", Spoken = "Gitthab" },
         new() { Term = "MCP", Spoken = "Em Tse Pe" },
+        .. LaterPronunciations,
     ];
 }

@@ -22,7 +22,7 @@ public sealed class SecretsEditorTests
 
         var status = _editor.Status();
 
-        Assert.Equal(["elevenlabs", "x", "reddit-client-id", "reddit-client-secret", "github"], status.Select(s => s.Service));
+        Assert.Equal(["elevenlabs", "x", "reddit-client-id", "reddit-client-secret", "github", "telegram"], status.Select(s => s.Service));
         Assert.True(status.Single(s => s.Service == "x").IsSet);
         Assert.False(status.Single(s => s.Service == "elevenlabs").IsSet);
         Assert.DoesNotContain("token-123", JsonSerializer.Serialize(status));

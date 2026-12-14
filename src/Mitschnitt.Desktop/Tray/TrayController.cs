@@ -211,7 +211,7 @@ public sealed class TrayController : IDisposable
         Refresh();
     }
 
-    /// <summary>Reiter Über/Updates öffnen und die Suche starten; das Ergebnis kommt als Ereignis.</summary>
+    /// <summary>Bereich „Über &amp; Updates“ öffnen und die Suche starten; das Ergebnis kommt als Ereignis.</summary>
     private void CheckForUpdates()
     {
         _lifetime.ShowWindow();

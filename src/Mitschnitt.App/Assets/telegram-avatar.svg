@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Profilbild des Telegram-Bots: die Spule aus logo.svg auf Papier, auf 78 % verkleinert und mittig, damit Telegrams
+       runder Zuschnitt das ablaufende Band nicht abschneidet. Ergibt src/Mitschnitt.Core/Telegram/bot-photo.jpg. -->
+  <rect x="0" y="0" width="64" height="64" fill="#fff"/>
+  <rect x="27.32" y="43.7" width="26.52" height="5.46" fill="#e8541c"/>
+  <circle cx="27.32" cy="32" r="17.16" fill="#e8541c"/>
+  <circle cx="27.32" cy="32" r="10.92" fill="#c4410f"/>
+  <circle cx="27.32" cy="32" r="8.97" fill="#fff"/>
+  <circle cx="27.32" cy="32" r="2.5" fill="#e8541c"/>
+  <g fill="#e8541c">
+    <circle cx="27.32" cy="26.23" r="1.56"/>
+    <circle cx="32.31" cy="34.89" r="1.56"/>
+    <circle cx="22.33" cy="34.89" r="1.56"/>
+  </g>
+</svg>

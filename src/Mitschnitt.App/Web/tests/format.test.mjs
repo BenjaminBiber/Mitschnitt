@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatDate, formatDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../wwwroot/js/format.js";
+import { formatDate, formatDateTime, formatShortDateTime, formatDuration, formatElapsed, formatNumber, formatPercent, formatUsd } from "../wwwroot/js/format.js";
 
 // Intl kann geschützte Leerzeichen liefern; für den Vergleich vereinheitlichen.
 const plain = (text) => text.replace(/[  ]/g, " ");
@@ -12,6 +12,16 @@ test("Datum deutsch mit Wochentag", () => {
 
 test("Datum und Uhrzeit deutsch", () => {
   assert.equal(plain(formatDateTime("2026-12-08T05:00:00Z", tz)), "Di., 08.12.2026, 06:00");
+});
+
+test("kurzes Datum für Listen: heute, gestern, im Jahr ohne Jahreszahl", () => {
+  const now = new Date("2026-12-14T10:00:00Z");
+  const short = (value) => plain(formatShortDateTime(value, { now, ...tz }));
+  assert.equal(short("2026-12-14T05:02:00Z"), "heute 06:02");
+  assert.equal(short("2026-12-13T22:30:00Z"), "gestern 23:30");
+  assert.equal(short("2026-12-11T05:02:00Z"), "Fr. 11.12., 06:02");
+  assert.equal(short("2025-12-11T05:02:00Z"), "Do., 11.12.2025, 06:02");
+  assert.equal(formatShortDateTime(null), "–");
 });
 
 test("ungültiges oder fehlendes Datum wird zum Strich", () => {

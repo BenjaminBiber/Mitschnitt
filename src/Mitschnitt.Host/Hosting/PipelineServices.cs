@@ -13,6 +13,7 @@ using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Speech;
 using Mitschnitt.Core.Storage.Repositories;
+using Mitschnitt.Core.Telegram;
 using Mitschnitt.Core.Usage;
 
 namespace Mitschnitt.Host.Hosting;
@@ -163,7 +164,8 @@ public static class PipelineServices
             sp.GetRequiredService<TipRepository>(),
             sp.GetRequiredService<INotifier>(),
             paths.Media,
-            Time(sp)));
+            Time(sp),
+            [sp.GetRequiredService<TelegramService>()]));
     }
 
     private static void AddBackgroundServices(IServiceCollection services, AppPaths paths)

@@ -17,6 +17,9 @@ public sealed class SecretsEditor(ISecretStore store)
     /// <summary>Dienstname des optionalen GitHub-Tokens.</summary>
     public const string GitHubService = "github";
 
+    /// <summary>Dienstname des Telegram-Bot-Tokens.</summary>
+    public const string TelegramService = "telegram";
+
     /// <summary>Höchstlänge eines Schlüssels.</summary>
     public const int MaxValueLength = 4096;
 
@@ -27,6 +30,7 @@ public sealed class SecretsEditor(ISecretStore store)
         (RedditApiSource.ClientIdService, "Reddit Client-ID", "Für Reddit über die API, zusammen mit dem Client-Secret."),
         (RedditApiSource.ClientSecretService, "Reddit Client-Secret", "Für Reddit über die API, zusammen mit der Client-ID."),
         (GitHubService, "GitHub-Token", "Optional, hebt das Abruflimit der GitHub-Suche."),
+        (TelegramService, "Telegram-Bot-Token", "Für die Zustellung der Folgen über deinen eigenen Bot (von @BotFather)."),
     ];
 
     /// <summary>Alle bekannten Schlüssel mit „hinterlegt ja/nein“, in fester Reihenfolge.</summary>

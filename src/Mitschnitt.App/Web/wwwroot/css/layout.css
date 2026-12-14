@@ -58,6 +58,7 @@
 .view:focus{outline:none}
 .view > *{flex:none}
 .view--bare{padding:0;overflow:hidden}
+.view--flush{padding:0;gap:0}
 .view__title{font-size:clamp(32px,3.5vw,56px);font-weight:800;font-stretch:96%;line-height:.98;letter-spacing:-.01em;text-transform:uppercase;text-wrap:balance}
 .view__title::before{content:"";display:block;width:10px;height:10px;margin-bottom:16px;background:var(--orange)}
 

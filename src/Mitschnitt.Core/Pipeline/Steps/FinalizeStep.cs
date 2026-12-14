@@ -10,8 +10,9 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 
 /// <summary>
 /// Schritt 11 <c>FINALIZE</c> (contracts/pipeline-schritte.md): markiert die Kandidaten der Folge als <c>COVERED</c> und ihre
-/// Tipps als <c>TAKEN</c>, kopiert die MP3 mit <see cref="EpisodeExporter"/> in den Ausgabeordner und meldet die Folge per
-/// Benachrichtigung. Ein fehlgeschlagener Export wird zum Hinweis, der Lauf endet dann mit <c>PARTIAL</c>; den Lauf-Status
+/// Tipps als <c>TAKEN</c>, kopiert die MP3 mit <see cref="EpisodeExporter"/> in den Ausgabeordner, stellt sie über
+/// <see cref="IEpisodeDelivery"/> zu (Telegram) und meldet die Folge per Benachrichtigung. Ein fehlgeschlagener Export oder
+/// eine fehlgeschlagene Zustellung wird zum Hinweis, der Lauf endet dann mit <c>PARTIAL</c>; den Lauf-Status
 /// setzt der <see cref="RunOrchestrator"/>. Bei Flaute wird die Folge zum Flaute-Eintrag ohne Audio. Limit-Warnungen meldet
 /// <see cref="Usage.UsageLedger"/> schon beim Buchen.
 /// </summary>
@@ -29,8 +30,12 @@ public sealed class FinalizeStep : IRunStep
     private readonly INotifier _notifier;
     private readonly string _mediaFolder;
     private readonly TimeProvider _time;
+    private readonly IReadOnlyList<IEpisodeDelivery> _deliveries;
 
-    /// <summary>Erstellt den Schritt; das Datum im Dateinamen ist der Erstellungstag der Folge in der Zeitzone von <paramref name="time"/>.</summary>
+    /// <summary>
+    /// Erstellt den Schritt; das Datum im Dateinamen ist der Erstellungstag der Folge in der Zeitzone von <paramref name="time"/>.
+    /// <paramref name="deliveries"/> stellen die Folge zusätzlich zu, auch die Flaute.
+    /// </summary>
     public FinalizeStep(
         SettingsStore settings,
         EpisodeRepository episodes,
@@ -40,7 +45,8 @@ public sealed class FinalizeStep : IRunStep
         TipRepository tips,
         INotifier notifier,
         string mediaFolder,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        IEnumerable<IEpisodeDelivery>? deliveries = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaFolder);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -52,6 +58,7 @@ public sealed class FinalizeStep : IRunStep
         _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
         _mediaFolder = mediaFolder;
         _time = time ?? TimeProvider.System;
+        _deliveries = deliveries?.ToList() ?? [];
     }
 
     /// <inheritdoc />
@@ -65,7 +72,7 @@ public sealed class FinalizeStep : IRunStep
     public static string Route(long episodeId) => $"/episodes/{episodeId.ToString(CultureInfo.InvariantCulture)}";
 
     /// <inheritdoc />
-    public Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)
+    public async Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -78,8 +85,13 @@ public sealed class FinalizeStep : IRunStep
                 _episodes.SetKind(episode.Id, EpisodeKind.Nothing, SelectStep.NothingTitle);
             }
 
+            if (episode is not null)
+            {
+                await DeliverAsync(context, episode.Id, cancellationToken).ConfigureAwait(false);
+            }
+
             _notifier.Show(new Notification("Flaute", NothingMessage, episode is null ? null : Route(episode.Id)));
-            return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { episodeId = episode?.Id, kind = "NOTHING" })));
+            return StepResult.Done(JsonSerializer.Serialize(new { episodeId = episode?.Id, kind = "NOTHING" }));
         }
 
         foreach (var candidateId in topics.Select(t => t.CandidateId).OfType<long>().Distinct())
@@ -95,13 +107,25 @@ public sealed class FinalizeStep : IRunStep
         }
 
         var exported = Export(context, episode);
+        await DeliverAsync(context, episode.Id, cancellationToken).ConfigureAwait(false);
         _notifier.Show(Notify(episode, context.Notes));
-        return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new
+        return StepResult.Done(JsonSerializer.Serialize(new
         {
             episodeId = episode.Id,
             covered = topics.Count,
             exportPath = exported,
-        })));
+        }));
+    }
+
+    private async Task DeliverAsync(RunStepContext context, long episodeId, CancellationToken cancellationToken)
+    {
+        foreach (var delivery in _deliveries)
+        {
+            if (await delivery.DeliverAsync(episodeId, cancellationToken).ConfigureAwait(false) is { } note)
+            {
+                context.AddNote(note);
+            }
+        }
     }
 
     private string? Export(RunStepContext context, Episode episode)

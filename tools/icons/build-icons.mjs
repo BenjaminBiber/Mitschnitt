@@ -1,4 +1,5 @@
-// Erzeugt die ICO-Dateien, app.png (Toast), app.icns (macOS) und die Menüleisten-Vorlagen (PNG) unter src/Mitschnitt.App/Assets/
+// Erzeugt die ICO-Dateien, app.png (Toast), app.icns (macOS), die Menüleisten-Vorlagen (PNG) unter src/Mitschnitt.App/Assets/
+// und das Profilbild des Telegram-Bots (src/Mitschnitt.Core/Telegram/bot-photo.jpg, JPEG über jpeg.mjs)
 // aus den SVG-Vorlagen daneben. fill="none" stanzt ein Loch (für die Vorlagen der Menüleiste).
 // Aufruf: node tools/icons/build-icons.mjs
 // Ohne npm-Abhängigkeiten und ohne Browser: Die Vorlagen bestehen nur aus <rect>, <circle> und <g> mit Füllfarbe;
@@ -8,6 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import { encodeJpeg } from "./jpeg.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const assets = join(root, "src", "Mitschnitt.App", "Assets");
@@ -36,6 +38,12 @@ for (const [name, frames] of Object.entries(ICONS)) {
 // Absender-Symbol der Windows-Toasts (Mitschnitt.Desktop): 256 px PNG.
 writeFileSync(join(assets, "app.png"), encodePng(256, rasterize(parseSvg("logo.svg"), 256)));
 console.log("app.png: 256 px");
+
+// Profilbild des Telegram-Bots (TelegramProfile): 640 px JPG, eingebettet in Mitschnitt.Core.
+const AVATAR_SIZE = 640;
+writeFileSync(join(root, "src", "Mitschnitt.Core", "Telegram", "bot-photo.jpg"),
+  encodeJpeg(AVATAR_SIZE, AVATAR_SIZE, rasterize(parseSvg("telegram-avatar.svg"), AVATAR_SIZE), 92));
+console.log(`bot-photo.jpg: ${AVATAR_SIZE} px`);
 
 // Menüleiste: 44 px = 22 pt auf Retina, schwarz auf transparent; macOS nutzt nur die Deckung.
 const MENUBAR_SIZE = 44;

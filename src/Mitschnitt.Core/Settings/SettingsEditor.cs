@@ -32,7 +32,8 @@ public sealed class SettingsEditor
 
     /// <summary>
     /// Prüft und speichert die vollständigen Einstellungen aus der Oberfläche. Fehlende Felder bekommen ihre Defaults;
-    /// <c>onboardingCompleted</c> bleibt wie gespeichert, denn das setzt nur die Ersteinrichtung.
+    /// <c>onboardingCompleted</c> bleibt wie gespeichert, denn das setzt nur die Ersteinrichtung, ebenso der verbundene
+    /// Telegram-Chat.
     /// </summary>
     /// <returns>Die gespeicherten Einstellungen.</returns>
     /// <exception cref="BridgeException"><c>VALIDATION</c> mit allen Fehlermeldungen, eine je Zeile.</exception>
@@ -62,7 +63,13 @@ public sealed class SettingsEditor
 
         lock (_lock)
         {
-            var saved = incoming with { OnboardingCompleted = _store.Load().OnboardingCompleted };
+            // Den Telegram-Chat setzen nur telegram.connect und telegram.disconnect (TelegramService).
+            var stored = _store.Load();
+            var saved = incoming with
+            {
+                OnboardingCompleted = stored.OnboardingCompleted,
+                Telegram = incoming.Telegram with { ChatId = stored.Telegram.ChatId, ChatName = stored.Telegram.ChatName },
+            };
             _store.Save(saved);
             return SettingsStore.ToJson(saved);
         }

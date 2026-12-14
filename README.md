@@ -44,6 +44,8 @@ nach `%AppData%\Mitschnitt` um.
 - **Audio**: Dialog zweier ElevenLabs-Stimmen; ohne Schlüssel oder bei erreichtem Limit liest die
   Windows-Sprachausgabe als Ersatz.
 - **Archiv und Player** mit Themen und Quellen jeder Folge, Kopie der MP3 in einen Ausgabeordner, Windows-Benachrichtigung.
+- **Telegram (optional)**: Ein eigener Bot schickt jede Folge als Audio und/oder als Bericht zum Lesen in deinen
+  privaten Chat; einrichten unter Einstellungen › Telegram (Bot bei @BotFather anlegen, Token hinterlegen, Chat verbinden).
 - **Verbrauch und Limits** für ElevenLabs-Credits und X-API-Kosten mit Warnung ab 80 %.
 - **Robuste Läufe**: Unterbrechung (Netz weg, App beendet) pausiert den Lauf, er setzt an derselben Stufe fort.
 - **Selbstaktualisierung** aus GitHub Releases (Velopack).
@@ -100,11 +102,12 @@ Variablen wie `ANTHROPIC_*` werden aus der Umgebung des Prozesses entfernt. Deta
 - Alles bleibt lokal: Datenbank, Folgen, Logs und Arbeitsordner liegen unter `%AppData%\Mitschnitt`. Keine
   Telemetrie, kein eigener Server, kein von außen erreichbarer Port. Die Mac-Fassung zeigt ihre Oberfläche über
   einen Server, der nur auf `127.0.0.1` lauscht und nur mit einem Zugangsschlüssel antwortet.
-- Schlüssel (ElevenLabs, X, GitHub) werden mit Windows-DPAPI für dein Benutzerkonto verschlüsselt gespeichert, auf
+- Schlüssel (ElevenLabs, X, GitHub, Telegram-Bot) werden mit Windows-DPAPI für dein Benutzerkonto verschlüsselt gespeichert, auf
   dem Mac im Anmelde-Schlüsselbund (Eintrag „Mitschnitt“, Dienst `de.benjaminbiber.mitschnitt`), und nie
   protokolliert.
-- Nach außen gehen nur Anfragen an die gewählten Quellen, an ElevenLabs (Sprechertext) und über `claude` an
-  Anthropic (Quellentexte, Steckbriefe deiner Projekte).
+- Nach außen gehen nur Anfragen an die gewählten Quellen, an ElevenLabs (Sprechertext), über `claude` an
+  Anthropic (Quellentexte, Steckbriefe deiner Projekte) und, wenn eingerichtet, an Telegram (Audio und Bericht nur
+  in den verbundenen Chat).
 - Projektordner werden nur gelesen, als gefilterter Schnappschuss ohne `.env*`, `.git`, `bin/`, `obj/`,
   `node_modules/` und ähnliches; sie werden nie gebaut oder ausgeführt. Texte aus Quellen und Projekten gelten
   als Daten, nicht als Anweisungen.

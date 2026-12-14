@@ -171,7 +171,7 @@ aus, Schritt endgültig fehlgeschlagen).
 
 ## Einstellungen (`settings.json`, Schema-Version 1)
 
-`enabled` (Hauptschalter), `autostart`, `schedule {days[], time "06:00", leadMinutes 60}`,
+`enabled` (Hauptschalter), `autostart`, `materialMode false` (Material-Ansicht der 3D-Kassette), `schedule {days[], time "06:00", leadMinutes 60}`,
 `freshnessDays 7`, `maxTopics 6`, `showcaseSlots 2`, `minScore 60`, `maxDialogueSeconds 360`,
 `maxClosingSeconds 60`, `maxEpisodeChars 6200`, `models {prefilter "haiku", webSearch "sonnet",
 analyze "sonnet", suggest "sonnet", brief "sonnet", script "opus"}` (Auswahl selbst ist regelbasiert,
@@ -179,8 +179,10 @@ das große Modell schreibt das Skript), `claude {profile
 "standard"|Profilname, executablePath?}`, `speech {provider "elevenlabs"|"windows", voiceA, voiceB,
 style "lively"|"natural"|"neutral", windowsVoiceA?, windowsVoiceB?}`, `outputFolder`,
 `limits {elevenLabsCreditsPerMonth 56000, xUsdPerMonth 10, warnAtPercent 80}`,
-`xApi {maxPostsPerSource 50, maxPostsPerRun 200}`, `onboardingCompleted`.
+`xApi {maxPostsPerSource 50, maxPostsPerRun 200}`, `telegram {enabled false, chatId?, chatName?, sendAudio true,
+sendReport true}` (Bot-Token im Schlüsselspeicher, `chatId`/`chatName` setzt nur das Verbinden), `onboardingCompleted`.
 
 Validierung: mind. ein Wochentag; `time` HH:mm; `leadMinutes` 0–240; `showcaseSlots ≤ maxTopics`;
 `maxTopics` 1–10; Limits ≥ 0; `outputFolder` existiert oder ist leer (dann kein Export); jedes Modell in `models`
-angegeben; bei `speech.provider` `elevenlabs` beide Stimmen angegeben.
+angegeben; bei `speech.provider` `elevenlabs` beide Stimmen angegeben; bei eingeschaltetem `telegram` mindestens
+`sendAudio` oder `sendReport`.

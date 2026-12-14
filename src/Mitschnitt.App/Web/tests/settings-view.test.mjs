@@ -53,7 +53,11 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const byId = (node, id) => node.querySelector(`input[id=${id}]`);
 const types = (bridge) => bridge.requests.map((r) => r.type);
 
-test("alle acht Reiter lassen sich zeichnen und sind verlinkt", async () => {
+test("alle neun Bereiche lassen sich zeichnen, sind verlinkt und nennen ihre Kurzfassung", async () => {
+  const summaries = {
+    general: "Aktiv · Autostart", schedule: "Di, Fr · 06:00", episode: "6 Themen · ≤ 7:00 min", claude: "standard",
+    speech: "ElevenLabs · Lebhaft", access: "1 von 2 hinterlegt", telegram: "Nicht verbunden", limits: "Warnung ab 80 %", about: "Version 1.2.3",
+  };
   for (const tab of SETTINGS_TABS) {
     const { ctx, store, render } = setup(tab.id);
     settingsView.enter(ctx, store.get().route);
@@ -61,8 +65,40 @@ test("alle acht Reiter lassen sich zeichnen und sind verlinkt", async () => {
     const node = render();
     const links = node.querySelectorAll("a").map((a) => a.attributes.href);
     assert.ok(SETTINGS_TABS.every((t) => links.includes(`#/settings/${t.id}`)), tab.id);
-    assert.equal(node.querySelector("a[aria-current=page]").textContent, tab.label);
+    const active = node.querySelector("a[aria-current=page]");
+    assert.equal(active.querySelector("b").textContent, tab.label);
+    assert.equal(active.querySelector("small").textContent, summaries[tab.id], tab.id);
   }
+});
+
+test("Speichern-Leiste zählt die Änderungen; Verwerfen setzt den Entwurf zurück", async () => {
+  const { store, ctx, render } = setup("episode");
+  settingsView.enter(ctx, store.get().route);
+  await flush();
+  assert.equal(render().querySelector("div[role=region]").attributes.class, "savebar");
+  const node = render();
+  byId(node, "set-maxTopics").dispatch("input", { target: { value: "8" } });
+  node.querySelectorAll("button").find((b) => b.attributes["aria-label"] === "Plätze für Projekt-Vorstellungen erhöhen").click();
+  let bar = render().querySelector("div[role=region]");
+  assert.match(bar.attributes.class, /is-open/);
+  assert.equal(bar.querySelector("span").textContent, "2Änderungen nicht gespeichert");
+  assert.match(render().textContent, /2 ungespeichert/);
+  assert.equal(store.get().settingsDraft.showcaseSlots, 3);
+
+  bar.querySelectorAll("button").find((b) => b.textContent === "Verwerfen").click();
+  assert.equal(store.get().settingsDraft.maxTopics, 6);
+  assert.match(render().textContent, /Alles gespeichert/);
+});
+
+test("Modelle je Schritt als Segmente; ein unbekanntes Modell bleibt wählbar", async () => {
+  const { store, ctx, render } = setup("claude", { "settings.get": { ...SETTINGS, models: { ...SETTINGS.models, script: "claude-opus-4-1" } } });
+  settingsView.enter(ctx, store.get().route);
+  await flush();
+  const node = render();
+  const pressed = node.querySelectorAll("button").filter((b) => b.attributes["aria-pressed"] === "true").map((b) => b.textContent);
+  assert.deepEqual(pressed, ["Haiku", "Sonnet", "Sonnet", "Sonnet", "Sonnet", "claude-opus-4-1"]);
+  node.querySelectorAll("button").filter((b) => b.textContent === "Opus")[0].click();
+  assert.equal(store.get().settingsDraft.models.prefilter, "opus");
 });
 
 test("Allgemein: Entwurf ändern zeichnet nicht neu, Speichern schickt den Entwurf", async () => {
@@ -75,12 +111,14 @@ test("Allgemein: Entwurf ändern zeichnet nicht neu, Speichern schickt den Entwu
 
   byId(node, "set-enabled").dispatch("change", { target: { checked: false } });
   byId(node, "set-outputFolder").dispatch("input", { target: { value: "C:\\Podcasts" } });
+  byId(node, "set-materialMode").dispatch("change", { target: { checked: true } });   // fehlt in alten Einstellungen: Schalter steht aus
   assert.deepEqual(keys.map((k) => store.get()[k]), before);
 
   node.querySelector("form").dispatch("submit");
   await flush();
   const save = bridge.requests.find((r) => r.type === "settings.save");
   assert.equal(save.payload.enabled, false);
+  assert.equal(save.payload.materialMode, true);
   assert.equal(save.payload.outputFolder, "C:\\Podcasts");
   assert.equal(store.get().settings.data.enabled, false);
   assert.match(render().textContent, /Gespeichert/);
@@ -215,6 +253,61 @@ test("Claude-Prüfung zeigt das Ergebnis", async () => {
   await flush();
   node = render();
   assert.match(node.textContent, /claude 2\.1\.5 ist bereit/);
+});
+
+test("Telegram: Chat verbinden übernimmt den Chat in Entwurf und Stand, Schalter gehen mit Speichern", async () => {
+  const secrets = { items: [...SECRETS.items, { service: "telegram", label: "Telegram-Bot-Token", hint: "Bot", isSet: true }] };
+  const { bridge, store, ctx, render } = setup("telegram", {
+    "secrets.status": secrets,
+    "telegram.connect": { tokenSet: true, connected: true, chatId: 42, chatName: "Ben", botName: "mitschnitt_bot", enabled: true, sendAudio: true, sendReport: true, profile: { botName: "mitschnitt_bot", changed: ["Name", "Bild"], notes: [] } },
+    "telegram.test": { tokenSet: true, connected: true, chatId: 42, chatName: "Ben", enabled: true, sendAudio: true, sendReport: true },
+    "settings.save": (payload) => payload,
+  });
+  settingsView.enter(ctx, store.get().route);
+  await flush();
+  let node = render();
+  assert.match(node.textContent, /Neu bei Telegram-Bots\?/);
+  assert.ok(node.querySelectorAll("button").find((b) => b.textContent.includes("Anleitung öffnen")));
+  assert.ok(byId(node, "secret-telegram"));
+  node.querySelectorAll("button").find((b) => b.textContent.includes("Chat verbinden")).click();
+  await flush();
+
+  assert.ok(types(bridge).includes("telegram.connect"));
+  assert.deepEqual(store.get().settingsDraft.telegram, { enabled: true, chatId: 42, chatName: "Ben" });
+  assert.equal(store.get().settings.data.telegram.chatId, 42);
+  node = render();
+  assert.match(node.textContent, /Verbunden mit Ben über @mitschnitt_bot – eine Bestätigung ist unterwegs\. Name und Bild des Bots gesetzt\./);
+  assert.match(node.textContent, /Alles gespeichert/);
+  node.querySelectorAll("button").find((b) => b.textContent.includes("Testnachricht")).click();
+  await flush();
+  assert.match(render().textContent, /Testnachricht gesendet/);
+
+  byId(render(), "set-telegram-sendReport").dispatch("change", { target: { checked: false } });
+  render().querySelectorAll("form").find((f) => f.attributes.class === "set__form").dispatch("submit");
+  await flush();
+  const save = bridge.requests.find((r) => r.type === "settings.save");
+  assert.equal(save.payload.telegram.sendReport, false);
+  assert.equal(save.payload.telegram.chatId, 42);
+});
+
+test("Telegram: ohne Token ist Verbinden gesperrt, Fehler erscheinen als Meldung", async () => {
+  const secrets = { items: [{ service: "telegram", label: "Telegram-Bot-Token", hint: "Bot", isSet: false }] };
+  const { store, ctx, render } = setup("telegram", { "secrets.status": secrets });
+  settingsView.enter(ctx, store.get().route);
+  await flush();
+  const connect = render().querySelectorAll("button").find((b) => b.textContent.includes("Chat verbinden"));
+  assert.notEqual(connect.attributes.disabled, undefined);
+
+  const later = setup("telegram", {
+    "secrets.status": { items: [{ ...secrets.items[0], isSet: true }] },
+    "telegram.connect": () => new BridgeError("NOT_FOUND", "Noch keine Nachricht an @bot."),
+  });
+  settingsView.enter(later.ctx, later.store.get().route);
+  await flush();
+  later.render().querySelectorAll("button").find((b) => b.textContent.includes("Chat verbinden")).click();
+  await flush();
+  assert.match(later.render().textContent, /Nicht verbunden: Noch keine Nachricht an @bot\./);
+  assert.equal(later.store.get().telegram, null);
 });
 
 test("Fehler beim Laden mit „Erneut versuchen“", async () => {

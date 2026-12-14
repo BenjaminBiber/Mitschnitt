@@ -1,0 +1,143 @@
+/* Einstellungen (js/views/settings.js): links Titel, Navigation mit Kurzfassung und Zustand; in der Mitte Gruppen aus
+   Zeilen (Beschriftung links, Bedienelement rechts, immer auf einer Linie); rechts eine Spalte mit dem, was folgt. */
+
+.set{display:grid;grid-template-columns:262px minmax(0,1fr);min-height:100%}
+
+/* ───────── Spalte links ───────── */
+.set__side{position:sticky;top:0;align-self:start;display:flex;flex-direction:column;gap:22px;height:calc(100vh - var(--bar) - var(--status));padding:28px 0 22px var(--gut);border-right:var(--line) solid var(--ink);overflow:hidden auto;scrollbar-width:none}
+.set__title{font-size:27px;font-weight:800;font-stretch:84%;line-height:1;letter-spacing:-.01em;text-transform:uppercase;padding-right:20px}
+.set__title::before{content:"";display:block;width:10px;height:10px;margin-bottom:12px;background:var(--orange)}
+
+.snav{position:relative;isolation:isolate;display:flex;flex-direction:column;background:var(--paper)}
+.snav__item{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 10px;align-items:center;padding:9px 18px 9px 10px;
+  background:linear-gradient(var(--orange),var(--orange)) left/0 100% no-repeat;transition:background-size var(--t-base) var(--ease)}
+.snav__item:not([aria-current]):hover{background-size:100% 100%}
+.snav__item:active{transform:translateX(2px);transition-duration:var(--t-press)}
+.snav__item .material-icons{grid-row:1/3;font-size:19px}
+.snav__item b{font-size:12px;font-weight:700;font-stretch:108%;letter-spacing:.08em;text-transform:uppercase;line-height:1.3}
+.snav__item small{font-size:12px;line-height:1.3;color:#77776f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snav__dot{position:absolute;right:10px;top:50%;width:7px;height:7px;margin-top:-3.5px;background:var(--orange);transform:scale(0);transition:transform var(--t-base) var(--antic-pop)}
+.snav__item.is-dirty .snav__dot{transform:scale(1)}
+/* Ohne Marke (vor dem Einhängen) ist der aktive Eintrag schlicht gefüllt */
+.snav:not(.has-ink) .snav__item[aria-current]{background:var(--ink);color:var(--paper)}
+/* Unter der weißen „difference“-Marke kippen Schrift und Punkt: aus Grau wird Hellgrau, aus diesem Blau wieder Orange */
+.snav.has-ink .snav__item[aria-current] small{color:#88888f}
+.snav.has-ink .snav__item[aria-current] .snav__dot{background:#17abe3}
+.snav__ink{position:absolute;left:0;top:0;width:0;height:0;background:#fff;mix-blend-mode:difference;pointer-events:none;opacity:0}
+.snav.has-ink .snav__ink{opacity:1}
+
+.set__state{margin-top:auto;padding-right:20px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.set__state .material-icons{font-size:16px;color:var(--orange)}
+
+/* ───────── Mitte und Seitenspalte ───────── */
+.set__main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:0 36px;align-items:start;padding:28px var(--gut) 120px 40px;min-width:0}
+.set__main--single{grid-template-columns:minmax(0,1fr)}
+.set__panel{display:grid;gap:34px;min-width:0}
+.set__lead{font-size:16px;line-height:1.5;max-width:64ch}
+.set__form{display:grid;gap:34px;min-width:0}
+.set__aside{position:sticky;top:28px;display:grid;gap:18px;min-width:0}
+.set__aside:empty{display:none}
+
+.group{display:grid;min-width:0}
+.group > h2{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:var(--line) solid var(--ink);font-size:15px;font-weight:800;font-stretch:104%;letter-spacing:.04em;text-transform:uppercase}
+.group > h2 .material-icons{font-size:19px}
+.group__extra{margin-left:auto;font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--mute)}
+.group__lead{padding:12px 0 2px;color:var(--mute);font-size:13.5px;max-width:70ch}
+.group > .state{margin-top:14px}
+
+.set-row{display:grid;grid-template-columns:minmax(190px,32%) minmax(0,1fr);gap:8px 32px;align-items:center;padding:14px 0;border-bottom:1px solid var(--hair)}
+.set-row--top{align-items:start}
+.set-row__label{display:grid;gap:3px;min-width:0}
+.set-row__name{font-size:14px;font-weight:700}
+.set-row__label small{font-size:12.5px;line-height:1.4;color:var(--mute)}
+.set-row--invalid .set-row__name{color:var(--orange-ink)}
+.set-row__ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;min-width:0}
+.set-row__ctl > .in:not(.in--time):not(.in--short){flex:1;min-width:220px}
+.set-row__ctl > .rng{flex:1;max-width:460px}
+.set-row__after{font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+
+/* Dienst: Auswahlkacheln wie in der Ersteinrichtung */
+.group .choices{padding-top:14px}
+
+/* Zwei Stimmen nebeneinander */
+.voices{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding-top:14px}
+.voice{display:grid;gap:10px;align-content:start;padding:16px;border:var(--line) solid var(--ink);min-width:0}
+.voice.changed-mark::before{left:-10px}
+.voice__head{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.voice__letter{display:grid;place-items:center;width:36px;height:36px;background:var(--ink);color:var(--paper);font-size:18px;font-weight:800}
+.voice__head b{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.04em}
+.voice__head small,.voice__hint{color:var(--mute);font-size:12.5px}
+.voice__label{margin-top:4px;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.textlink{font:inherit;color:var(--ink);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;text-decoration-color:var(--orange);transition:color var(--t-fast)}
+.textlink:hover{color:var(--orange-ink)}
+.textlink:disabled{color:var(--mute);cursor:default}
+
+/* Aussprache */
+.pron{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}
+.pron th{padding:12px 10px 8px 0;text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);border-bottom:1px solid var(--ink)}
+.pron td{padding:8px 10px 8px 0;border-bottom:1px solid var(--hair);vertical-align:middle}
+.pron .pron__term{width:34%}
+.pron .pron__on{width:70px}
+.pron .pron__act{padding-right:0;text-align:right;white-space:nowrap}
+.pron .in input{height:34px}
+.pron tbody tr{animation:rise var(--t-enter) var(--ease) both}
+.pron__add td{border-bottom:none}
+
+/* Zugänge */
+.secret{display:grid;grid-template-columns:minmax(200px,30%) 128px minmax(0,1fr);gap:10px 22px;align-items:center;padding:16px 0;border-bottom:1px solid var(--hair)}
+.secret__ctl{display:flex;gap:10px;min-width:0}
+.secret__ctl .in{flex:1;min-width:160px}
+
+/* ───────── Karten der Seitenspalte ───────── */
+.set-card{display:grid;gap:12px;padding:18px;border:var(--line) solid var(--ink);min-width:0;animation:rise var(--t-enter) var(--ease) both}
+.set-card.is-still{animation:none}
+.set-card + .set-card{animation-delay:60ms}
+.set-card h3{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;font-stretch:108%;letter-spacing:.09em;text-transform:uppercase}
+.set-card h3 .material-icons{font-size:17px;color:var(--orange)}
+.set-card p{font-size:13.5px}
+.set-card .muted{font-size:12.5px}
+.set-card .button{justify-self:start}
+.set-card--ink{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.set-card--ink .muted{color:#a9a9a3}
+.set-card .big{font-size:42px;font-weight:800;font-stretch:70%;line-height:.9;font-variant-numeric:tabular-nums}
+.set-facts{display:grid;margin:0}
+.set-facts div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--hair);font-size:13px}
+.set-card--ink .set-facts div{border-top-color:#333}
+.set-facts dt{color:var(--mute)}
+.set-card--ink .set-facts dt{color:#a9a9a3}
+.set-facts dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.check-line{display:flex;align-items:center;gap:10px;font-weight:700}
+.check-line--error{color:var(--orange-ink);font-weight:600}
+.preview{display:grid;gap:12px}
+.preview .button{justify-self:start}
+.preview__audio{width:100%}
+
+/* Woche als Zeitstrahl */
+.week{display:grid;grid-template-columns:repeat(7,1fr);border:var(--line) solid var(--ink)}
+.week div{display:grid;gap:4px;justify-items:center;padding:8px 0 9px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;transition:background-color var(--t-base),color var(--t-base)}
+.week div + div{border-left:1px solid var(--ink)}
+.week div i{width:8px;height:8px;border:1px solid currentColor;transition:background-color var(--t-base),transform var(--t-base) var(--pop)}
+.week div.on{background:var(--ink);color:var(--paper)}
+.week div.on i{background:var(--orange);border-color:var(--orange);transform:scale(1.25)}
+.runs{display:grid;margin:0;padding:0;list-style:none}
+.runs li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--hair);font-size:13px;font-variant-numeric:tabular-nums}
+.runs li b{font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.runs li span{color:var(--mute)}
+
+/* Verbrauch gegen Limit mit Warnschwelle */
+.meter{display:grid;gap:6px}
+.meter__top{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600}
+.meter__track{position:relative;height:14px;border:var(--line) solid var(--ink)}
+.meter__track i{position:absolute;inset:0 auto 0 0;width:var(--p);background:var(--ink);transform-origin:left;animation:grow-x .8s var(--ease) both}
+.meter__track b{position:absolute;top:-5px;bottom:-5px;left:var(--m);border-left:var(--line) dashed var(--orange-ink);transition:left var(--t-move) var(--antic)}
+
+@media (max-width:1320px){
+  .set__main{grid-template-columns:minmax(0,1fr)}
+  .set__aside{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+}
+@media (max-width:900px){
+  .set{grid-template-columns:200px minmax(0,1fr)}
+  .set__main{padding-left:24px}
+  .set-row{grid-template-columns:minmax(0,1fr)}
+  .secret{grid-template-columns:minmax(0,1fr)}
+}

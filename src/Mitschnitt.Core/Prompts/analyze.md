@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 ---
 Analysiere das folgende Thema für einen privaten deutschen Nachrichten-Podcast anhand der Originalquellen.
 
@@ -13,7 +13,9 @@ Fundstellen:
 
 Lies die Originalquellen nach; nutze dafür höchstens 6 Web-Aufrufe (Websuche und Abruf zusammen).
 Liefere:
-- `summary`: 3–6 Sätze, worum es geht und warum es für diesen Hörer interessant ist.
+- `summary`: 3–6 Sätze. Der erste Satz sagt in Alltagssprache, was das Ding konkret tut: wer damit was macht und
+  was danach anders ist, verständlich auch ohne Fachwissen. Danach worum es genau geht und warum es für diesen Hörer
+  interessant ist.
 - `facts`: die Kernaussagen, jede mit der `sourceUrl`, die sie belegt. Nimm nur Aussagen auf, die du in
   einer Quelle gelesen hast; erfinde keine URLs.
 - `openQuestions`: was die Quellen offen lassen.

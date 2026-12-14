@@ -1,0 +1,243 @@
+/* Bedienelemente mit einheitlicher Bewegung (contracts/ui-contract.md › Bewegung). Regeln je Elementtyp:
+   – Hover hebt an (−1/−1 bzw. −2/−2, harter Schatten) und färbt orange; Klick drückt ein, immer --t-press.
+   – Auswahl füllt mit Tinte; das Zeichen (Haken, Punkt, Knopf) folgt mit kurzem Versatz.
+   – Ausholen: vor jeder Bewegung geht es kurz in die Gegenrichtung (--antic, --antic-pop, Keyframes *-on/*-off).
+     Die Keyframes laufen erst nach einer Eingabe (data-touched, gesetzt von js/motion.js), nie beim Zeichnen.
+   – Eine Auswahl unter mehreren (Segmente, Navigation) ist eine gleitende Tintenmarke.
+   Verhalten, das Lage oder Zeit braucht (Marke, Regler, Liste), ergänzt js/motion.js nach dem Einhängen. */
+
+.cb input,.rd input,.sw input,.chip input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+
+/* ───────── Kontrollkästchen ───────── */
+.cb{position:relative;display:inline-flex;align-items:flex-start;gap:12px;cursor:pointer}
+.cb__box{position:relative;flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:1px;border:var(--line) solid var(--ink);background:var(--paper);
+  transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease),background-color var(--t-fast)}
+.cb__box::before{content:"";position:absolute;inset:0;background:var(--ink);transform:scale(0);transform-origin:left bottom;transition:transform var(--t-base) var(--ease)}
+.cb__box svg{position:relative;width:14px;height:14px}
+.cb__box path{fill:none;stroke:var(--orange);stroke-width:3.2;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset var(--t-fast) var(--ease)}
+.cb:hover .cb__box{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink);background:var(--orange)}
+.cb:active .cb__box{transform:translate(1px,1px) scale(.9);box-shadow:none;transition-duration:var(--t-press)}
+.cb input:checked + .cb__box::before{transform:scale(1)}
+.cb input:checked + .cb__box path{stroke-dashoffset:0;transition:stroke-dashoffset var(--t-base) var(--ease) calc(var(--t-fast) * .7)}
+.cb input:focus-visible + .cb__box{outline:3px solid var(--orange);outline-offset:3px;animation:focus-in var(--t-base) var(--ease)}
+.cb__text{display:grid;gap:2px}
+.cb__text b{font-weight:700}
+.cb__text small{font-size:12.5px;color:var(--mute)}
+.cb:not(:has(small)){align-items:center}
+.cb:not(:has(small)) .cb__box{margin-top:0}
+.cb[data-touched] input:checked + .cb__box{animation:cb-on var(--t-move) var(--ease)}
+.cb[data-touched] input:not(:checked) + .cb__box{animation:cb-off var(--t-base) var(--ease)}
+@keyframes cb-on{0%{transform:none}28%{transform:scale(.76)}62%{transform:scale(1.1)}100%{transform:none}}
+@keyframes cb-off{0%{transform:none}35%{transform:scale(.84)}100%{transform:none}}
+
+/* ───────── Optionsfelder ───────── */
+.rd{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:600}
+.rd__dot{position:relative;flex:none;width:20px;height:20px;border:var(--line) solid var(--ink);border-radius:50%;background:var(--paper);transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast),background-color var(--t-fast)}
+.rd__dot::before{content:"";position:absolute;top:50%;left:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--ink);transform:scale(0);transition:transform var(--t-base) var(--antic-pop)}
+.rd:hover .rd__dot{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink);background:var(--orange)}
+.rd:active .rd__dot{transform:scale(.88);box-shadow:none;transition-duration:var(--t-press)}
+.rd input:checked + .rd__dot::before{transform:scale(1)}
+.rd[data-touched] input:checked + .rd__dot{animation:rd-on var(--t-move) var(--ease),ring var(--t-move) var(--ease) calc(var(--t-base) * .45)}
+@keyframes rd-on{0%{transform:none}28%{transform:scale(.78)}62%{transform:scale(1.1)}100%{transform:none}}
+@keyframes ring{from{box-shadow:0 0 0 0 rgba(232,84,28,.75)}to{box-shadow:0 0 0 9px rgba(232,84,28,0)}}
+.rd input:focus-visible + .rd__dot{outline:3px solid var(--orange);outline-offset:3px}
+
+/* ───────── Schalter: der Knopf holt aus und schwingt über, die Beschriftung rollt mit ───────── */
+.sw{display:inline-flex;align-items:center;gap:12px;cursor:pointer}
+.sw__track{position:relative;flex:none;width:50px;height:26px;border:var(--line) solid var(--ink);
+  background:linear-gradient(var(--ink),var(--ink)) left/0 100% no-repeat var(--paper);
+  transition:background-size var(--t-move) var(--antic),box-shadow var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.sw__knob{position:absolute;top:3.5px;left:3.5px;width:16px;height:16px;background:var(--ink);
+  transition:transform var(--t-move) var(--antic-pop),width var(--t-fast) var(--ease),background-color var(--t-fast)}
+.sw:hover .sw__track{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink)}
+.sw:hover .sw__knob{background:var(--orange)}
+.sw:active .sw__knob{width:22px}
+.sw input:checked + .sw__track{background-size:100% 100%}
+.sw input:checked + .sw__track .sw__knob{transform:translateX(24px);background:var(--orange)}
+.sw:active input:checked + .sw__track .sw__knob{transform:translateX(18px)}
+.sw input:focus-visible + .sw__track{outline:3px solid var(--orange);outline-offset:3px}
+.sw__state{position:relative;display:inline-grid;min-width:24px;height:16px;overflow:hidden;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.sw__state span{grid-area:1/1;transition:transform var(--t-move) var(--antic-pop),opacity var(--t-base)}
+.sw__state span:last-child{transform:translateY(100%);opacity:0}
+.sw input:checked ~ .sw__state span:first-child{transform:translateY(-100%);opacity:0}
+.sw input:checked ~ .sw__state span:last-child{transform:none;opacity:1}
+
+/* ───────── Mehrfachwahl (Wochentage): das Feld duckt sich, dann steigt die Tinte ───────── */
+.chips{display:flex;flex-wrap:wrap}
+.chip{position:relative;cursor:pointer}
+.chip + .chip{margin-left:-1.5px}
+.chip span{position:relative;display:grid;place-items:center;min-width:48px;height:44px;padding:0 12px;border:var(--line) solid var(--ink);
+  font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  background:linear-gradient(var(--ink),var(--ink)) bottom/100% 0 no-repeat var(--paper);
+  transition:background-size var(--t-base) var(--ease) calc(var(--t-move) * .2),color var(--t-fast),transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+.chip:hover span{z-index:1;transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--ink);background-color:var(--orange)}
+.chip:active span{transform:translate(1px,1px);box-shadow:none;transition-duration:var(--t-press)}
+.chip input:checked + span{background-size:100% 100%;color:var(--paper)}
+.chip:hover input:checked + span{color:var(--orange)}
+.chip input:checked + span::after{content:"";position:absolute;left:50%;bottom:5px;width:5px;height:5px;margin-left:-2.5px;background:var(--orange);animation:pop var(--t-base) var(--pop) both;animation-delay:calc(var(--t-fast) * .6)}
+.chip[data-touched] input:checked + span{animation:chip-on var(--t-move) var(--ease)}
+.chip[data-touched] input:not(:checked) + span{animation:chip-off var(--t-base) var(--ease)}
+@keyframes chip-on{0%{transform:none}28%{transform:translateY(3px) scaleY(.92)}62%{transform:translateY(-3px)}100%{transform:none}}
+@keyframes chip-off{0%{transform:none}35%{transform:translateY(-2px)}100%{transform:none}}
+@keyframes pop{from{transform:scale(0)}}
+.chip input:focus-visible + span{outline:3px solid var(--orange);outline-offset:3px;z-index:2}
+
+/* ───────── Gleitende Tintenmarke (Segmente, Navigation der Einstellungen) ─────────
+   Die Marke ist weiß und rechnet sich per „difference“ gegen Papier und Schrift: über Papier wird sie Tinte, die Schrift
+   darunter hell. Sie holt aus, bevor sie gleitet. Die Gruppe braucht eigenes Papier, sonst bleibt Aktives weiß auf weiß. */
+[data-glide]{position:relative;isolation:isolate;background:var(--paper)}
+.glide__ink{position:absolute;left:0;top:0;width:0;height:0;background:#fff;mix-blend-mode:difference;pointer-events:none;
+  transition:transform var(--t-move) var(--antic),width var(--t-move) var(--antic),height var(--t-move) var(--antic)}
+.glide__ink.no-anim{transition:none}
+
+.seg{display:inline-flex;flex-wrap:wrap;border:var(--line) solid var(--ink)}
+.seg button{position:relative;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;
+  background:linear-gradient(var(--orange),var(--orange)) left/0 100% no-repeat;transition:background-size var(--t-base) var(--ease)}
+.seg button + button{box-shadow:inset 1.5px 0 0 var(--ink)}
+.seg button:not([aria-pressed="true"]):hover{background-size:100% 100%}
+.seg button:active{transform:translateY(1px);transition-duration:var(--t-press)}
+.seg button .material-icons{font-size:16px}
+.seg--sm button{height:30px;padding:0 11px;font-size:11px}
+/* ohne Marke (vor dem Einhängen, Tests) bleibt das Gewählte schlicht gefüllt */
+.seg:not(.has-ink) button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+
+/* ───────── Textfelder: Rahmen hebt sich, beim Fokus wächst unten ein oranger Balken ───────── */
+.in{position:relative;display:flex;align-items:center;min-width:0;border:var(--line) solid var(--ink);background:var(--paper);
+  transition:box-shadow var(--t-fast) var(--ease),border-color var(--t-fast)}
+.in::after{content:"";position:absolute;left:-1.5px;right:-1.5px;bottom:-1.5px;height:4px;background:var(--orange);transform:scaleX(0);transform-origin:left;transition:transform var(--t-base) var(--antic);pointer-events:none}
+.in input,.in select{flex:1;min-width:0;height:38px;padding:0 11px;border:0;border-radius:0;background:none;font:inherit;font-size:14px;color:var(--ink);outline:none}
+.in input::placeholder{color:var(--mute)}
+.in .unit{padding:0 11px 0 0;font-size:12px;font-weight:600;color:var(--mute);white-space:nowrap}
+.in .lead{padding-left:10px;color:var(--mute);font-size:17px}
+.in:hover{box-shadow:3px 3px 0 var(--ink)}
+.in:focus-within{box-shadow:3px 3px 0 var(--orange)}
+.in:focus-within::after{transform:scaleX(1)}
+.in--time{flex:0 0 150px}
+.in--short{flex:0 0 170px}
+.in:has(input[aria-invalid="true"]){border-color:var(--orange-ink);border-left-width:6px;animation:nudge var(--t-move) var(--ease)}
+@keyframes nudge{0%,100%{transform:none}25%{transform:translateX(-7px)}60%{transform:translateX(5px)}85%{transform:translateX(-2px)}}
+
+/* ───────── Zahl mit Schritten: der Wert rollt in Richtung der Änderung und schießt leicht über ───────── */
+.num{display:inline-flex;align-items:stretch;border:var(--line) solid var(--ink);background:var(--paper);transition:box-shadow var(--t-fast) var(--ease)}
+.num:hover{box-shadow:3px 3px 0 var(--ink)}
+.num:focus-within{box-shadow:3px 3px 0 var(--orange)}
+.num:has(input[aria-invalid="true"]){border-color:var(--orange-ink);border-left-width:6px}
+.num button{display:grid;place-items:center;width:34px;background:linear-gradient(var(--orange),var(--orange)) center/100% 0 no-repeat;transition:background-size var(--t-fast) var(--ease)}
+.num button:hover{background-size:100% 100%}
+.num button:active{background-image:linear-gradient(var(--ink),var(--ink));color:var(--paper);transition-duration:var(--t-press)}
+.num button .material-icons{font-size:16px;transition:transform var(--t-press)}
+.num button:active .material-icons{transform:scale(.8)}
+.num__val{position:relative;display:grid;place-items:center;min-width:72px;height:38px;padding:0 6px;border-inline:1px solid var(--ink);overflow:hidden;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.num__val input{width:100%;height:100%;border:0;background:none;font:inherit;text-align:center;outline:none;-moz-appearance:textfield;appearance:textfield}
+.num__val input::-webkit-inner-spin-button,.num__val input::-webkit-outer-spin-button{appearance:none;margin:0}
+.num__val.up input{animation:roll-up var(--t-base) var(--ease)}
+.num__val.down input{animation:roll-down var(--t-base) var(--ease)}
+@keyframes roll-up{0%{transform:translateY(80%);opacity:0}65%{transform:translateY(-12%);opacity:1}100%{transform:none}}
+@keyframes roll-down{0%{transform:translateY(-80%);opacity:0}65%{transform:translateY(12%);opacity:1}100%{transform:none}}
+.num.shake{animation:nudge var(--t-move) var(--ease)}
+.num .unit{display:grid;place-items:center;padding:0 10px;border-right:1px solid var(--ink);font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+
+/* ───────── Auswahlliste (js/motion.js ersetzt das native select): klappt auf, Einträge steigen gestaffelt ───────── */
+.sel{position:relative;display:block;min-width:0}
+.sel > select{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.sel__btn{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:39px;padding:0 10px 0 11px;border:var(--line) solid var(--ink);background:var(--paper);font-size:14px;text-align:left;
+  transition:box-shadow var(--t-fast) var(--ease)}
+.sel__btn span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sel__btn:hover{box-shadow:3px 3px 0 var(--ink)}
+.sel__btn .material-icons{transition:transform var(--t-move) var(--antic-pop)}
+.sel.is-open .sel__btn{box-shadow:3px 3px 0 var(--orange)}
+.sel.is-open .sel__btn .material-icons{transform:rotate(180deg)}
+.sel__list{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 6px);max-height:320px;overflow:auto;margin:0;padding:4px 0;list-style:none;border:var(--line) solid var(--ink);background:var(--paper);box-shadow:6px 6px 0 var(--ink);
+  clip-path:inset(0 -10px 100% -10px);visibility:hidden;transition:clip-path var(--t-base) var(--ease),visibility 0s linear var(--t-base)}
+.sel.is-open .sel__list{clip-path:inset(0 -10px -10px -10px);visibility:visible;transition:clip-path var(--t-base) var(--ease),visibility 0s}
+/* Als Popover (js/motion.js): fest am Knopf in der obersten Ebene; nach oben aufgeklappt wächst sie von unten */
+.sel__list[popover]{position:fixed;inset:auto;right:auto;bottom:auto;overflow:auto;color:inherit}
+.sel__list[popover]:not(:popover-open){display:none}
+.sel__list.is-up{box-shadow:6px -6px 0 var(--ink);clip-path:inset(100% -10px 0 -10px)}
+.sel.is-open .sel__list.is-up{clip-path:inset(-10px -10px 0 -10px)}
+.sel__list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 11px;cursor:pointer;font-size:14px;
+  background:linear-gradient(var(--orange),var(--orange)) left/0 100% no-repeat;transition:background-size var(--t-fast) var(--ease)}
+.sel__list li:hover,.sel__list li.is-hot{background-size:100% 100%}
+.sel__list li[aria-selected="true"]{font-weight:700}
+.sel__list li[aria-selected="true"]::after{content:"check";font-family:"Material Icons";font-size:16px;font-weight:400;font-feature-settings:"liga"}
+.sel.is-open .sel__list li{animation:rise var(--t-base) var(--ease) both}
+.sel.is-open .sel__list li:nth-child(2){animation-delay:30ms}
+.sel.is-open .sel__list li:nth-child(3){animation-delay:60ms}
+.sel.is-open .sel__list li:nth-child(4){animation-delay:90ms}
+.sel.is-open .sel__list li:nth-child(5){animation-delay:120ms}
+.sel.is-open .sel__list li:nth-child(n+6){animation-delay:150ms}
+
+/* ───────── Schieberegler ─────────
+   --pn (0–1) ist registriert und lässt sich animieren. Ziehen folgt dem Finger direkt; ein Klick auf die Spur springt mit
+   Ausholen: der Griff staucht sich, zieht zurück, gleitet hin und schwingt über. Griff und Sprung setzt js/motion.js. */
+.rng{position:relative;display:flex;align-items:center;gap:14px;min-width:0;--pn:.5}
+.rng.is-jump{transition:--pn var(--t-move) var(--antic-pop)}
+.rng.is-step{transition:--pn var(--t-fast) var(--ease)}
+.rng__field{position:relative;flex:1;min-width:120px;height:26px}
+.rng input{display:block;flex:1;width:100%;height:26px;margin:0;appearance:none;background:none;cursor:pointer}
+.rng input::-webkit-slider-runnable-track{height:10px;border:var(--line) solid var(--ink);
+  background:linear-gradient(var(--ink),var(--ink)) left/calc(9px + (100% - 18px) * clamp(0,var(--pn),1)) 100% no-repeat var(--paper)}
+.rng input::-webkit-slider-thumb{appearance:none;width:18px;height:24px;margin-top:-8.5px;border:var(--line) solid var(--ink);background:var(--paper)}
+.rng__field input::-webkit-slider-thumb{opacity:0}
+.rng__thumb{position:absolute;top:1px;left:calc((100% - 18px) * clamp(-.04,var(--pn),1.04));width:18px;height:24px;pointer-events:none;
+  border:var(--line) solid var(--ink);background:var(--paper);
+  transition:transform var(--t-base) var(--antic-pop),background-color var(--t-fast),box-shadow var(--t-base) var(--antic-pop)}
+.rng__field:hover .rng__thumb{background:var(--orange);transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink)}
+.rng.is-dragging .rng__thumb{transform:scale(1.12);background:var(--ink);box-shadow:none;transition-duration:var(--t-press)}
+.rng__thumb.jump{animation:rng-jump var(--t-move) var(--ease)}
+@keyframes rng-jump{0%{scale:1}22%{scale:.78 1.12}60%{scale:1.14 .92}100%{scale:1}}
+.rng__field input:focus-visible{outline:none}
+.rng__field input:focus-visible + .rng__thumb{outline:2px solid var(--orange);outline-offset:3px}
+.rng output{min-width:56px;padding:6px 8px;border:var(--line) solid var(--ink);font-size:13px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;transition:background-color var(--t-fast),color var(--t-fast)}
+.rng.is-dragging output{background:var(--ink);color:var(--paper)}
+
+/* ───────── Aufklappen: Plus dreht mit Ausholen zum Kreuz, Inhalt wächst auf ───────── */
+.disc{border-top:1px solid var(--hair)}
+.disc > button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 0;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;transition:color var(--t-fast)}
+.disc > button:hover{color:var(--orange-ink)}
+.disc > button .material-icons{transition:transform var(--t-move) var(--antic-pop)}
+.disc[data-open] > button .material-icons{transform:rotate(45deg)}
+.disc__body{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--t-base) var(--ease)}
+.disc__body > div{overflow:hidden}
+.disc__body > div > *{opacity:0;transform:translateY(-6px);transition:opacity var(--t-fast),transform var(--t-base) var(--ease)}
+.disc[data-open] .disc__body{grid-template-rows:1fr}
+.disc[data-open] .disc__body > div{overflow:visible}
+.disc[data-open] .disc__body > div > *{opacity:1;transform:none;transition-delay:80ms}
+
+/* ───────── Kennzeichen, Meldungen, Haken ───────── */
+.badge.is-new{animation:badge-in var(--t-move) var(--pop)}
+@keyframes badge-in{0%{transform:none}25%{transform:scale(.72);opacity:.4}65%{transform:scale(1.12);opacity:1}100%{transform:none}}
+
+.msg{position:relative;display:flex;align-items:flex-start;gap:10px;padding:10px 14px 10px 18px;border:var(--line) solid var(--ink);font-weight:600;overflow:hidden;animation:msg-in var(--t-enter) var(--ease) both}
+.msg::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--orange);transform-origin:top;animation:grow-y var(--t-base) var(--ease) both;animation-delay:calc(var(--t-fast) * .8)}
+.msg > .material-icons{color:var(--orange)}
+.msg--error{color:var(--orange-ink)}
+.msg--error > .material-icons{color:var(--orange-ink)}
+.msg ul{margin:4px 0 0;padding-left:20px;font-weight:500}
+.msg a{text-decoration:underline;text-underline-offset:3px}
+@keyframes msg-in{0%{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(8px)}30%{opacity:1;transform:translateX(12px)}100%{opacity:1;clip-path:inset(0 -20px 0 0);transform:none}}
+@keyframes grow-y{from{transform:scaleY(0)}}
+.ok-icon{width:22px;height:22px;flex:none}
+.ok-icon path{stroke-dasharray:30;stroke-dashoffset:30;animation:draw var(--t-move) var(--ease) forwards;animation-delay:calc(var(--t-fast) * 1.4)}
+
+/* ───────── Erscheinen ───────── */
+.rise{animation:rise var(--t-enter) var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+
+/* ───────── Speichern-Leiste: kommt nur, wenn etwas geändert ist; holt aus, bevor sie kommt und geht ───────── */
+.savebar{position:fixed;left:50%;bottom:calc(var(--status) + 18px);z-index:50;display:flex;align-items:center;gap:16px;padding:10px 10px 10px 18px;border:var(--line) solid var(--ink);background:var(--paper);box-shadow:8px 8px 0 var(--orange);
+  transform:translate(-50%,calc(100% + 80px));visibility:hidden;transition:transform var(--t-move) var(--antic-pop),visibility 0s linear var(--t-move),box-shadow var(--t-base)}
+.savebar.is-open{transform:translate(-50%,0);visibility:visible;transition:transform var(--t-move) var(--antic-pop),visibility 0s,box-shadow var(--t-base)}
+.savebar__text{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.savebar__count{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;background:var(--ink);color:var(--paper);font-variant-numeric:tabular-nums}
+.savebar__count.bump{animation:pop var(--t-base) var(--pop)}
+.savebar__done{display:none;align-items:center;gap:8px}
+.savebar__done .material-icons{color:var(--orange)}
+.savebar.is-saved{box-shadow:8px 8px 0 var(--ink)}
+.savebar.is-saved .savebar__text,.savebar.is-saved .button{display:none}
+.savebar.is-saved .savebar__done{display:inline-flex;padding-right:8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+
+/* Geänderte Zeile: oranger Strich wächst am linken Rand */
+.changed-mark{position:relative}
+.changed-mark::before{content:"";position:absolute;left:-18px;top:8px;bottom:8px;width:4px;background:var(--orange);transform:scaleY(0);transform-origin:top;transition:transform var(--t-base) var(--antic-pop)}
+.changed-mark.is-changed::before{transform:scaleY(1)}

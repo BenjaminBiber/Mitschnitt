@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   SETTINGS_TABS, settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, voiceOptions, tabOfPath, serverErrors, isDirty,
-  secretStatusLabel, claudeCheckText,
+  secretStatusLabel, claudeCheckText, changedPaths, minutesText, startTime, nextRuns, tabSummary, telegramPlan,
 } from "../wwwroot/js/settings-form.js";
 
 // Defaults wie contracts/settings.schema.json.
@@ -19,10 +19,27 @@ const defaults = () => ({
 });
 
 test("Reiter wie contracts/ui-contract.md, Unbekanntes wird Allgemein", () => {
-  assert.deepEqual(SETTINGS_TABS.map((t) => t.label), ["Allgemein", "Zeitplan", "Folge", "Claude", "Stimmen", "Zugänge", "Limits", "Über/Updates"]);
+  assert.deepEqual(SETTINGS_TABS.map((t) => t.label), ["Allgemein", "Zeitplan", "Folge", "Claude", "Stimmen", "Zugänge", "Telegram", "Limits", "Über & Updates"]);
   assert.equal(settingsTab(["speech"]), "speech");
   assert.equal(settingsTab([]), "general");
   assert.equal(settingsTab(["quatsch"]), "general");
+});
+
+test("Telegram: Reiter, Kurzfassung, Vorprüfung und was ankommt", () => {
+  assert.equal(tabOfPath("telegram.sendAudio"), "telegram");
+  const d = defaults();
+  assert.equal(tabSummary("telegram", d), "Nicht verbunden");
+  d.telegram = { enabled: true, chatId: 42, chatName: "Ben", sendAudio: true, sendReport: false };
+  assert.equal(tabSummary("telegram", d), "An · Ben");
+  assert.deepEqual(validateSettings(d), []);
+  d.telegram.sendAudio = false;
+  assert.deepEqual(validateSettings(d), [{ path: "telegram.sendAudio", message: "Für Telegram muss Audio oder Bericht gewählt sein." }]);
+
+  assert.deepEqual(telegramPlan(undefined), { connected: false, chat: "nicht verbunden", automatic: false, mode: "–", content: "Audio und Bericht" });
+  assert.deepEqual(telegramPlan({ enabled: false, chatId: 42, chatName: " ", sendReport: false }),
+    { connected: true, chat: "verbunden", automatic: false, mode: "nur auf Wunsch aus der Folge", content: "Audio (ohne Audio der Bericht)" });
+  assert.equal(telegramPlan({ enabled: true, chatId: 1, sendAudio: false }).mode, "nach jedem Lauf");
+  assert.equal(telegramPlan({ chatId: 1, sendAudio: false }).content, "Bericht zum Lesen");
 });
 
 test("setPath ändert nur die Kopie", () => {
@@ -77,9 +94,10 @@ test("Fehler verweisen auf den richtigen Reiter", () => {
   assert.equal(tabOfPath("schedule.days"), "schedule");
   assert.equal(tabOfPath("models.script"), "claude");
   assert.equal(tabOfPath("speech.voiceA"), "speech");
-  assert.equal(tabOfPath("speech.style"), "episode");
+  assert.equal(tabOfPath("speech.style"), "speech");
   assert.equal(tabOfPath("xApi.maxPostsPerRun"), "limits");
   assert.equal(tabOfPath("outputFolder"), "general");
+  assert.equal(tabOfPath("materialMode"), "general");
   assert.equal(tabOfPath("maxTopics"), "episode");
 });
 
@@ -111,4 +129,38 @@ test("voiceOptions: Stimmen des Kontos mit Details, unbekannte ID bleibt wählba
   assert.deepEqual(voiceOptions(voices, " x9 ")[0], { id: "x9", label: "Eigene Voice-ID (x9)" });
   assert.equal(voiceOptions(voices, "").length, 2);
   assert.deepEqual(voiceOptions(null, ""), []);
+});
+
+test("changedPaths nennt geänderte Blätter; Listen zählen als ein Wert", () => {
+  const saved = defaults();
+  assert.deepEqual(changedPaths(saved, structuredClone(saved)), []);
+  const draft = { ...structuredClone(saved), maxTopics: 8, models: { ...saved.models, script: "sonnet" }, schedule: { ...saved.schedule, days: ["Monday"] } };
+  assert.deepEqual(changedPaths(saved, draft).sort(), ["maxTopics", "models.script", "schedule.days"]);
+  assert.deepEqual(changedPaths({ ...saved, outputFolder: null }, { ...saved, outputFolder: "C:\\Podcasts" }), ["outputFolder"]);
+  assert.deepEqual(changedPaths(null, saved), []);
+});
+
+test("Startzeit, Minuten und nächste Läufe aus dem Zeitplan", () => {
+  assert.equal(startTime({ time: "06:00", leadMinutes: 45 }), "05:15");
+  assert.equal(startTime({ time: "00:30", leadMinutes: 60 }), "23:30");
+  assert.equal(startTime({ time: "6 Uhr", leadMinutes: 0 }), null);
+  assert.equal(minutesText(420), "7:00 min");
+  assert.equal(minutesText(75), "1:15 min");
+  // Montag, 14.12.2026, 08:00: Dienstag und Freitag kommen, der Montag ist schon vorbei.
+  const now = new Date(2026, 11, 14, 8, 0);
+  assert.deepEqual(nextRuns({ days: ["Monday", "Tuesday", "Friday"], time: "06:00" }, now, 3),
+    [{ day: "Di", date: "15.12.", time: "06:00" }, { day: "Fr", date: "18.12.", time: "06:00" }, { day: "Mo", date: "21.12.", time: "06:00" }]);
+  assert.deepEqual(nextRuns({ days: [], time: "06:00" }, now), []);
+});
+
+test("Kurzfassung je Bereich für die Navigation", () => {
+  const d = defaults();
+  assert.equal(tabSummary("general", d), "Aktiv · Autostart");
+  assert.equal(tabSummary("schedule", d), "Di, Fr · 06:00");
+  assert.equal(tabSummary("episode", d), "6 Themen · ≤ 7:00 min");
+  assert.equal(tabSummary("claude", d, { claudeOk: true }), "standard · geprüft");
+  assert.equal(tabSummary("speech", d, { providerLabel: "ElevenLabs" }), "ElevenLabs · Lebhaft");
+  assert.equal(tabSummary("access", d, { secrets: [{ isSet: true }, { isSet: false }] }), "1 von 2 hinterlegt");
+  assert.equal(tabSummary("limits", d), "Warnung ab 80 %");
+  assert.equal(tabSummary("about", null, { version: "1.3.0" }), "Version 1.3.0");
 });

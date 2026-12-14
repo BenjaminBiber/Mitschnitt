@@ -1,6 +1,6 @@
 namespace Mitschnitt.Core.Updates;
 
-/// <summary>Zustand für die Oberfläche (Reiter „Über/Updates“).</summary>
+/// <summary>Zustand für die Oberfläche (Bereich „Über &amp; Updates“).</summary>
 /// <param name="Status">Phase des Vorgangs.</param>
 /// <param name="CurrentVersion">Installierte Version.</param>
 /// <param name="AvailableVersion">Gefundene neuere Version, sonst <c>null</c>.</param>

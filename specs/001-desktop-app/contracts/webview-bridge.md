@@ -128,8 +128,8 @@ ein Lauf aus Zeitplan, Tray oder `--run-now` endet in `PRECHECK` mit `BLOCKED`.
 | Typ | Anfrage | Antwort |
 |---|---|---|
 | `settings.get` | – | Objekt im Format von `settings.json` (Enums als Text, z. B. `"Tuesday"`, `"elevenlabs"`) |
-| `settings.save` | vollständiges Objekt wie `settings.get`; fehlende Felder bekommen Defaults | gespeichertes Objekt; `VALIDATION` mit allen Meldungen, eine je Zeile. `onboardingCompleted` bleibt wie gespeichert (setzt nur `onboarding.complete`) |
-| `secrets.status` | – | `{items: [{service, label, hint, isSet}]}` für `elevenlabs`, `x`, `reddit-client-id`, `reddit-client-secret`, `github` – nie ein Wert |
+| `settings.save` | vollständiges Objekt wie `settings.get`; fehlende Felder bekommen Defaults | gespeichertes Objekt; `VALIDATION` mit allen Meldungen, eine je Zeile. `onboardingCompleted` bleibt wie gespeichert (setzt nur `onboarding.complete`), ebenso `telegram.chatId` und `telegram.chatName` (setzen nur `telegram.connect` und `telegram.disconnect`) |
+| `secrets.status` | – | `{items: [{service, label, hint, isSet}]}` für `elevenlabs`, `x`, `reddit-client-id`, `reddit-client-secret`, `github`, `telegram` – nie ein Wert |
 | `secrets.set` | `{service, value}` | `{service, label, hint, isSet}`; unbekannter Dienst, leerer Wert oder Steuerzeichen → `VALIDATION` |
 | `secrets.clear` | `{service}` | wie `secrets.set` |
 | `pronunciations.list` | – | `{items: [{id, term, spoken, enabled}]}` nach Begriff |
@@ -137,6 +137,20 @@ ein Lauf aus Zeitplan, Tray oder `--run-now` endet in `PRECHECK` mit `BLOCKED`.
 | `pronunciations.update` | `{id, term, spoken, enabled?}` (ohne `enabled` bleibt der Schalter) | Eintrag; unbekannte `id` → `NOT_FOUND` |
 | `pronunciations.delete` | `{id}` | `{id}` |
 | `speech.preview` | `{text, speech?}`; `text` ≤ 200 Zeichen, `speech` wie `settings.speech` für ungespeicherte Stimmen | `{audioUrl, provider, credits}`; spricht den Text mit Stimme A und B samt Aussprache-Liste, MP3 unter `media/preview/` (nur die jüngste bleibt). Kein Schlüssel, Limit erreicht oder Dienst lehnt ab → `UNAVAILABLE`; zweite Probe gleichzeitig → `CONFLICT` |
+
+### Nutzdaten Telegram
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `telegram.status` | – | `TelegramStatus` `{tokenSet, connected, chatId?, chatName?, botName?, enabled, sendAudio, sendReport, profile?}` |
+| `telegram.profile` | – | `{botName?, changed, notes}`; setzt Name, Beschreibung, Kurzbeschreibung und – solange der Bot keins hat – das Profilbild. `changed` nennt „Name“, „Beschreibung“, „Bild“; was nicht ging, steht als Satz in `notes`. Kein Token, Token abgelehnt oder Telegram nicht erreichbar → `UNAVAILABLE` |
+| `telegram.connect` | – | `TelegramStatus` mit `botName` und `profile` (wie `telegram.profile`, Fehler dort nur als `notes`); liest über `getUpdates` die jüngste Nachricht aus einem privaten Chat an den Bot und speichert dessen Chat. Kein Token → `UNAVAILABLE`; noch keine Nachricht an den Bot → `NOT_FOUND`; Telegram lehnt ab oder ist nicht erreichbar → `UNAVAILABLE` |
+| `telegram.disconnect` | – | `TelegramStatus`; vergisst den Chat, der Token bleibt |
+| `telegram.test` | – | `TelegramStatus`; schickt eine Testnachricht. Kein Token oder kein Chat → `UNAVAILABLE` |
+| `telegram.sendEpisode` | `{id}` | `{audio, report}` (je gesendet ja/nein); schickt die Folge nach den Schaltern Audio/Bericht, auch wenn die automatische Zustellung aus ist. Unbekannte Folge → `NOT_FOUND`; nicht verbunden oder Fehler beim Senden → `UNAVAILABLE` |
+
+Der Bot-Token liegt als Dienst `telegram` im Schlüsselspeicher (`secrets.set`) und erscheint nie in einer Antwort, einer
+Meldung oder im Log; Fehlermeldungen nennen nur HTTP-Status und die Beschreibung von Telegram.
 
 ## Ereignisse
 

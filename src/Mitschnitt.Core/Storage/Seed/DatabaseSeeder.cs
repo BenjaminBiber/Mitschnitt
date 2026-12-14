@@ -5,7 +5,8 @@ namespace Mitschnitt.Core.Storage.Seed;
 
 /// <summary>
 /// Legt die Startwerte aus <see cref="SeedData"/> beim ersten Start genau einmal an; Kacheln neuer Themenbereiche
-/// trägt er bei bestehenden Installationen einmalig nach. Der Vermerk in
+/// und später hinzugekommene Aussprache (<see cref="SeedData.LaterPronunciations"/>) trägt er bei bestehenden
+/// Installationen einmalig nach. Der Vermerk in
 /// <c>seed_state</c> wird in derselben Transaktion geschrieben wie die Daten; spätere Löschungen oder
 /// Änderungen durch den Nutzer werden deshalb nie überschrieben.
 /// </summary>
@@ -13,6 +14,7 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
 {
     private const string StartValues = "start-values";
     private const string AreaTiles = "area-tiles";
+    private const string LaterPronunciations = "later-pronunciations-1";
 
     private readonly Database _database = database ?? throw new ArgumentNullException(nameof(database));
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -29,23 +31,30 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
             Run(connection, "CREATE TABLE IF NOT EXISTS seed_state (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);");
             if (IsApplied(connection, StartValues))
             {
-                // Bestehende Installation: Kacheln der später hinzugekommenen Bereiche genau einmal nachtragen.
+                // Bestehende Installation: Kacheln der später hinzugekommenen Bereiche und später hinzugekommene
+                // Aussprache genau einmal nachtragen.
+                var changed = false;
                 if (!IsApplied(connection, AreaTiles))
                 {
                     InsertTiles(connection);
                     MarkApplied(connection, AreaTiles);
-                    Run(connection, "COMMIT;");
-                }
-                else
-                {
-                    Run(connection, "ROLLBACK;");
+                    changed = true;
                 }
 
+                if (!IsApplied(connection, LaterPronunciations))
+                {
+                    InsertPronunciations(connection, SeedData.LaterPronunciations);
+                    MarkApplied(connection, LaterPronunciations);
+                    changed = true;
+                }
+
+                Run(connection, changed ? "COMMIT;" : "ROLLBACK;");
                 return false;
             }
 
             InsertTiles(connection);
             MarkApplied(connection, AreaTiles);
+            MarkApplied(connection, LaterPronunciations);
 
             foreach (var source in SeedData.Sources)
             {
@@ -56,14 +65,7 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
                     ("$showcase", source.IsShowcaseSource), ("$enabled", source.Enabled));
             }
 
-            foreach (var pronunciation in SeedData.Pronunciations)
-            {
-                Run(
-                    connection,
-                    "INSERT OR IGNORE INTO pronunciations (term, spoken, enabled) VALUES ($term, $spoken, $enabled);",
-                    ("$term", pronunciation.Term), ("$spoken", pronunciation.Spoken), ("$enabled", pronunciation.Enabled));
-            }
-
+            InsertPronunciations(connection, SeedData.Pronunciations);
             MarkApplied(connection, StartValues);
             Run(connection, "COMMIT;");
             return true;
@@ -93,6 +95,18 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
                 "INSERT OR IGNORE INTO interests (name, description, predefined, selected, weight, area) VALUES ($name, $description, $predefined, $selected, $weight, $area);",
                 ("$name", interest.Name), ("$description", interest.Description), ("$predefined", interest.Predefined),
                 ("$selected", interest.Selected), ("$weight", interest.Weight), ("$area", interest.Area));
+        }
+    }
+
+    /// <summary>Legt fehlende Aussprache an; ein Eintrag mit demselben Begriff bleibt, wie der Nutzer ihn hat.</summary>
+    private static void InsertPronunciations(SqliteConnection connection, IEnumerable<Pronunciation> entries)
+    {
+        foreach (var pronunciation in entries)
+        {
+            Run(
+                connection,
+                "INSERT OR IGNORE INTO pronunciations (term, spoken, enabled) VALUES ($term, $spoken, $enabled);",
+                ("$term", pronunciation.Term), ("$spoken", pronunciation.Spoken), ("$enabled", pronunciation.Enabled));
         }
     }
 

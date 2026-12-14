@@ -28,6 +28,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(1, settings.SchemaVersion);
         Assert.True(settings.Enabled);
         Assert.True(settings.Autostart);
+        Assert.False(settings.MaterialMode);
         Assert.False(settings.OnboardingCompleted);
         Assert.Equal([DayOfWeek.Tuesday, DayOfWeek.Friday], settings.Schedule.Days);
         Assert.Equal("06:00", settings.Schedule.Time);
