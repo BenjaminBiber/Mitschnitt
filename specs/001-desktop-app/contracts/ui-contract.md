@@ -118,7 +118,9 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   Etikett, braunes Band, Metall an Tonkopf, Rollen, Schrauben und Buchse, heller Spieler, orange Play-Taste), einer
   Sonne von vorn links oben mit Schatten der Teile aufeinander, einer berechneten Umgebung, die sich in glänzenden
   Flächen spiegelt, klaren Scheiben in Kassetten- und Klappenfenster und einem weichen Schatten unter dem Spieler.
-  Gehäuse, Platten, Tasten und Tonkopf haben gerundete Kanten, Rundungen sind glatt. Die Tinten-Kanten und Umrisse
+  Gehäuse, Platten, Tasten und Tonkopf haben gerundete Kanten, Rundungen sind glatt. Die Vorderplatte der Kassette ist
+  dort dicker und breit gerundet, das Fenster liegt vertieft, die Scheibe trägt einen Lichtreflex, das Etikett wird
+  nach rechts unten etwas dunkler. Die Tinten-Kanten und Umrisse
   entfallen; Aufdrucke bleiben als Linien (Zeichen der Tasten, Schriftzüge am Spieler, orange Streifen und Ringe,
   Schraubenkreuze). Das Etikett ist ein Aufdruck in Archivo an den Stellen der Strichschrift (Bandnummer, Datum,
   Länge, Art der Folge). Abläufe und Bedienung sind dieselben. Gilt für Standbilder, Deck und Schaustück, nach dem
@@ -133,6 +135,11 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   die Play-Taste ist gedrückt, beim Spulen die Spultaste. Auswerfen: Die Klappe springt auf, die Kassette steigt heraus
   und fliegt als 3D-Körper in ihr Fach zurück; erst dort übernimmt wieder das Standbild. Während eines Flugs liegt die
   Bühne über dem ganzen Fenster, der Spieler steht dabei weiter genau im Deck.
+- Kein Körper geht durch einen anderen: Beim Auswerfen ist die Klappe offen, bevor die Kassette den Rand des Schachts
+  erreicht; sie steigt gerade aus der Klappe und geht erst zur Seite, wenn ihre Unterkante über der Klappe ist. Beim
+  Einlegen kommt sie im hohen Bogen von oben über der Klappe an. Beim Wechsel fliegt die neue Kassette näher an der
+  Kamera über die ausgeworfene hinweg, und nur der Auswurf bewegt die Klappe. Die Ebene der Liste liegt vor dem
+  Spieler: Liegt ein Fach im Fenster dort, wo der Spieler steht, fliegt die Kassette vor ihm vorbei.
 - Bedienung: Die fünf Tasten am Spieler (Zurückspulen, Abspielen/Pause, Vorspulen, Tempo, Auswerfen) sind die Tasten des
   Decks; Spultasten wirken, solange sie gehalten werden, das Tempo steht unter seiner Taste. Die Tastenreihe unter dem
   Spieler ist mit 3D unsichtbar und bleibt für Tastatur und Vorleser erhalten; die Taste mit Tastaturfokus trägt am

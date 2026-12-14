@@ -40,6 +40,23 @@ const MAT = {
 const LEADER = solid({ vertexColors: false, color: linear(ORANGE), roughness: 0.5 });   // Vorspannband
 /* Klare Scheibe: lässt alles durch und legt nur ihre Spiegelung darüber (ohne Wandlung nach sRGB, sonst läge ein Schleier auf dem Bild). */
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+/** Lichtreflex auf der Scheibe der Kassette: zwei schräge helle Streifen. */
+function streaks() {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 96;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.transform(1, 0, -0.55, 1, 0, 0);
+  for (const [x, w, a] of [[70, 34, 0.9], [118, 10, 0.55]]) {
+    const band = ctx.createLinearGradient(x, 0, x + w, 0);
+    band.addColorStop(0, "rgba(255,255,255,0)"); band.addColorStop(0.5, "rgba(255,255,255," + a + ")"); band.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = band;
+    ctx.fillRect(x, 0, w, 96);
+  }
+  return new THREE.CanvasTexture(c);
+}
+const SHINE = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: 0.13, emissiveMap: streaks(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 /** Weicher Fleck unter dem Spieler: der Schatten, mit dem er auf dem Papier steht. */
 function contactShadow(width, depth) {
   const c = document.createElement("canvas");
@@ -273,7 +290,7 @@ const T = (x = 0, y = 0, z = 0, rz = 0) => new THREE.Matrix4().makeRotationZ(rz)
 const spoke = (angle, radius, z = 0) => new THREE.Matrix4().makeRotationZ(angle).multiply(new THREE.Matrix4().makeTranslation(0, radius, z));
 const ext = (shape, depth, seg = 24) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: seg });
 /** Wie ext(), aber mit gerundeter Kante b vorn und hinten; Umriss und Dicke bleiben gleich. Für die Material-Ansicht. */
-const extR = (shape, depth, b = 0.3, seg = 24) => new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 3, curveSegments: seg }).translate(0, 0, b);
+const extR = (shape, depth, b = 0.3, seg = 24) => new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 4, curveSegments: seg }).translate(0, 0, b);
 /** Quader mit rundum gerundeten Kanten, Mitte im Ursprung. Für die Material-Ansicht. */
 const boxR = (w, h, d, r = 0.7) => extR(rrm(new THREE.Shape(), -w / 2, -h / 2, w / 2, h / 2, r), d, r * 0.7, 6).translate(0, 0, -d / 2);
 const cyl = (r, h, seg = 32) => new THREE.CylinderGeometry(r, r, h, seg).rotateX(Math.PI / 2);   // Achse entlang z
@@ -307,6 +324,10 @@ function paintLabel(canvas, info) {
   const ctx = canvas.getContext("2d"), ink = "#1b1714";
   ctx.setTransform(canvas.width / 640, 0, 0, canvas.height / 400, 0, 0);
   ctx.fillStyle = TONE.label;
+  ctx.fillRect(0, 0, 640, 400);
+  const shade = ctx.createLinearGradient(36, 20, 604, 304);   // Licht von links oben: das Papier wird nach rechts unten etwas dunkler
+  shade.addColorStop(0, "rgba(255,255,255,.3)"); shade.addColorStop(0.45, "rgba(255,255,255,0)"); shade.addColorStop(1, "rgba(80,52,24,.2)");
+  ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 640, 400);
   const say = (text, x, y, cap, align = "left", weight = 700) => { // cap: Höhe der Großbuchstaben
     ctx.font = weight + " " + cap / 0.69 + "px Archivo, sans-serif";
@@ -358,12 +379,13 @@ function makeCassette(lm = LM) {
   const k = new Kit(lm).tone(TONE.shell, "gloss"), zt = 6.37;
   // Schale: Vorder- und Rückplatte, Rand dazwischen, Etikett, Kopfsteg auf beiden Seiten
   const front = () => holed(body(), [win(), ...ports()]), back = () => holed(body(), [circ(194, 176, 30), circ(446, 176, 30)]);
-  k.add(ext(front(), 1.2), T(0, 0, 4.8), "mid", 28, extR(front(), 1.2));
-  k.add(ext(back(), 1.2), T(0, 0, -6), "mid", 28, extR(back(), 1.2));
+  // Material-Ansicht: Die Vorderplatte ist dicker und hat eine breite Rundung; so liegt das Fenster tiefer und die Kante fängt Licht.
+  k.add(ext(front(), 1.2), T(0, 0, 4.8), "mid", 28, extR(front(), 2.3, 1.1).translate(0, 0, -1.1));
+  k.add(ext(back(), 1.2), T(0, 0, -6), "mid", 28, extR(back(), 1.2, 0.55));
   k.add(ext(holed(body(), [rr(new THREE.Path(), 11, 11, 618, 378, 14)]), 9.6), T(0, 0, -4.8), "fine");
   k.loop(outline, 6, "heavy").loop(outline, -6, "heavy").loop(outline, 0, "fine");
   k.tone(TONE.label, "matte").add(ext(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 0.35), T(0, 0, 6)).tone(TONE.shell, "gloss");
-  for (const z of [6, -7.3]) k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, z), "mid", 28, extR(holed(trap(), ports()), 1.3, 0.25));
+  for (const z of [6, -7.3]) k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, z), "mid", 28, extR(holed(trap(), ports()), 1.3, 0.5));
   k.tone(TONE.metal, "metal");
   for (const x of [72, 568]) k.add(cyl(16 * S, 0.5), T(X(x), Y(350), 6.25)).add(cyl(8.5 * S, 0.9), T(X(x), Y(350), 6.45)).add(cyl(16 * S, 7), T(X(x), Y(350), 0), "fine");
   for (const [x, y, z] of [[26, 26, 6], [614, 26, 6], [26, 374, 6], [614, 374, 6], [320, 338, 7.3]]) {
@@ -382,7 +404,8 @@ function makeCassette(lm = LM) {
   k.add(box((568 - 72) * S, 0.14, 3.8), T(0, Y(366), 0), "fine").tone("#7a5a3c", "matte").add(box(34 * S, 8 * S, 3), T(0, Y(380), 0), "fine");   // Bandlauf unten, Andruckfilz
   const tag = flatOnly(new THREE.Mesh(new THREE.PlaneGeometry(10 * S, 10 * S), M.orange));
   tag.position.set(X(508), Y(45), 6.53);
-  const pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(rr(new THREE.Shape(), 132, 112, 376, 128, 14), 12), GLASS));   // Scheibe im Fenster
+  const pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(rr(new THREE.Shape(), 132, 112, 376, 128, 14), 12), SHINE));   // Scheibe im Fenster, mit Lichtreflex
+  for (let i = 0, at = pane.geometry.attributes.position, uv = pane.geometry.attributes.uv; i < at.count; i++) uv.setXY(i, (at.getX(i) / S + 320 - 132) / 376, (at.getY(i) / S + 200 - 160) / 128);
   pane.position.z = 5.4;
   // Etikett als Aufdruck (Material-Ansicht): ein Bild in den Maßen der Zeichnung, 2 Pixel je Einheit
   const art = document.createElement("canvas");
@@ -603,6 +626,9 @@ const CLOSE = { yaw: 0, pitch: 0.02, zoom: 0.66, x: 0, y: CY };   // zusammengek
 const SHOT_KEYS = ["yaw", "pitch", "zoom", "x", "y"];
 const SNAP_W = 960, SNAP_H = 600, SNAP_MM = 101.2;                // Standbild: Breite in Pixeln und in Millimetern
 const SHOW_FOV = 11, SHOW_PAD = 1.2, SHOW_YAW = 0.42, SHOW_PITCH = 0.3;   // Schaustück: Brennweite, Rand um das Standbild, größte Neigung
+const RISE_IN = RISE + 30;                                        // so hoch über dem Schachtboden kommt die Kassette beim Einlegen an: frei über Klappe und Tasten
+const LIST_Z = 60;                                                // Abstand der Listen-Ebene vor der Front des Spielers
+const LANE = 70;                                                  // so viel näher zur Kamera fliegt die neue Kassette beim Wechsel
 const FLAT = 0.05;                                                // Dicke der Kassette beim Abheben und Landen in der Liste
 const thick = (x) => { const c = clamp(x, 0, 1); return FLAT + (1 - FLAT) * c * c * (3 - 2 * c); };
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -795,7 +821,8 @@ export function createTape3d() {
   /** Lage einer Kassette, die flach zur Kamera genau das Rechteck rect im Fenster füllt (wie ihr Standbild in der Liste). */
   function poseAt(rect) {
     player.group.updateMatrixWorld(true);
-    const depth = new THREE.Vector3(0, CY, 0).applyMatrix4(player.group.matrixWorld).project(camera).z;
+    // Die Ebene der Liste liegt vor dem Spieler samt offener Klappe: Liegt ein Fach im Fenster dort, wo der Spieler steht, fliegt die Kassette vor ihm vorbei und landet vor ihm, nicht in ihm.
+    const depth = new THREE.Vector3(0, CY, LIST_Z).applyMatrix4(player.group.matrixWorld).project(camera).z;
     const at = (x, y) => new THREE.Vector3((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, depth).unproject(camera);
     const centre = at(rect.left + rect.width / 2, rect.top + rect.height / 2), edge = at(rect.left + rect.width, rect.top + rect.height / 2);
     return { pos: centre, quat: camera.quaternion.clone(), scale: (centre.distanceTo(edge) * 2) / SNAP_MM };
@@ -811,10 +838,10 @@ export function createTape3d() {
     return pose;
   }
   /** Flugbahn von a nach b: im Bogen zur Kamera hin, dabei leicht gedreht (turn = 1 oder −1). */
-  function place(model, a, b, e, arc, turn, depth) {
+  function place(model, a, b, e, arc, turn, depth, lane = 0, hop = 7) {
     const group = model.group;
-    group.position.lerpVectors(a.pos, b.pos, e).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), -20 * arc);
-    group.position.y += 7 * arc;
+    group.position.lerpVectors(a.pos, b.pos, e).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), -(20 + lane) * arc);
+    group.position.y += hop * arc;
     group.quaternion.slerpQuaternions(a.quat, b.quat, e);
     group.rotateY(turn * 0.55 * arc);
     group.rotateZ(-turn * 0.09 * arc);
@@ -963,8 +990,9 @@ export function createTape3d() {
       scene.add(group);
       group.visible = true;
       const door0 = player.door.rotation.x;
-      tween(480, alive, (e, t) => { player.door.rotation.x = door0 + (OPEN - door0) * (1 - Math.exp(-6 * t) * Math.cos(9 * t)); });   // Klappe federt auf
-      const end = doorPose(RISE, true);
+      // Klappe federt auf. Beim Wechsel öffnet sie schon der Auswurf: Zwei Bewegungen an einer Klappe würden sie gegen die Kassette darin verschieben.
+      if (!pendingOut) tween(480, alive, (e, t) => { player.door.rotation.x = door0 + (OPEN - door0) * (1 - Math.exp(-6 * t) * Math.cos(9 * t)); });
+      const end = doorPose(RISE_IN, true);
       // Die Kassette zielt von Anfang an auf den Endplatz der Klappe; der Spieler fährt mit dem Beitrag darunter. Sonst flöge sie ihm erst nach rechts entgegen.
       const goal = () => {
         const dx = drift?.() ?? 0;
@@ -974,16 +1002,17 @@ export function createTape3d() {
         return { pos: v.unproject(camera), quat: end.quat, scale: 1 };
       };
       frame();
+      const lane = pendingOut ? LANE : 0;      // beim Wechsel fliegt sie über die ausgeworfene Kassette hinweg statt durch sie hindurch
       place(tape, poseAt(from), goal(), 0, 0, 1, FLAT);
       paint();                                  // sofort, damit die Kassette ihr Standbild in der Reihe ohne Lücke ablöst
-      if (!await tween(ms, alive, (e, t) => place(tape, poseAt(from), goal(), e, Math.sin(Math.PI * t), 1, thick(t / 0.5)))) return;   // gewinnt im Flug ihre Dicke
-      seat(RISE);
+      if (!await tween(ms, alive, (e, t) => place(tape, poseAt(from), goal(), e, Math.sin(Math.PI * t), 1, thick(t / 0.5), lane, 30))) return;   // gewinnt im Flug ihre Dicke; kommt im hohen Bogen von oben an, nicht seitlich durch die Klappe
+      seat(RISE_IN);
       player.door.rotation.x = OPEN;
       entry.done = true;
       landed?.();
-      if (!await tween(540, alive, (e, t) => {
+      if (!await tween(600, alive, (e, t) => {
         const u = Math.min(1, t / 0.8);
-        group.position.y = REST_Y + RISE * (1 - u * u) + (t > 0.8 ? 1.5 * Math.sin((Math.PI * (t - 0.8)) / 0.2) : 0);   // fällt und setzt unten kurz auf
+        group.position.y = REST_Y + RISE_IN * (1 - u * u) + (t > 0.8 ? 1.5 * Math.sin((Math.PI * (t - 0.8)) / 0.2) : 0);   // fällt und setzt unten kurz auf
       })) return;
       shot = SHOTS.rest;
       if (!await tween(400, alive, (e, t) => { player.door.rotation.x = OPEN * (1 - t * t); })) return;                // Klappe fällt zu
@@ -1029,13 +1058,14 @@ export function createTape3d() {
       frame();
       lift(0);
       paint();
-      // Eine durchgehende Bewegung: Noch während die Kassette aus der Klappe steigt, geht sie in den Flug über; sie landet flach.
+      // Eine durchgehende Bewegung: Die Klappe ist offen, bevor die Kassette den Rand des Schachts erreicht; sie steigt gerade aus der
+      // Klappe und steigt weiter, während der Flug übernimmt. Zur Seite geht es erst, wenn ihre Unterkante über der Klappe ist.
       const ease = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
       if (!await tween(ms + 180, alive, (e, t) => {
-        player.door.rotation.x = door0 + (OPEN - door0) * ease(t / 0.22);
-        const f = clamp((t - 0.16) / 0.84, 0, 1), start = doorPose(RISE * ease(t / 0.36), false), now = hostRect();
-        if (home && now) { // Fährt der Beitrag weg, löst sich die Kassette vom Spieler: Ihr Startpunkt bleibt im Fenster stehen, statt mitzufahren.
-          const w = ease(t / 0.3), v = start.pos.project(camera);
+        player.door.rotation.x = door0 + (OPEN - door0) * ease(t / 0.14);
+        const f = clamp((t - 0.31) / 0.69, 0, 1), start = doorPose(RISE * 1.5 * ease((t - 0.04) / 0.42), false), now = hostRect();
+        if (home && now) { // Fährt der Beitrag weg, löst sich die Kassette vom Spieler, sobald sie aus der Klappe ist: Ihr Startpunkt kehrt an seinen Platz im Fenster zurück, statt mitzufahren.
+          const w = ease((t - 0.31) / 0.3), v = start.pos.project(camera);
           v.x -= (((now.left - home.left) / window.innerWidth) * 2) * w;
           v.y += (((now.top - home.top) / window.innerHeight) * 2) * w;
           v.unproject(camera);
