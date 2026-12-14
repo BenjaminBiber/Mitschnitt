@@ -6,6 +6,40 @@ export function splitInterests(list) {
   return { tiles: items.filter((item) => item.predefined), own: items.filter((item) => !item.predefined) };
 }
 
+/**
+ * Kacheln je Themenbereich: [{ key, name, description, packTotal, packMissing, tiles, selected }] in der Reihenfolge der
+ * Bereiche. Kacheln ohne bekannten Bereich landen in einer Gruppe „Weitere“ (key null) am Ende. Ohne Bereiche: [].
+ */
+export function groupByArea(list) {
+  const areas = Array.isArray(list?.areas) ? list.areas : [];
+  if (areas.length === 0) return [];
+  const { tiles } = splitInterests(list);
+  const known = new Set(areas.map((area) => area.key));
+  const groups = areas.map((area) => {
+    const own = tiles.filter((item) => item.area === area.key);
+    return { ...area, tiles: own, selected: own.filter((item) => item.selected).length };
+  });
+  const rest = tiles.filter((item) => !known.has(item.area));
+  if (rest.length > 0) {
+    groups.push({ key: null, name: "Weitere", description: null, packTotal: 0, packMissing: 0, tiles: rest, selected: rest.filter((item) => item.selected).length });
+  }
+  return groups;
+}
+
+/** Name des Bereichs zu einem Schlüssel oder null. */
+export function areaName(list, key) {
+  const areas = Array.isArray(list?.areas) ? list.areas : [];
+  return areas.find((area) => area.key === key)?.name ?? null;
+}
+
+/** Beschriftung des Knopfs für das Quellen-Paket eines Bereichs; null, wenn der Bereich kein Paket hat. */
+export function packLabel(area) {
+  const total = Number(area?.packTotal ?? 0), missing = Number(area?.packMissing ?? 0);
+  if (total <= 0) return null;
+  if (missing <= 0) return "Quellen-Paket vollständig";
+  return missing === total ? `Quellen-Paket hinzufügen (${total})` : `Quellen-Paket ergänzen (${missing} neu)`;
+}
+
 /** „n von m ausgewählt“. */
 export function selectionLabel(list) {
   const items = Array.isArray(list?.items) ? list.items : [];

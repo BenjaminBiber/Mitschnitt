@@ -1,7 +1,7 @@
-// Themen: Kacheln an/aus, Gewicht als Anzeige; eigene Themen anlegen und bearbeiten im Dialog, löschen in der Liste.
+// Themen: Kacheln je Themenbereich an/aus, Quellen-Paket je Bereich, Gewicht als Anzeige; eigene Themen anlegen und bearbeiten im Dialog, löschen in der Liste.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { dialogField, openDialog } from "../dialog.js";
-import { selectionLabel, splitInterests, weightLabel } from "../interest-format.js";
+import { areaName, groupByArea, packLabel, selectionLabel, splitInterests, weightLabel } from "../interest-format.js";
 
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 300;
@@ -23,21 +23,43 @@ export const interestsView = {
       return loadingState("Lade Themen …");
     }
     const { tiles, own } = splitInterests(list);
-    const add = () => openInterestDialog(ctx, null);
+    const groups = groupByArea(list);
+    const add = () => openInterestDialog(ctx, null, list);
     return el("div", { class: "interests" },
       pageBar("Das Gewicht zeigt, wie stark ein Thema bei der Auswahl zählt; es ändert sich mit deinen 👍/👎 nach den Folgen.",
         [selectionLabel(list), `${own.length} ${own.length === 1 ? "eigenes" : "eigene"}`],
         el("button", { class: "button", type: "button", "data-action": "interest-add", onclick: add }, icon("add"), "Eigenes Thema")),
-      el("section", { class: "section" }, el("h3", {}, "Themenkacheln"),
-        tiles.length > 0
-          ? el("div", { class: "interest-tiles" }, tiles.map((item) => tile(item, ctx)))
-          : el("p", { class: "muted" }, "Keine vorgegebenen Themen vorhanden.")),
+      groups.length > 0
+        ? groups.map((group) => areaSection(group, ctx))
+        : el("section", { class: "section" }, el("h3", {}, "Themenkacheln"),
+          tiles.length > 0
+            ? el("div", { class: "interest-tiles" }, tiles.map((item) => tile(item, ctx)))
+            : el("p", { class: "muted" }, "Keine vorgegebenen Themen vorhanden.")),
       el("section", { class: "section" }, el("h3", {}, "Eigene Themen"),
         own.length > 0
-          ? el("ul", { class: "interest-list" }, own.map((item) => ownRow(item, ctx)))
+          ? el("ul", { class: "interest-list" }, own.map((item) => ownRow(item, ctx, list)))
           : emptyState("Noch keine eigenen Themen – lege eins an.", { label: "Eigenes Thema", run: add })));
   },
 };
+
+/** Ein Themenbereich: Kopf mit Beschreibung, Auswahlstand und Quellen-Paket, darunter seine Kacheln. */
+function areaSection(group, ctx) {
+  const label = packLabel(group);
+  const complete = Number(group.packMissing ?? 0) <= 0;
+  return el("section", { class: "section interest-area", "data-area": group.key ?? "" },
+    el("div", { class: "interest-area__head" },
+      el("div", { class: "interest-area__text" },
+        el("h3", {}, group.name, el("span", { class: "muted" }, ` · ${group.selected} von ${group.tiles.length}`)),
+        group.description ? el("p", { class: "muted" }, group.description) : null),
+      label === null ? null : el("button", {
+        class: "button button--secondary", type: "button", disabled: complete, "data-area-pack": group.key,
+        title: complete ? "Alle empfohlenen Quellen dieses Bereichs sind eingetragen." : "Trägt die empfohlenen Quellen dieses Bereichs unter Quellen ein.",
+        onclick: () => ctx.actions.addSourcePack(group),
+      }, icon(complete ? "check" : "playlist_add"), label)),
+    group.tiles.length > 0
+      ? el("div", { class: "interest-tiles" }, group.tiles.map((item) => tile(item, ctx)))
+      : el("p", { class: "muted" }, "Keine vorgegebenen Themen in diesem Bereich."));
+}
 
 /** Schalter an/aus; nach der Änderung bekommt er den Fokus zurück, weil die Ansicht neu gezeichnet wird. */
 function toggleButton(item, ctx, className, ...children) {
@@ -69,33 +91,46 @@ function tile(item, ctx) {
     weightBar(item));
 }
 
-function ownRow(item, ctx) {
+function ownRow(item, ctx, list) {
+  const area = areaName(list, item.area);
   return el("li", { class: "interest-row" },
     toggleButton(item, ctx, `interest-row__toggle${item.selected ? " interest-row__toggle--on" : ""}`),
     el("div", { class: "interest-row__body" },
-      el("div", { class: "interest-row__title" }, el("strong", {}, item.name), item.selected ? null : badge({ label: "Aus", kind: "muted" })),
+      el("div", { class: "interest-row__title" }, el("strong", {}, item.name),
+        area ? badge({ label: area, kind: "accent" }) : null, item.selected ? null : badge({ label: "Aus", kind: "muted" })),
       item.description ? el("p", { class: "muted" }, item.description) : null,
       weightBar(item)),
     el("div", { class: "interest-row__actions" },
       el("button", {
         class: "button button--secondary", type: "button", "aria-label": `${item.name} bearbeiten`, "data-interest-edit": item.id,
-        onclick: () => openInterestDialog(ctx, item),
+        onclick: () => openInterestDialog(ctx, item, list),
       }, icon("edit"), "Bearbeiten"),
       el("button", { class: "button button--danger", type: "button", "aria-label": `${item.name} löschen`, onclick: () => ctx.actions.deleteInterest(item) },
         icon("delete"), "Löschen")));
 }
 
 /** Dialog zum Anlegen (item null) oder Bearbeiten eines eigenen Themas. */
-function openInterestDialog(ctx, item) {
+function openInterestDialog(ctx, item, list) {
+  const areas = Array.isArray(list?.areas) ? list.areas : [];
+  const area = el("select", { id: "interest-area", class: "field__input", name: "area" },
+    el("option", { value: "" }, "Ohne Bereich"),
+    areas.map((entry) => el("option", { value: entry.key, selected: entry.key === item?.area }, entry.name)));
   const name = el("input", { id: "interest-name", class: "field__input", type: "text", maxlength: NAME_MAX, value: item?.name ?? "", autocomplete: "off" });
   const description = el("textarea", { id: "interest-description", class: "field__input", rows: 3, maxlength: DESCRIPTION_MAX }, item?.description ?? "");
   return openDialog({
     area: "Themen", title: item ? "Thema bearbeiten" : "Eigenes Thema anlegen",
     intro: item ? null : "Ein eigenes Thema ist Freitext. Es zählt bei der Auswahl wie eine Kachel und startet mit Gewicht 1,0.",
-    body: [dialogField("interest-name", "Name", name), dialogField("interest-description", "Beschreibung (optional)", description)],
+    body: [
+      dialogField("interest-name", "Name", name),
+      areas.length > 0 ? dialogField("interest-area", "Themenbereich (bestimmt den Blickwinkel der Folge)", area) : null,
+      dialogField("interest-description", "Beschreibung (optional)", description),
+    ],
     submitIcon: "check", submitLabel: "Speichern", focus: name,
     returnFocus: item ? `[data-interest-edit="${item.id}"]` : "[data-action=interest-add]",
     onSubmit: () => (String(name.value ?? "").trim() === "" ? "Bitte einen Namen angeben."
-      : ctx.actions.saveInterest({ id: item?.id ?? null, name: name.value, description: description.value })),
+      : ctx.actions.saveInterest({
+        id: item?.id ?? null, name: name.value, description: description.value,
+        ...(areas.length > 0 ? { area: area.value || null } : {}),
+      })),
   });
 }

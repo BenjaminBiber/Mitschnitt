@@ -1,4 +1,5 @@
 using Mitschnitt.Core.Bridge;
+using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Storage.Repositories;
 
 namespace Mitschnitt.Core.Sources;
@@ -78,6 +79,33 @@ public sealed class SourceCatalog(SourceRepository sources, FindingRepository fi
             throw NotFound();
         }
     }
+
+    /// <summary>Wie viele Quellen des Pakets von <paramref name="area"/> es gibt und wie viele davon noch fehlen.</summary>
+    public (int Total, int Missing) PackState(TopicArea area)
+    {
+        ArgumentNullException.ThrowIfNull(area);
+        var existing = _sources.List();
+        return (area.Sources.Count, area.Sources.Count(s => !Exists(existing, s)));
+    }
+
+    /// <summary>Legt die noch fehlenden Quellen aus dem Paket eines Themenbereichs an (eingeschaltet) und gibt ihre Zahl zurück.</summary>
+    /// <exception cref="BridgeException"><c>VALIDATION</c>, wenn es den Bereich nicht gibt.</exception>
+    public int AddPack(string? areaKey)
+    {
+        var area = TopicAreas.Find(areaKey) ?? throw new BridgeException(BridgeErrorCodes.Validation, "Diesen Themenbereich gibt es nicht.");
+        var existing = _sources.List();
+        var added = 0;
+        foreach (var source in area.Sources.Where(s => !Exists(existing, s)))
+        {
+            _sources.Add(source with { Enabled = true });
+            added++;
+        }
+
+        return added;
+    }
+
+    private static bool Exists(IReadOnlyList<Source> existing, Source candidate) =>
+        existing.Any(s => s.Type == candidate.Type && string.Equals(s.Value, candidate.Value, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Üblicher Abrufweg eines Typs (spec.md › FR-001a, FR-002).</summary>
     public static FetchPath DefaultFetchPath(SourceType type) =>

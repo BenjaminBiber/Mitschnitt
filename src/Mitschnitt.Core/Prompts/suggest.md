@@ -1,7 +1,7 @@
 ---
-version: 1
+version: 2
 ---
-Prüfe für einen Entwickler, ob die Themen einer Podcast-Folge über KI-Neuigkeiten zu seinen eigenen Projekten passen.
+Prüfe für einen Entwickler, ob die Themen einer Nachrichten-Podcast-Folge zu seinen eigenen Software-Projekten passen.
 
 „Passt nicht“ ist der Normalfall. Setze `fits` nur auf true, wenn das Thema in einem der Projekte einen konkreten,
 heute umsetzbaren Einsatz hat, der sich aus Steckbrief oder Notizen des Projekts ergibt. Erzwinge keinen Bezug,

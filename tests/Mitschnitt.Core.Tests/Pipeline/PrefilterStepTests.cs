@@ -158,7 +158,8 @@ public sealed class PrefilterStepTests : TempDatabase
     public async Task PromptContainsInterestsRatingsAndCoveredTopics()
     {
         var interests = new InterestRepository(Database);
-        var selected = interests.Add(new Interest { Name = "MCP-Server", Selected = true, Weight = 1.3 });
+        var selected = interests.Add(new Interest { Name = "MCP-Server", Selected = true, Weight = 1.3, Area = "ki" });
+        interests.Add(new Interest { Name = "Landtechnik", Selected = true, Area = "agrar" });
         var deselected = interests.Add(new Interest { Name = "Bild-KI", Selected = false });
         var oldRun = Runs.Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-80), StartedAt = T0.AddDays(-70) });
         Runs.SetStatus(oldRun, RunStatus.Succeeded, T0.AddDays(-70));
@@ -175,6 +176,10 @@ public sealed class PrefilterStepTests : TempDatabase
         var prompt = _runner.Requests.Single().Prompt;
         Assert.Contains($"{selected}: MCP-Server – Gewicht 1.3", prompt);
         Assert.Contains($"{deselected}: Bild-KI – abgewählt", prompt);
+        Assert.Contains("- Bereich KI: ", prompt);
+        Assert.Contains("- Bereich Landwirtschaft: ", prompt);
+        Assert.Contains("Gewählte Themen: Landtechnik.", prompt);
+        Assert.DoesNotContain("KI-Podcast", prompt);
         Assert.Contains("hoch: Frisches Thema", prompt);
         Assert.Contains($"{recentTopic.CandidateId}: Frisches Thema", prompt);
         Assert.DoesNotContain("Altes Thema", prompt);

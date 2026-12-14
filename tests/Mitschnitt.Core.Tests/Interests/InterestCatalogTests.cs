@@ -148,4 +148,18 @@ public sealed class InterestCatalogTests : TempDatabase
         Assert.Equal(BridgeErrorCodes.NotFound, Assert.Throws<BridgeException>(() => _catalog.Delete(99)).Code);
         Assert.Equal(BridgeErrorCodes.NotFound, Assert.Throws<BridgeException>(() => _catalog.SetSelected(99, true)).Code);
     }
+
+    [Fact]
+    public void Eigenes_Thema_kann_einem_Bereich_zugeordnet_und_umgehaengt_werden()
+    {
+        var own = _catalog.Add("Kartoffelroder", null, " AGRAR ");
+        Assert.Equal("agrar", own.Area);
+        Assert.Equal("agrar", _repository.Get(own.Id)!.Area);
+
+        Assert.Equal("tech", _catalog.Update(own.Id, "Kartoffelroder", null, "tech").Area);
+        Assert.Null(_catalog.Update(own.Id, "Kartoffelroder", null, "").Area);
+
+        var error = Assert.Throws<BridgeException>(() => _catalog.Add("Fußball", null, "sport"));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
 }

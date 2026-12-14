@@ -1,7 +1,10 @@
 ---
-version: 1
+version: 2
 ---
-Analysiere das folgende Thema für einen privaten deutschen KI-Podcast eines Entwicklers anhand der Originalquellen.
+Analysiere das folgende Thema für einen privaten deutschen Nachrichten-Podcast anhand der Originalquellen.
+
+Hörerprofil:
+{{profile}}
 
 Thema: {{title}}{{tip}}
 
@@ -10,7 +13,7 @@ Fundstellen:
 
 Lies die Originalquellen nach; nutze dafür höchstens 6 Web-Aufrufe (Websuche und Abruf zusammen).
 Liefere:
-- `summary`: 3–6 Sätze, worum es geht und warum es für Entwickler interessant ist.
+- `summary`: 3–6 Sätze, worum es geht und warum es für diesen Hörer interessant ist.
 - `facts`: die Kernaussagen, jede mit der `sourceUrl`, die sie belegt. Nimm nur Aussagen auf, die du in
   einer Quelle gelesen hast; erfinde keine URLs.
 - `openQuestions`: was die Quellen offen lassen.

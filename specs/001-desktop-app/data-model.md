@@ -67,6 +67,7 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 | predefined | bool | Seed-Kacheln |
 | selected | bool | Ersteinrichtung: mind. 3 |
 | weight | real | 0,2–2,0, Start 1,0 |
+| area | text? | Themenbereich: `ki`, `tech`, `agrar` (Katalog `TopicAreas`) oder null; bestimmt das Hörerprofil der Prompts |
 
 ### `ratings` – Bewertung
 | Feld | Typ | Regeln |

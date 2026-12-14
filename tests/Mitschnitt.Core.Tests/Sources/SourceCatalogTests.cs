@@ -1,4 +1,5 @@
 using Mitschnitt.Core.Bridge;
+using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
 using Mitschnitt.Core.Tests.Storage;
@@ -123,4 +124,24 @@ public sealed class SourceCatalogTests : TempDatabase
     {
         SourceId = sourceId, ExternalId = externalId, Url = "https://x/" + externalId, Title = "t", Text = "", FetchPath = path, FirstSeenAt = seen,
     };
+
+    [Fact]
+    public void Quellen_Paket_legt_nur_Fehlendes_an_und_meldet_den_Stand()
+    {
+        var area = TopicAreas.Find(TopicAreas.Agrar)!;
+        _catalog.Add("REDDIT", new SourceInput("Farming", "Mein Name"));
+        Assert.Equal((area.Sources.Count, area.Sources.Count - 1), _catalog.PackState(area));
+
+        Assert.Equal(area.Sources.Count - 1, _catalog.AddPack("agrar"));
+
+        Assert.Equal((area.Sources.Count, 0), _catalog.PackState(area));
+        Assert.Equal(0, _catalog.AddPack("agrar"));
+        var all = _sources.List();
+        Assert.Equal(area.Sources.Count, all.Count);
+        Assert.All(all, s => Assert.True(s.Enabled));
+        Assert.Equal("Mein Name", all.Single(s => s.Type == SourceType.Reddit && s.Value == "Farming").Label);
+
+        var error = Assert.Throws<BridgeException>(() => _catalog.AddPack("sport"));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+    }
 }

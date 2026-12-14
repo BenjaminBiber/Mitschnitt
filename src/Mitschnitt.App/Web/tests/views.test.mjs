@@ -498,6 +498,45 @@ test("Themen: Kacheln mit Zustand, Gewicht und Umschalten", () => {
   assert.deepEqual(calls, [["toggle", 2, true], ["toggle", 1, false]]);
 });
 
+test("Themen: Bereiche mit Kacheln, Quellen-Paket und Bereichswahl im Dialog", async () => {
+  const { calls, ctx: c } = interestCtx();
+  c.actions.addSourcePack = (area) => calls.push(["pack", area.key]);
+  const areas = [
+    { key: "ki", name: "KI", description: "Modelle und Agenten", packTotal: 21, packMissing: 0 },
+    { key: "agrar", name: "Landwirtschaft", description: "Hof und Feld", packTotal: 6, packMissing: 6 },
+  ];
+  const items = [
+    { ...interestItems[0], area: "ki" }, { ...interestItems[1], area: "ki" },
+    { id: 4, name: "Landtechnik", description: "Traktoren", predefined: true, selected: true, weight: 1, area: "agrar" },
+    { ...interestItems[2], area: "agrar" },
+  ];
+  const node = interestsView.render(interestState({ interests: ready({ items, areas }) }), c);
+  const sections = node.querySelectorAll("section").filter((s) => "data-area" in s.attributes);
+  assert.deepEqual(sections.map((s) => s.attributes["data-area"]), ["ki", "agrar"]);
+  assert.match(sections[0].textContent, /KI · 1 von 2/);
+  assert.match(sections[1].textContent, /Landwirtschaft · 1 von 1/);
+  assert.match(sections[1].textContent, /Hof und Feld/);
+  assert.equal(sections[0].querySelectorAll("button[role=switch]").length, 2);
+  const [kiPack, agrarPack] = node.querySelectorAll("button").filter((b) => "data-area-pack" in b.attributes);
+  assert.match(kiPack.textContent, /Quellen-Paket vollständig/);
+  assert.ok("disabled" in kiPack.attributes);
+  assert.ok(!("disabled" in agrarPack.attributes));
+  assert.match(agrarPack.textContent, /Quellen-Paket hinzufügen \(6\)/);
+  agrarPack.click();
+  assert.deepEqual(calls, [["pack", "agrar"]]);
+  assert.match(node.querySelector("li").textContent, /Landwirtschaft/);
+
+  node.querySelector("button[data-action=interest-add]").click();
+  const select = dialogHost.querySelector("select");
+  assert.deepEqual(select.querySelectorAll("option").map((o) => o.textContent), ["Ohne Bereich", "KI", "Landwirtschaft"]);
+  dialogHost.querySelector("input").value = "Kartoffelroder";
+  select.value = "agrar";
+  dialogHost.querySelector("textarea").value = "";
+  await submitDialog();
+  assert.deepEqual(calls.at(-1), ["save", { id: null, name: "Kartoffelroder", description: "", area: "agrar" }]);
+  dismissDialog();
+});
+
 test("Themen: eigene Themen bearbeiten im Dialog, löschen in der Liste, leerer Zustand", async () => {
   const { calls, ctx: c } = interestCtx();
   const node = interestsView.render(interestState(), c);

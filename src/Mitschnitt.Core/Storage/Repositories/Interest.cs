@@ -18,6 +18,9 @@ public sealed record Interest
     /// <summary>Ausgewählt.</summary>
     public bool Selected { get; init; }
 
+    /// <summary>Themenbereich (Schlüssel aus <c>TopicAreas</c>, z. B. <c>ki</c>) oder null.</summary>
+    public string? Area { get; init; }
+
     /// <summary>Gewicht 0,2–2,0.</summary>
     public double Weight { get; init; } = 1.0;
 }

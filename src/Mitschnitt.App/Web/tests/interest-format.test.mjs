@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  selectionLabel, splitInterests, weightLabel, withInterest, withoutInterest,
+  areaName, groupByArea, packLabel, selectionLabel, splitInterests, weightLabel, withInterest, withoutInterest,
 } from "../wwwroot/js/interest-format.js";
 
 const list = {
@@ -49,4 +49,38 @@ test("Liste nach Änderung fortschreiben", () => {
 test("Thema aus der Liste entfernen", () => {
   assert.deepEqual(withoutInterest(list, 3).items.map((i) => i.id), [1, 2]);
   assert.equal(withoutInterest(null, 3), null);
+});
+
+const areaList = {
+  areas: [
+    { key: "ki", name: "KI", description: "Modelle", packTotal: 21, packMissing: 0 },
+    { key: "agrar", name: "Landwirtschaft", description: "Hof", packTotal: 6, packMissing: 6 },
+  ],
+  items: [
+    { id: 1, name: "MCP-Server", predefined: true, selected: true, area: "ki" },
+    { id: 2, name: "Landtechnik", predefined: true, selected: false, area: "agrar" },
+    { id: 3, name: "Milchwirtschaft", predefined: true, selected: true, area: "agrar" },
+    { id: 4, name: "Alt", predefined: true, selected: true, area: null },
+    { id: 5, name: "Kartoffelroder", predefined: false, selected: true, area: "agrar" },
+  ],
+};
+
+test("groupByArea: Kacheln je Bereich mit Auswahlstand, Unbekanntes am Ende, ohne Bereiche leer", () => {
+  const groups = groupByArea(areaList);
+  assert.deepEqual(groups.map((g) => [g.key, g.name, g.tiles.map((t) => t.id), g.selected]), [
+    ["ki", "KI", [1], 1], ["agrar", "Landwirtschaft", [2, 3], 1], [null, "Weitere", [4], 1],
+  ]);
+  assert.equal(groups[1].packMissing, 6);
+  assert.deepEqual(groupByArea({ items: areaList.items }), []);
+  assert.deepEqual(groupByArea(null), []);
+});
+
+test("areaName und packLabel", () => {
+  assert.equal(areaName(areaList, "agrar"), "Landwirtschaft");
+  assert.equal(areaName(areaList, "sport"), null);
+  assert.equal(areaName(null, "ki"), null);
+  assert.equal(packLabel({ packTotal: 6, packMissing: 6 }), "Quellen-Paket hinzufügen (6)");
+  assert.equal(packLabel({ packTotal: 6, packMissing: 2 }), "Quellen-Paket ergänzen (2 neu)");
+  assert.equal(packLabel({ packTotal: 6, packMissing: 0 }), "Quellen-Paket vollständig");
+  assert.equal(packLabel({ packTotal: 0, packMissing: 0 }), null);
 });

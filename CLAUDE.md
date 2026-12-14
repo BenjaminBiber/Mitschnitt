@@ -47,6 +47,8 @@ MITSCHNITT_DATA_DIR=/tmp/mitschnitt-dev dotnet run --project src/Mitschnitt.Desk
   `Mitschnitt.exe`, `%AppData%\Mitschnitt`, Autostart-Eintrag, Paket-ID. Der frühere Name NewsPlug steht nur noch
   dort, wo alte Installationen übernommen werden (`AppPaths.AdoptLegacy`, `AutostartService.LegacyEntryName`) und als
   DPAPI-Entropie (`NewsPlug.secrets.v1`, darf sich nicht ändern).
+- Themenbereiche (KI, Tech, Landwirtschaft) stehen in `Interests/TopicAreas.cs`: Kacheln, Quellen-Paket und der
+  Blickwinkel für die Prompts. Prompts nennen kein Fachgebiet; es kommt über `{{profile}}` aus den gewählten Themen.
 - Gestaltung: Papier, Tinte, Orange, Schrift Archivo; Folgen als Kassetten-Archiv mit Deck
   (`contracts/ui-contract.md`). Eigene Zeichen kommen aus dem SVG-Vorrat in `index.html`, sonst Material Icons.
 - Keine CDN-Ressourcen zur Laufzeit; Schriften und Icons liegen unter `src/Mitschnitt.App/Web/wwwroot/`.

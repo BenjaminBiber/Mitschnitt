@@ -5,11 +5,11 @@ namespace Mitschnitt.Core.Storage.Repositories;
 /// <summary>Zugriff auf <c>interests</c>.</summary>
 public sealed class InterestRepository(Database database) : RepositoryBase(database)
 {
-    private const string Columns = "id, name, description, predefined, selected, weight";
+    private const string Columns = "id, name, description, predefined, selected, weight, area";
 
     /// <summary>Fügt ein Interessenthema ein und gibt seine ID zurück.</summary>
     public long Add(Interest interest) => Insert(
-        "INSERT INTO interests (name, description, predefined, selected, weight) VALUES ($name, $description, $predefined, $selected, $weight) RETURNING id;",
+        "INSERT INTO interests (name, description, predefined, selected, weight, area) VALUES ($name, $description, $predefined, $selected, $weight, $area) RETURNING id;",
         Parameters(interest));
 
     /// <summary>Liest ein Interessenthema oder null.</summary>
@@ -23,7 +23,7 @@ public sealed class InterestRepository(Database database) : RepositoryBase(datab
 
     /// <summary>Schreibt alle Felder zurück.</summary>
     public bool Update(Interest interest) => Execute(
-        "UPDATE interests SET name = $name, description = $description, predefined = $predefined, selected = $selected, weight = $weight WHERE id = $id;",
+        "UPDATE interests SET name = $name, description = $description, predefined = $predefined, selected = $selected, weight = $weight, area = $area WHERE id = $id;",
         [.. Parameters(interest), ("$id", interest.Id)]) == 1;
 
     /// <summary>Setzt das Gewicht (0,2–2,0).</summary>
@@ -36,7 +36,7 @@ public sealed class InterestRepository(Database database) : RepositoryBase(datab
     private static (string, object?)[] Parameters(Interest interest) =>
     [
         ("$name", interest.Name), ("$description", interest.Description), ("$predefined", interest.Predefined),
-        ("$selected", interest.Selected), ("$weight", interest.Weight),
+        ("$selected", interest.Selected), ("$weight", interest.Weight), ("$area", interest.Area),
     ];
 
     private static Interest Map(SqliteDataReader reader) => new()
@@ -47,5 +47,6 @@ public sealed class InterestRepository(Database database) : RepositoryBase(datab
         Predefined = reader.Bool("predefined"),
         Selected = reader.Bool("selected"),
         Weight = reader.Double("weight"),
+        Area = reader.TextOrNull("area"),
     };
 }

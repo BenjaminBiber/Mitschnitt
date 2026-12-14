@@ -183,3 +183,17 @@ export function claudeCheckText(result) {
   const version = result.version ? `claude ${result.version}` : "claude";
   return ok ? { ok, text: `${version} ist bereit.` } : { ok, text: result.message || `${version}: Prüfung fehlgeschlagen (${kind || "unbekannt"}).` };
 }
+
+/**
+ * Auswahl für eine ElevenLabs-Stimme: [{ id, label }] aus den Stimmen des Kontos, nach Name. Steht in den Einstellungen
+ * eine ID, die das Konto nicht (mehr) führt, bleibt sie als erster Eintrag „Eigene Voice-ID …“ wählbar.
+ */
+export function voiceOptions(voices, currentId) {
+  const items = Array.isArray(voices?.items) ? voices.items : [];
+  const options = items.map((voice) => ({ id: voice.id, label: voice.details ? `${voice.name} – ${voice.details}` : voice.name }));
+  const current = String(currentId ?? "").trim();
+  if (current !== "" && !options.some((option) => option.id === current)) {
+    options.unshift({ id: current, label: `Eigene Voice-ID (${current})` });
+  }
+  return options;
+}

@@ -9,7 +9,7 @@ import { platformOf, systemTexts } from "../platform.js";
 import {
   SETTINGS_TABS, DAYS, MODEL_STEPS, MODEL_SUGGESTIONS, SPEECH_STYLES, SPEECH_PROVIDERS, NUMBER_FIELDS,
   settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, tabOfPath, serverErrors, isDirty,
-  secretStatusLabel, claudeCheckText,
+  secretStatusLabel, claudeCheckText, voiceOptions,
 } from "../settings-form.js";
 
 const FORM_TABS = new Set(["general", "schedule", "episode", "claude", "speech", "limits"]);
@@ -24,7 +24,7 @@ const TAB_KEYS = {
   schedule: [],
   episode: [],
   claude: ["claudeCheck", "claudeProfiles"],
-  speech: ["preview", "pronunciations"],
+  speech: ["preview", "pronunciations", "elevenVoices"],
   access: ["secrets"],
   limits: [],
   about: ["update"],
@@ -48,7 +48,10 @@ export const settingsView = {
     // Ein ungespeicherter Entwurf bleibt beim Wechsel der Reiter erhalten.
     if (!state.settings?.data || !isDirty(state.settings.data, state.settingsDraft)) loadSettings(ctx);
     if (tab === "access") loadSecrets(ctx);
-    if (tab === "speech") loadPronunciations(ctx);
+    if (tab === "speech") {
+      loadPronunciations(ctx);
+      if (!state.elevenVoices?.data && state.elevenVoices?.status !== "loading") ctx.actions.loadElevenVoices?.();
+    }
     if (tab === "claude" && !state.claudeProfiles) loadClaudeProfiles(ctx);
     if (tab === "about") ctx.actions.loadUpdate();
   },
@@ -479,7 +482,38 @@ function profileNames(data) {
   return items.map((item) => (typeof item === "string" ? item : item?.key ?? item?.name)).filter((name) => typeof name === "string" && name.length > 0);
 }
 
+/** Auswahl einer ElevenLabs-Stimme aus dem Konto; darunter bleibt die Voice-ID direkt eintragbar. */
+function voiceField(ctx, draft, path, label, voices, invalid) {
+  const current = getPath(draft, path) ?? "";
+  const options = voiceOptions(voices, current);
+  const idInput = textInput(ctx, draft, path, { invalid, placeholder: "Voice-ID" });
+  if (options.length === 0 || !voices) return field(label, idInput, "Voice-ID aus ElevenLabs.", invalid);
+  const picker = el("select", {
+    class: "input", "aria-label": `${label} auswählen`, "data-voice-select": path,
+    onchange: (event) => edit(ctx, path, event.target.value),
+  }, options.map((option) => el("option", { value: option.id, selected: option.id === current }, option.label)));
+  return el("div", { class: `field${invalid ? " field--invalid" : ""}` },
+    el("label", { class: "field__label", for: fieldId(path) }, label),
+    picker,
+    idInput,
+    el("span", { class: "field__hint" }, "Stimme aus deinem ElevenLabs-Konto wählen oder eine Voice-ID eintragen."));
+}
+
+function voiceListLine(ctx, voices) {
+  const reload = el("button", { class: "button button--secondary", type: "button", disabled: voices?.status === "loading", "data-action": "voices-reload",
+    onclick: () => ctx.actions.loadElevenVoices?.() }, icon("refresh"), "Stimmen neu laden");
+  let text = null;
+  if (voices?.status === "loading") text = el("p", { class: "check-result", role: "status" }, icon("hourglass_empty"), "Lade Stimmen aus ElevenLabs …");
+  else if (voices?.status === "error") text = el("p", { class: "check-result check-result--error", role: "alert" }, icon("error_outline"), `Stimmenliste nicht verfügbar: ${voices.error.message}`);
+  else if (voices?.data) {
+    const count = voices.data.items?.length ?? 0;
+    text = el("p", { class: "check-result check-result--ok", role: "status" }, icon("check_circle"), `${count} ${count === 1 ? "Stimme" : "Stimmen"} im ElevenLabs-Konto.`);
+  }
+  return el("div", { class: "field__row" }, reload, text);
+}
+
 function speechFields(ctx, draft, invalidPaths, state) {
+  const voices = state?.elevenVoices;
   const texts = systemTexts(platformOf(state?.version));
   return [
     el("h2", {}, "Stimmen"),
@@ -493,10 +527,11 @@ function speechFields(ctx, draft, invalidPaths, state) {
         el("span", {}, provider.id === "windows" ? texts.fallbackProvider : provider.label))))),
     el("p", { class: "muted" }, texts.fallbackNote),
     el("div", { class: "field-grid" },
-      field("ElevenLabs-Stimme A (erklärt)", textInput(ctx, draft, "speech.voiceA", { invalid: invalidPaths.has("speech.voiceA") }), "Voice-ID aus ElevenLabs.", invalidPaths.has("speech.voiceA")),
-      field("ElevenLabs-Stimme B (hinterfragt)", textInput(ctx, draft, "speech.voiceB", { invalid: invalidPaths.has("speech.voiceB") }), "Voice-ID aus ElevenLabs.", invalidPaths.has("speech.voiceB")),
+      voiceField(ctx, draft, "speech.voiceA", "ElevenLabs-Stimme A (erklärt)", voices?.data, invalidPaths.has("speech.voiceA")),
+      voiceField(ctx, draft, "speech.voiceB", "ElevenLabs-Stimme B (hinterfragt)", voices?.data, invalidPaths.has("speech.voiceB")),
       texts.hasSystemVoice ? field("Windows-Stimme A", textInput(ctx, draft, "speech.windowsVoiceA", { placeholder: "leer = erste deutsche Stimme" })) : null,
       texts.hasSystemVoice ? field("Windows-Stimme B", textInput(ctx, draft, "speech.windowsVoiceB", { placeholder: "leer = zweite deutsche Stimme" })) : null),
+    voiceListLine(ctx, voices),
   ];
 }
 

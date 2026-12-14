@@ -150,6 +150,7 @@ public static class MitschnittServices
         services.AddSingleton<IBridgeHandler, UsageMonthHandler>();
         services.AddSingleton<IBridgeHandler, SourcesListHandler>();
         services.AddSingleton<IBridgeHandler, SourcesAddHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesAddPackHandler>();
         services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
         services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
         services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();
@@ -172,6 +173,9 @@ public static class MitschnittServices
         services.AddSingleton<IBridgeHandler, ClaudeProfilesHandler>();
         services.AddSingleton<IBridgeHandler, ClaudeCheckHandler>();
         services.AddSingleton<IBridgeHandler, SpeechVoicesHandler>();
+        services.AddSingleton(sp => new ElevenLabsVoiceCatalog(
+            sp.GetRequiredService<HttpClient>(), () => sp.GetRequiredService<ISecretStore>().Get(SecretsEditor.ElevenLabsService)));
+        services.AddSingleton<IBridgeHandler, SpeechElevenVoicesHandler>();
         services.AddSingleton<IBridgeHandler, OutputFolderPickHandler>();
         services.AddSingleton(sp => new UpdateCoordinator(
             sp.GetRequiredService<IUpdateClient>(),
