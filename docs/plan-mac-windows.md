@@ -237,6 +237,8 @@ fasst Registry, P/Invoke und Systemprogramme an. Die Hülle enthält keine Fachl
 - **Format:** unverändert nach `contracts/webview-bridge.md`.
 - **Web → Host:** `bridge.js` bekommt einen zweiten Transport. Er nutzt `invokeCSharpAction(JSON)`. Die Auswahl
   geschieht beim Start: Gibt es `window.chrome.webview`, bleibt der heutige Transport (WPF); sonst der neue.
+  Die Avalonia-Hülle unter Windows hat ebenfalls `window.chrome.webview`, antwortet aber über die Empfangsfunktion;
+  mit WebView2 empfängt `bridge.js` deshalb auf beiden Wegen (Befund beim Test unter Windows, 14.12.2026).
 - **Host → Web:** Die Hülle ruft über `InvokeScript` eine feste Empfangsfunktion der Oberfläche auf und übergibt die
   Nachricht als JSON-Text. Zeichen werden sicher kodiert; die Nachricht wird nie als Skript zusammengesetzt.
 - **Verarbeitung:** `WebViewBridge` reicht den Text an den bestehenden `BridgeDispatcher` und schickt die Antwort
@@ -647,6 +649,12 @@ nicht. Der Abgleich mit Bildern aus der WPF-App steht aus.
    trotzdem sauber in `bridge.js` einbauen, muss es aber nicht als Erstes tun.
 8. **Audio-Adresse.** Wie in 4.4 geplant, genügt es, die Medienadresse in `episode-format.js` und in `MediaUrl` auf
    die eigene Herkunft umzustellen; `player.js` und die CSP blieben unverändert.
+9. **Test unter Windows (14.12.2026).** Zwei Fehler in der Avalonia-Hülle, beide behoben: (a) die Oberfläche bekam
+   keine Antworten, weil `bridge.js` wegen `window.chrome.webview` den WPF-Transport wählte, der Host aber über
+   `window.__mitschnittReceive` antwortet (siehe 4.3); (b) Debug-Build und eigener Datenordner schrieben den
+   Run-Eintrag „Mitschnitt“ der echten Installation um und löschten den alten Eintrag „NewsPlug“. Unter Windows
+   pflegt die Hülle den Autostart jetzt wie auf dem Mac nur in der echten Installation
+   (`DesktopServices.ManagesLoginItem`, sonst `NoLoginItem`).
 
 ### 12.4 Noch offen
 
