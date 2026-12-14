@@ -887,11 +887,150 @@ function makePlayer() {
   return { group, door, head, spindles, keys, hits, setRate };
 }
 
+/* ───────── Bandsalat: Folge ohne Audio ───────── */
+
+/* Das Band quillt unten aus der Kassette, fällt über die Kante der offenen Klappe und legt sich vor dem Spieler in Schlaufen zu
+   einem Haufen. Der Haufen ist eine feste Bahn (je Folge anders); f gibt an, wie viel davon schon liegt. Das hängende Stück läuft
+   von der Kassette bis zur obersten, zuletzt gefallenen Schlaufe; tau ist, wie weit seine Spitze vor dem ersten Aufkommen gefallen ist. */
+const SPILL_W = 3.8, GROUND = -1.2, HEAP_X = 8, HEAP_Z = 34, HEAP_LOOPS = 17, HEAP_STEP = 72, HANG_N = 56;
+const EXIT = [[-3, Y(366), 0], [-3, -32.7, 2], [-3, -32.2, 10.5]].map(([x, y, z]) => new THREE.Vector3(x, y, z));   // Weg aus der Kassette bis vor die Klappe, in Millimetern der Kassette
+const RIBBON = solid({ roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });   // dünnes Band: von beiden Seiten zu sehen
+const PAPER_BOTH = paperOnly(new THREE.MeshBasicMaterial({ color: PAPER, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+
+/** Glatte Welle aus drei Sinus mit zufälliger Lage, Werte etwa von −1 bis 1. */
+function wave(r) {
+  const a = [r() * TAU, r() * TAU, r() * TAU], k = [0.11 + 0.12 * r(), 0.29 + 0.25 * r(), 0.05 + 0.06 * r()];
+  return (x) => (Math.sin(x * k[0] + a[0]) + 0.6 * Math.sin(x * k[1] + a[1]) + 0.8 * Math.sin(x * k[2] + a[2])) / 2.4;
+}
+/**
+ * Bahn des Haufens, vom ersten Stück am Boden bis zur obersten Schlaufe: Schlaufen, deren Mitte, Größe und Neigung langsam
+ * wandern, nach oben hin etwas höher gestapelt. Je Punkt Lage p und Querrichtung b des Bands (Breite), in Millimetern des Spielers.
+ */
+function heapPath(seed) {
+  const r = rng(seed), cx = wave(r), cz = wave(r), rad = wave(r), tx = wave(r), tz = wave(r), twist = wave(r);
+  const n = HEAP_LOOPS * HEAP_STEP + 1, p = new Float32Array(n * 3), b = new Float32Array(n * 3), up = [];
+  const nrm = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  for (let i = 0; i < n; i++) {
+    const th = (i / HEAP_STEP) * TAU, u = i / (n - 1), c = Math.cos(th), s = Math.sin(th);
+    const x0 = HEAP_X + 24 * cx(th), z0 = HEAP_Z + 10 * cz(th), R = 11 + 5 * rad(th);
+    nrm.set(1.7 * tx(th), 1, 1.7 * tz(th)).normalize();          // Ebene der Schlaufe: meist liegend, oft schräg aufgestellt
+    e1.crossVectors(nrm, Z).normalize();
+    e2.crossVectors(nrm, e1);
+    const stack = 8 * Math.pow(u, 0.85) * Math.max(0, 1 - Math.hypot(x0 - HEAP_X, z0 - HEAP_Z) / 40);
+    p[i * 3] = x0 + R * (c * e1.x + s * e2.x);
+    p[i * 3 + 1] = GROUND + 1.4 + stack + R * (c * e1.y + s * e2.y);
+    p[i * 3 + 2] = z0 + R * (c * e1.z + s * e2.z);
+    up.push(nrm.clone());
+  }
+  const t = new THREE.Vector3(), q = new THREE.Vector3(), side = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { // Breite quer zur Bahn, um die Bahn verdreht; liegt nie unter dem Boden und nie hinter der Front
+    const a = Math.max(0, i - 1), z = Math.min(n - 1, i + 1);
+    t.set(p[z * 3] - p[a * 3], p[z * 3 + 1] - p[a * 3 + 1], p[z * 3 + 2] - p[a * 3 + 2]).normalize();
+    q.copy(up[i]).addScaledVector(t, -t.dot(up[i])).normalize();
+    const phi = 1.2 * twist((i / HEAP_STEP) * TAU);
+    side.crossVectors(t, q);
+    q.multiplyScalar(Math.cos(phi)).addScaledVector(side, Math.sin(phi)).normalize();
+    b.set([q.x, q.y, q.z], i * 3);
+    p[i * 3 + 1] = clamp(p[i * 3 + 1], GROUND + 0.15 + 0.5 * SPILL_W * Math.abs(q.y), 13);
+    p[i * 3 + 2] = Math.max(p[i * 3 + 2], 10);
+  }
+  return { p, b, n };
+}
+
+/** Band des Bandsalats: Papierfläche mit Kanten für die Zeichnung, beleuchtetes Band für die Material-Ansicht, Schatten des Haufens. */
+function makeSpill() {
+  const max = HEAP_LOOPS * HEAP_STEP + 1 + HANG_N, pos = new Float32Array(max * 6), nor = new Float32Array(max * 6), index = [];
+  for (let i = 0, a = 0; i < max - 1; i++, a += 2) index.push(a, a + 1, a + 3, a, a + 3, a + 2);
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(index);
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
+  tinted(geo, TONE.tape);
+  const fill = flatOnly(new THREE.Mesh(geo, PAPER_BOTH)), body = litMesh(geo, RIBBON), edges = flatOnly(fatLines(new Float32Array(max * 12 + 6), LM.cut.fine));
+  const lines = edges.geometry.attributes.iA.data.setUsage(THREE.DynamicDrawUsage), shade = contactShadow(110, 70);
+  fill.frustumCulled = body.frustumCulled = false;
+  shade.position.set(HEAP_X, GROUND + 0.01, HEAP_Z);
+  const group = new THREE.Group();
+  group.add(fill, body, edges, shade);
+  group.visible = false;
+  const P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), across = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const into = new THREE.Matrix4(), DOWN = new THREE.Vector3(0, -1, 0);
+  let m = 0;
+  const put = () => { // ein Punkt der Bahn: Lage P, Richtung T, Breite B
+    N.crossVectors(T, B).normalize();
+    for (const [k, s] of [[m * 6, -0.5], [m * 6 + 3, 0.5]]) {
+      pos[k] = P.x + B.x * SPILL_W * s; pos[k + 1] = P.y + B.y * SPILL_W * s; pos[k + 2] = P.z + B.z * SPILL_W * s;
+      nor[k] = N.x; nor[k + 1] = N.y; nor[k + 2] = N.z;
+    }
+    m++;
+  };
+
+  return {
+    group, heap: null, tau: 0, f: 0, puff: 0,
+    /** Neue Bahn für den Haufen, je Folge anders. */
+    shape(seed) { this.heap = heapPath(seed); },
+    /** tau: Spitze gefallen (0–1); f: Anteil des Haufens, der liegt (0–1); puff: wie aufgeplustert er gerade ist (0 = liegt). */
+    show(tau, f, puff = 0) {
+      this.tau = tau;
+      this.f = f;
+      this.puff = puff;
+      group.visible = Boolean(this.heap) && tau > 0;
+    },
+    /** Zeichnet das Band, das aus model (Kassette) kommt, im Raum von root (Spieler). */
+    draw(model, root) {
+      if (!group.visible) return;
+      const { p, b, n } = this.heap, k = Math.round(this.f * (n - 1)), spread = 1 + 0.35 * this.puff, lift = 1 + 2.2 * this.puff;
+      const at = (i, v) => v.set(HEAP_X + (p[i * 3] - HEAP_X) * spread, GROUND + (p[i * 3 + 1] - GROUND) * lift, HEAP_Z + (p[i * 3 + 2] - HEAP_Z) * spread);   // aufgeplustert: höher und breiter
+      root.updateMatrixWorld(true);
+      model.group.updateMatrixWorld(true);
+      into.copy(root.matrixWorld).invert().multiply(model.group.matrixWorld);
+      across.set(1, 0, 0).transformDirection(into);
+      fwd.set(0, 0, 1).transformDirection(into);
+      const land = at(k, new THREE.Vector3()), lip = EXIT[2].clone().applyMatrix4(into);
+      const over = lip.clone().addScaledVector(fwd, 3).addScaledVector(DOWN, 2);   // rollt über die Kante der Klappe
+      const sag = over.clone().lerp(land, 0.5).addScaledVector(DOWN, 1.5);
+      const hang = new THREE.CatmullRomCurve3([...EXIT.slice(0, 2).map((v) => v.clone().applyMatrix4(into)), lip, over, sag, land], false, "centripetal");
+      const end = new THREE.Vector3(b[k * 3], b[k * 3 + 1], b[k * 3 + 2]);
+      if (end.dot(across) < 0) across.negate();                     // Breite dreht sich ohne Knick in die Lage am Haufen
+      m = 0;
+      for (let i = 0; i < HANG_N; i++) {
+        const u = (this.tau * i) / (HANG_N - 1), w = clamp((u - 0.55) / 0.45, 0, 1);
+        hang.getPointAt(u, P);
+        hang.getTangentAt(u, T);
+        B.copy(across).lerp(end, w * w * (3 - 2 * w));
+        B.addScaledVector(T, -B.dot(T)).normalize();
+        put();
+      }
+      if (this.tau >= 1) {
+        for (let i = k - 1; i >= 0; i--) {
+          at(i, P);
+          at(Math.max(0, i - 1), T).sub(at(i + 1, N)).normalize();
+          B.set(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]);
+          put();
+        }
+      }
+      geo.setDrawRange(0, 6 * (m - 1));
+      geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = true;
+      const seg = lines.array;
+      let s = 0;
+      for (let i = 0; i < m - 1; i++) { // beide Kanten des Bands, dazu das freie Ende
+        for (const o of [0, 3]) { seg.set(pos.subarray(i * 6 + o, i * 6 + o + 3), s); seg.set(pos.subarray(i * 6 + 6 + o, i * 6 + 9 + o), s + 3); s += 6; }
+      }
+      seg.set(pos.subarray((m - 1) * 6, m * 6), s);
+      s += 6;
+      lines.needsUpdate = true;
+      edges.geometry.instanceCount = s / 6;
+      shade.scale.setScalar(Math.max(0.001, this.tau >= 1 ? 0.35 + 0.65 * this.f : 0.001));
+    },
+  };
+}
+
 /* ───────── Bühne und Standbilder ───────── */
 
 const SHOTS = {
   rest: { yaw: 0.14, pitch: 0.16, zoom: 1, x: 2, y: 50 },         // Spieler füllt das Bild
   insert: { yaw: 0.34, pitch: 0.34, zoom: 1.55, x: 0, y: 72 },    // schräg von oben, Platz über der offenen Klappe
+  spill: { yaw: 0.22, pitch: 0.3, zoom: 1.4, x: 6, y: 38 },      // etwas von oben, mit dem Haufen vor dem Spieler
 };
 const CLOSE = { yaw: 0, pitch: 0.02, zoom: 0.66, x: 0, y: CY };   // zusammengeklapptes Deck: nur die Kassette, gerade von vorn
 const SHOT_KEYS = ["yaw", "pitch", "zoom", "x", "y"];
@@ -978,12 +1117,14 @@ export function createTape3d() {
   scene.add(player.group, ghost.group, ...lamps(0, 48, -8, 105));
   rooms.push([renderer, scene]);
   player.door.add(tape.group, probe);
+  const spill = makeSpill(), ghostSpill = makeSpill();          // Bandsalat der eingelegten Kassette und der ausgeworfenen
+  player.group.add(spill.group, ghostSpill.group);
   tape.group.position.set(0, REST_Y, REST_Z);
   tape.group.visible = false;
   ghost.group.visible = false;
 
   const cam = { ...SHOTS.rest }, look = { p: 0, aL: 0, aR: 0, offL: 0, offR: 0 }, tweens = [];
-  let shot = SHOTS.rest, fit = 600, owner = null, host = null, info = null, floating = false, loaded = false;
+  let shot = SHOTS.rest, fit = 600, owner = null, host = null, info = null, floating = false, loaded = false, mute = false;   // mute: Folge ohne Audio
   let gen = 0, ghostGen = 0, pendingIn = null, pendingOut = null, raf = 0, last = 0, rateShown = null;
 
   const hostRect = () => {
@@ -1033,6 +1174,8 @@ export function createTape3d() {
     player.spindles[0].rotation.z = (-(look.aL + look.offL) * Math.PI) / 180;
     player.spindles[1].rotation.z = (-(look.aR + look.offR) * Math.PI) / 180;
     for (const key of Object.values(player.keys)) key.group.position.y = key.y0 - 2.4 * key.press;
+    spill.draw(tape, player.group);
+    ghostSpill.draw(ghost, player.group);
     renderer.render(scene, camera);
   }
   const draw = () => { frame(); paint(); };
@@ -1181,7 +1324,14 @@ export function createTape3d() {
     return ray.intersectObjects(player.hits)[0]?.object.userData.key ?? null;
   }
 
-  /** Endzustand ohne Bewegung: Kassette liegt drin, Klappe zu, Tonkopf am Band. */
+  /** Bandsalat ohne Bewegung: Klappe offen, Tonkopf unten, das Band liegt als Haufen vor dem Spieler. */
+  function jammed() {
+    player.door.rotation.x = OPEN;
+    player.head.position.y = HEAD0;
+    spill.show(1, 1);
+    shot = SHOTS.spill;
+  }
+  /** Endzustand ohne Bewegung: Kassette liegt drin, Klappe zu, Tonkopf am Band; bei einer Folge ohne Audio der Bandsalat. */
   function settle() {
     gen++;
     pendingIn = null;
@@ -1190,9 +1340,13 @@ export function createTape3d() {
     seat(0);
     player.door.rotation.x = 0;
     player.head.position.y = HEAD0 + HEAD_UP;
-    player.group.position.y = 0;
+    player.group.position.set(0, 0, 0);
+    player.group.rotation.z = 0;
+    player.group.scale.set(1, 1, 1);
     shot = SHOTS.rest;
-    Object.assign(cam, SHOTS.rest);
+    spill.show(0, 0);
+    if (mute) jammed();
+    Object.assign(cam, shot);
     dock();
     wake();
   }
@@ -1204,7 +1358,80 @@ export function createTape3d() {
     tape.group.visible = false;
     player.door.rotation.x = OPEN;
     player.head.position.y = HEAD0;
+    player.group.position.set(0, 0, 0);
+    player.group.rotation.z = 0;
+    player.group.scale.set(1, 1, 1);
+    spill.show(0, 0);
     wake();
+  }
+
+  /**
+   * Bandsalat bei einer Folge ohne Audio, als kleine Slapstick-Nummer: Die Kassette läuft an, dann stimmt etwas nicht – die rechte
+   * Spule stottert, die linke rast, der Spieler wackelt, bläht sich auf, die Tasten klappern, die Klappe zittert. Dann platzt er
+   * auf: Die Klappe fliegt auf, das Gerät hüpft und federt nach, das Band schießt heraus, plustert sich zum Haufen und sackt zusammen.
+   */
+  async function tangle(alive) {
+    const play = player.keys.play, keys = Object.values(player.keys), body = player.group, RUN = 250;
+    /** Läuft ms lang und dreht die Spulen mit vL und vR Grad je Sekunde (gegen den Uhrzeigersinn, wie beim Abspielen). */
+    const spin = (ms, vL, vR, more) => {
+      let was = 0;
+      return tween(ms, alive, (e, t) => {
+        const dt = ((t - was) * ms) / 1000;
+        was = t;
+        look.offL -= vL(t) * dt;
+        look.offR -= vR(t) * dt;
+        more?.(e, t);
+      });
+    };
+    const still = () => { body.position.set(0, 0, 0); body.rotation.z = 0; body.scale.set(1, 1, 1); for (const key of keys) key.target = 0; };
+    play.target = 1;
+    play.up.visible = false;
+    play.down.visible = true;
+    if (!await spin(1200, (t) => RUN * Math.min(1, t / 0.15), (t) => RUN * Math.min(1, t / 0.15))) return;
+    // Irgendwas stimmt nicht: Alles wird immer unruhiger.
+    shot = SHOTS.spill;
+    const door0 = player.door.rotation.x, head0 = player.head.position.y, TROUBLE = 1900;
+    const swollen = (k, ms) => { // bläht sich auf, die Klappe wird von innen aufgedrückt
+      const swell = 1 + 0.085 * k + 0.015 * k * Math.sin(ms / 45);
+      body.scale.set(swell, 1 + 0.05 * k, swell);
+      player.door.rotation.x = door0 + 0.05 * k + 0.08 * k * Math.max(0, Math.sin(ms / 31));
+    };
+    if (!await spin(TROUBLE, (t) => RUN + 1100 * t * t, (t) => RUN * Math.max(0, 1 - t / 0.12) + 560 * Math.sin(t * 47) * Math.min(1, t * 3), (e, t) => {
+      const k = t * t, ms = t * TROUBLE;
+      body.rotation.z = 0.06 * k * Math.sin(ms / 38) + 0.025 * k * Math.sin(ms / 23);                       // wackelt
+      body.position.y = 2.6 * k * Math.abs(Math.sin(ms / 70));                                              // hüpft auf der Stelle
+      swollen(k, ms);
+      player.head.position.y = head0 + 0.8 * k * Math.sin(ms / 17);
+      keys.forEach((key, i) => { key.target = key === play && t < 0.35 ? 1 : 0.7 * k * Math.max(0, Math.sin(ms / (34 + 9 * i) + i * 1.7)); });   // Tasten klappern
+    })) return;
+    // Schrecksekunde: Alles steht still und zittert nur noch, dann knallt es.
+    for (const key of keys) key.target = 0;
+    if (!await spin(320, () => 0, () => 0, (e, t) => {
+      const ms = TROUBLE + t * 320;
+      body.rotation.z = 0.004 * Math.sin(ms / 4);
+      body.position.y = 0.25 * Math.abs(Math.sin(ms / 5));
+      swollen(1 + 0.25 * e, ms);
+    })) return;
+    // Platzt auf
+    play.up.visible = true;
+    play.down.visible = false;
+    const POP = 900, rx = player.door.rotation.x, hy = player.head.position.y;
+    tween(POP, alive, (e, t) => {
+      const x = t * (POP / 1000);
+      player.door.rotation.x = OPEN + (rx - OPEN) * Math.exp(-5 * x) * Math.cos(11 * x) + 0.95 * Math.exp(-5 * x) * Math.sin(11 * x);   // fliegt weit auf und federt zurück
+      const sy = 1 + 0.13 * Math.exp(-4.5 * x) * Math.sin(16 * x + 0.4) - 0.04 * (1 - Math.min(1, x * 6));          // streckt sich, staucht sich, federt aus
+      body.scale.set(1 + (1 - sy) * 0.6, sy, 1 + (1 - sy) * 0.6);
+      body.position.y = 7 * Math.max(0, Math.sin(Math.PI * Math.min(1, x / 0.34)));                                  // ein Hüpfer
+      body.rotation.z = -0.05 * Math.exp(-4 * x) * Math.sin(13 * x);
+      player.head.position.y = hy + (HEAD0 - hy) * Math.min(1, x * 5);
+    });
+    if (!await spin(80, () => 1400, () => 0)) return;
+    if (!await spin(200, () => 1400, () => 0, (e, t) => spill.show(Math.max(0.001, t), 0, 1))) return;   // schießt heraus
+    const LAY = 2800, TURNS = 3400;                                 // der Haufen ist schnell da, plustert sich und sackt zusammen
+    if (!await spin(LAY, (t) => (TURNS * 3 * (1 - t) ** 2) / (LAY / 1000), () => 0,
+      (e, t) => spill.show(1, 1 - (1 - t) ** 3, Math.exp(-4.2 * t) * (0.8 + 0.2 * Math.cos(16 * t)) * Math.min(1, 0.5 + t * 8)))) return;
+    still();
+    jammed();
   }
 
   const stage = {
@@ -1217,6 +1444,9 @@ export function createTape3d() {
       owner = deckNode;
       host = deckNode.querySelector(".deck-tape");
       info = label;
+      mute = deckNode.classList.contains("deck--empty");
+      spill.show(0, 0);
+      if (mute) spill.shape(seedOf(label?.no));
       if (!floating) host?.append(canvas);
       deckNode.querySelector(".well")?.classList.add("has-3d");
       deckNode.classList.add("is-3d");
@@ -1239,6 +1469,11 @@ export function createTape3d() {
       owner = null; host = null;
       loaded = false; floating = false;
       ghost.group.visible = false;
+      spill.show(0, 0);
+      ghostSpill.show(0, 0);
+      player.group.position.set(0, 0, 0);
+      player.group.rotation.z = 0;
+      player.group.scale.set(1, 1, 1);
       canvas.classList.remove("is-floating");
       canvas.remove();
     },
@@ -1266,6 +1501,7 @@ export function createTape3d() {
       shot = SHOTS.insert;
       if (Math.abs(drift?.() ?? 0) > 40) Object.assign(cam, SHOTS.insert);   // der Spieler fährt erst herein: Kamera steht schon, statt unterwegs zu schwenken
       player.head.position.y = HEAD0;
+      spill.show(0, 0);
       scene.add(group);
       group.visible = true;
       const door0 = player.door.rotation.x;
@@ -1302,6 +1538,7 @@ export function createTape3d() {
       if (!await tween(380, alive, (e, t) => { look.offR = offR - 95 * e; look.offL = offL - 26 * e + 9 * Math.sin(Math.PI * t); })) return;
       if (pendingIn === entry) pendingIn = null;
       dock();
+      if (mute) tangle(alive);
     },
 
     /**
@@ -1319,6 +1556,7 @@ export function createTape3d() {
         if (pendingOut !== entry) return;
         pendingOut = null;
         group.visible = false;
+        ghostSpill.show(0, 0);
         done?.();
         dock();
         wake();
@@ -1328,7 +1566,9 @@ export function createTape3d() {
       ghost.setInfo(info);
       ghost.setTape(look.p);
       ghost.setSpin(look.aL + look.offL, look.aR + look.offR);
-      const door0 = player.door.rotation.x;
+      const door0 = player.door.rotation.x, tau0 = spill.tau, f0 = spill.f;
+      ghostSpill.heap = spill.heap;             // ein Bandsalat geht mit dem Doppel und wird beim Abheben eingezogen
+      ghostSpill.show(tau0, f0);
       clear();                                  // die eingelegte Kassette verschwindet, ihr Doppel fliegt
       player.door.rotation.x = door0;
       const home = hostRect();                  // wo das Deck beim Start steht
@@ -1350,6 +1590,7 @@ export function createTape3d() {
           v.unproject(camera);
         }
         place(ghost, start, poseAt(to), ease(f), Math.sin(Math.PI * f), -1, thick((1 - f) / 0.5));
+        if (tau0 > 0) ghostSpill.show(tau0 * (1 - ease((t - 0.26) / 0.14)), f0 * (1 - ease(t / 0.26)));
       })) return;
       finish();
     },
@@ -1361,6 +1602,7 @@ export function createTape3d() {
         ghostGen++;
         pendingOut = null;
         ghost.group.visible = false;
+        ghostSpill.show(0, 0);
         entry.done?.();
       }
       if (pendingIn) {

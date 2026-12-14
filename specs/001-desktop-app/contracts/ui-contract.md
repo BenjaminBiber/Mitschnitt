@@ -147,6 +147,12 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   die Play-Taste ist gedrückt, beim Spulen die Spultaste. Auswerfen: Die Klappe springt auf, die Kassette steigt heraus
   und fliegt als 3D-Körper in ihr Fach zurück; erst dort übernimmt wieder das Standbild. Während eines Flugs liegt die
   Bühne über dem ganzen Fenster, der Spieler steht dabei weiter genau im Deck.
+- Bandsalat (Folge ohne Audio, Deck mit Hinweis „keine Audio“): Nach dem Einlegen läuft die Kassette mit gedrückter
+  Play-Taste an, dann stimmt etwas nicht: Die rechte Spule stottert, die linke rast, der Spieler wackelt, hüpft und bläht
+  sich auf, die Tasten klappern, die Klappe wird von innen aufgedrückt. Nach einer Schrecksekunde platzt er auf: Die Klappe
+  fliegt weit auf und federt zurück, das Gerät hüpft und federt aus, das Band schießt unten aus der Kassette über die Kante
+  der Klappe, plustert sich vor dem Spieler zu einem Haufen Schlaufen und sackt zusammen (je Folge anders geformt). So
+  bleibt es stehen; die Kamera rückt dafür etwas zurück. Beim Auswerfen zieht die Kassette das Band beim Abheben ein.
 - Kein Körper geht durch einen anderen: Beim Auswerfen ist die Klappe offen, bevor die Kassette den Rand des Schachts
   erreicht; sie steigt gerade aus der Klappe und geht erst zur Seite, wenn ihre Unterkante über der Klappe ist. Beim
   Einlegen kommt sie im hohen Bogen von oben über der Klappe an. Beim Wechsel fliegt die neue Kassette näher an der
@@ -157,4 +163,4 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   Spieler ist mit 3D unsichtbar und bleibt für Tastatur und Vorleser erhalten; die Taste mit Tastaturfokus trägt am
   Spieler einen orangen Strich. Ohne WebGL 2 ist die Tastenreihe wie bisher zu sehen.
 - Zusammengeklapptes Deck: Die Kamera rückt an die Kassette, die Striche werden kräftiger, damit sie klein lesbar bleibt.
-- `prefers-reduced-motion`: kein Ablauf, die Kassette liegt sofort im Spieler.
+- `prefers-reduced-motion`: kein Ablauf, die Kassette liegt sofort im Spieler (ohne Audio: gleich mit dem Bandsalat davor).
