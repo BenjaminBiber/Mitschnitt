@@ -120,13 +120,14 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   Flächen spiegelt, klaren Scheiben in Kassetten- und Klappenfenster und einem weichen Schatten unter dem Spieler.
   Gehäuse, Platten, Tasten und Tonkopf haben gerundete Kanten, Rundungen sind glatt. Die Vorderplatte der Kassette ist
   dort dicker und breit gerundet, das Fenster liegt vertieft, Schrauben und Umlenkrollen sitzen in Senkungen statt obenauf, die Scheibe trägt einen Lichtreflex, das Etikett wird
-  nach rechts unten etwas dunkler. Die Werkstoffe sind fotografiert: Rauheit und
+  nach rechts unten etwas dunkler. Die Spulen sind ein Bandwickel mit feinen Lagenringen und anisotropem Glanz quer zu den
+  Ringen, darin eine helle Nabe mit gerundeten Kanten; durch das Kernloch scheint der Hintergrund. Die Werkstoffe sind fotografiert: Rauheit und
   Relief von dunklem und hellem Kunststoff, gebürstetem Metall und Papier, darüber feine Kratzer und Fingerabdrücke als
   zweite Schicht (auch auf den Scheiben). Die Bilder liegen unter `wwwroot/textures/` (ambientCG, CC0, siehe `LIZENZ.md`
   dort) und werden erst beim Einschalten der Material-Ansicht geladen; bis dahin steht die Zeichnung. Je Band liegen die
   Spuren an anderer Stelle. Die Tinten-Kanten und Umrisse
-  entfallen; Aufdrucke bleiben als Linien (Zeichen der Tasten, Schriftzüge am Spieler, orange Streifen und Ringe,
-  Schraubenkreuze). Das Etikett ist ein Aufdruck in Archivo an den Stellen der Strichschrift (Bandnummer, Datum,
+  entfallen; Aufdrucke bleiben als Linien (Zeichen der Tasten, Schriftzüge am Spieler, orange Streifen und Ringe um die
+  Umlenkrollen, Schraubenkreuze; Windungen und orange Ringe der Spulen gehören nur zur Zeichnung). Das Etikett ist ein Aufdruck in Archivo an den Stellen der Strichschrift (Bandnummer, Datum,
   Länge, Art der Folge). Abläufe und Bedienung sind dieselben. Gilt für Standbilder, Deck und Schaustück, nach dem
   Speichern ohne Neustart; die Seite bleibt Papier. Ohne WebGL 2 ändert der Schalter nichts.
 - Übergang in die Material-Ansicht (beim Start mit eingeschaltetem Schalter und beim Einschalten): Zuerst steht die

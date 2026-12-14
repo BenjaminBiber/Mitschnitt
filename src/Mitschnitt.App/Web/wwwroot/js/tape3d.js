@@ -150,7 +150,8 @@ function wearUv(pos) {
   return uv;
 }
 /* Klare Scheibe: lässt alles durch und legt nur ihre Spiegelung und ihre Spuren darüber (ohne Wandlung nach sRGB, sonst läge ein Schleier auf dem Bild). */
-const pane = (map, glow) => realOnly(new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: glow, emissiveMap: map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+const pane = (map, glow) => realOnly(new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: glow, emissiveMap: map, transparent: true, depthWrite: false,
+  blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));   // Licht kommt dazu, deckt aber nichts zu: durch das Kernloch scheint der Hintergrund
 /** Bild einer Scheibe, hell auf Schwarz: zuerst base(ctx), nach dem Laden kommen Kratzer und Fingerabdrücke aus den Fotos dazu (Ausschnitt ab x, y). */
 function paneArt(width, height, x, y, base) {
   const c = document.createElement("canvas");
@@ -272,7 +273,7 @@ function surroundings(renderer) {
   maker.dispose();
   return texture;
 }
-const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#b4b1aa", tape: "#4a3324", hub: "#f4f2ec", dark: "#3a3734", player: "#ece8dd", door: "#ddd6c6", spindle: "#e4e1d8", head: "#b9b6ae" };
+const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#b4b1aa", tape: "#4a3324", hub: "#ebe7de", dark: "#3a3734", player: "#ece8dd", door: "#ddd6c6", spindle: "#e4e1d8", head: "#b9b6ae" };
 
 /* Linien: je Strecke ein Rechteck, im Bildraum quer zur Strecke aufgezogen. Die Breite ist in Millimetern am Modell angegeben,
    der Strich wird also mit der Kassette größer und kleiner; ein Standbild und der fliegende Körper sehen dadurch gleich aus. */
@@ -515,21 +516,103 @@ function paintLabel(canvas, info) {
 
 }
 
-function makeHub(lm) {
-  const k = new Kit(lm).tone(TONE.hub, "gloss"), ring = new THREE.Shape().absarc(0, 0, 60 * S, 0, TAU);
-  ring.holes.push(new THREE.Path().absarc(0, 0, 27 * S, 0, TAU, true));
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6;
-    ring.holes.push(new THREE.Path().absarc(47 * S * Math.cos(a), 47 * S * Math.sin(a), 5.4 * S, 0, TAU, true));
+/* Bandwickel (Material-Ansicht): Die Stirnseite zeigt feine Ringe, weil jede Lage etwas anders liegt, und glänzt anisotrop wie ein
+   echter Wickel: Das Licht zieht sich als heller Streifen quer über die Ringe. Bild und Glanzrichtung werden einmal gezeichnet,
+   in Millimetern um die Spulenmitte bis zum größten Wickel (PACK_R); der Rand des Wickels wandert darüber, die Ringe bleiben stehen. */
+const PACK_R = GEO.max * S + 0.6, PACK_CORE = 58 * S, PACK_N = 144;
+let packFace = null;
+function packMaterial() {
+  if (packFace) return packFace;
+  const n = 512, bands = new Float32Array(n), r = rng(1979), shade = document.createElement("canvas"), dir = document.createElement("canvas");
+  let level = 1;
+  for (let i = 0; i < n; i++) { // Lagen: Abschnitte gleicher Helligkeit, darin feines Rauschen, selten eine dunkle Fuge
+    if (r() < 0.16) level = 0.78 + 0.22 * r();
+    bands[i] = r() < 0.025 ? 0.62 : level * (0.93 + 0.07 * r());
   }
-  k.add(ext(ring, 8, 32), T(0, 0, -4));
+  shade.width = shade.height = dir.width = dir.height = n;
+  const sc = shade.getContext("2d"), dc = dir.getContext("2d"), a = sc.createImageData(n, n), b = dc.createImageData(n, n);
+  for (let py = 0; py < n; py++) {
+    for (let px = 0; px < n; px++) {
+      const x = px + 0.5 - n / 2, y = n / 2 - py - 0.5, d = Math.hypot(x, y), i = (py * n + px) * 4;
+      a.data[i] = a.data[i + 1] = a.data[i + 2] = Math.round(255 * bands[Math.min(n - 1, Math.floor(d * 2))]);
+      b.data[i] = Math.round(127.5 + (127.5 * x) / d);         // Glanzrichtung quer zu den Ringen, als Richtung im Bild
+      b.data[i + 1] = Math.round(127.5 + (127.5 * y) / d);
+      b.data[i + 2] = 255;
+      a.data[i + 3] = b.data[i + 3] = 255;
+    }
+  }
+  sc.putImageData(a, 0, 0);
+  dc.putImageData(b, 0, 0);
+  const map = new THREE.CanvasTexture(shade), aniso = new THREE.CanvasTexture(dir);
+  map.anisotropy = 4;
+  return packFace = encoded(new THREE.MeshPhysicalMaterial({
+    color: linear("#4a3222"), map, roughness: 0.4, metalness: 0.05, anisotropy: 0.75, anisotropyMap: aniso, envMapIntensity: 0.5,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  }));
+}
+/** Bandwickel als beleuchteter Ring vom Kern bis zum Rand; setRadius(r) setzt den Rand in Millimetern. */
+function makePack() {
+  const h = 3.5, pos = [], nor = [], uv = [], idx = [], rim = [];   // rim: Ecken am Rand, mit ihrer Richtung
+  const at = (x, y, z, nx, ny, nz, c, s) => {
+    if (c !== undefined) rim.push(pos.length / 3, c, s);
+    pos.push(x, y, z); nor.push(nx, ny, nz); uv.push(x / (2 * PACK_R) + 0.5, y / (2 * PACK_R) + 0.5);
+  };
+  for (const z of [h, -h]) { // Stirnseiten
+    const base = pos.length / 3, up = Math.sign(z);
+    for (let i = 0; i <= PACK_N; i++) {
+      const c = Math.cos((i / PACK_N) * TAU), s = Math.sin((i / PACK_N) * TAU);
+      at(PACK_CORE * c, PACK_CORE * s, z, 0, 0, up);
+      at(c, s, z, 0, 0, up, c, s);
+    }
+    for (let i = 0, p = base; i < PACK_N; i++, p += 2) idx.push(...(up > 0 ? [p, p + 1, p + 3, p, p + 3, p + 2] : [p, p + 3, p + 1, p, p + 2, p + 3]));
+  }
+  const faces = idx.length, wall = pos.length / 3;
+  for (let i = 0; i <= PACK_N; i++) { // Mantel: die äußerste Lage
+    const c = Math.cos((i / PACK_N) * TAU), s = Math.sin((i / PACK_N) * TAU);
+    at(c, s, h, c, s, 0, c, s);
+    at(c, s, -h, c, s, 0, c, s);
+  }
+  for (let i = 0, p = wall; i < PACK_N; i++, p += 2) idx.push(p, p + 1, p + 3, p, p + 3, p + 2);
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(idx);
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  tinted(geo, TONE.tape);
+  geo.addGroup(0, faces, 0);
+  geo.addGroup(faces, idx.length - faces, 1);
+  const mesh = litMesh(geo, [packMaterial(), MAT.tape]), P = geo.attributes.position, U = geo.attributes.uv;
+  mesh.userData.setRadius = (r) => {
+    for (let i = 0; i < rim.length; i += 3) {
+      const v = rim[i], x = rim[i + 1] * r, y = rim[i + 2] * r;
+      P.setXY(v, x, y);
+      U.setXY(v, x / (2 * PACK_R) + 0.5, y / (2 * PACK_R) + 0.5);
+    }
+    P.needsUpdate = U.needsUpdate = true;
+  };
+  mesh.userData.setRadius(GEO.max * S);
+  geo.computeBoundingSphere();                // für den größten Wickel; bleibt so
+  return mesh;
+}
+
+function makeHub(lm) {
+  const k = new Kit(lm).tone(TONE.hub, "gloss"), ring = () => {
+    const shape = holed(new THREE.Shape().absarc(0, 0, 60 * S, 0, TAU), [new THREE.Path().absarc(0, 0, 27 * S, 0, TAU, true)]);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      shape.holes.push(new THREE.Path().absarc(47 * S * Math.cos(a), 47 * S * Math.sin(a), 5.4 * S, 0, TAU, true));
+    }
+    return shape;
+  };
+  // Material-Ansicht: gespritzter Kunststoff, alle Kanten leicht gerundet
+  k.add(ext(ring(), 8, 32), T(0, 0, -4), "mid", 28, extR(ring(), 8, 0.32, 32));
   const collar = () => holed(new THREE.Shape().absarc(0, 0, 35 * S, 0, TAU), [new THREE.Path().absarc(0, 0, 27 * S, 0, TAU, true)]);
-  k.add(ext(collar(), 0.8, 32), T(0, 0, 4), "fine").add(ext(collar(), 0.8, 32), T(0, 0, -4.8), "fine");
-  for (let i = 0; i < 6; i++) k.add(box(7 * S, 8 * S, 8), spoke((i * Math.PI) / 3, 23 * S), "fine");
-  k.segs(circleSegs(0, 0, 31 * S, 4.83, 40), "accent").segs(circleSegs(0, 0, 58 * S, 4.03, 56), "accent");
+  k.add(ext(collar(), 0.8, 32), T(0, 0, 4), "fine", 28, extR(collar(), 0.8, 0.25, 32)).add(ext(collar(), 0.8, 32), T(0, 0, -4.8), "fine", 28, extR(collar(), 0.8, 0.25, 32));
+  for (let i = 0; i < 6; i++) k.add(box(7 * S, 8 * S, 8), spoke((i * Math.PI) / 3, 23 * S), "fine", 28, boxR(7 * S, 8 * S, 8, 0.3));
+  k.outline(circleSegs(0, 0, 31 * S, 4.83, 40), "accent").outline(circleSegs(0, 0, 58 * S, 4.03, 56), "accent");   // Ringe gehören zur Zeichnung
   const g = k.build();
-  // Beim schnellen Spulen verwischt der Lochkranz zu Kreisen.
-  g.userData.blur = fatLines([...circleSegs(0, 0, 41.6 * S, 4.05, 48), ...circleSegs(0, 0, 52.4 * S, 4.05, 48), ...circleSegs(0, 0, 47 * S, 4.05, 48)], lm.mid);
+  // Beim schnellen Spulen verwischt der Lochkranz der Zeichnung zu Kreisen.
+  g.userData.blur = fatLines([...circleSegs(0, 0, 41.6 * S, 4.05, 48), ...circleSegs(0, 0, 52.4 * S, 4.05, 48), ...circleSegs(0, 0, 47 * S, 4.05, 48)], lm.cut.mid);
   g.userData.blur.visible = false;
   g.add(g.userData.blur);
   return g;
@@ -599,14 +682,14 @@ function makeCassette(lm = LM) {
     const [cx, cy] = GEO[side], reel = new THREE.Group();
     reel.position.set(X(cx), Y(cy), 0);
     const pack = new THREE.Group();
-    pack.add(flatOnly(new THREE.Mesh(cyl(1, 7, 72), M.paper)), litMesh(tinted(cyl(1, 7, 72), TONE.tape), MAT.tape), flatOnly(fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.cut.mid)));
+    pack.add(flatOnly(new THREE.Mesh(cyl(1, 7, 72), M.paper)), flatOnly(fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.cut.mid)));
     const ringSegs = [];
     for (let i = 0; i < RINGS; i++) ringSegs.push(...circleSegs(0, 0, GEO.hub * S + (i + 1) * RING_STEP, 3.52, RING_N));
-    const rings = fatLines(ringSegs, lm.fine), hub = makeHub(lm);
-    reel.add(pack, rings, hub);
+    const rings = fatLines(ringSegs, lm.cut.fine), hub = makeHub(lm), wound = makePack();   // Windungen der Zeichnung; in der Material-Ansicht der Wickel
+    reel.add(pack, wound, rings, hub);
     const tape = new Kit(lm).tone(TONE.tape, "tape").add(box(1, 0.14, 3.8), null, "fine").build();
     group.add(reel, tape);
-    reels[side] = { pack, rings, hub, tape };
+    reels[side] = { pack, wound, rings, hub, tape };
   }
 
   let texts = null, shown = null;
@@ -649,8 +732,9 @@ function makeCassette(lm = LM) {
     setTape(p) {
       const position = clamp(Number.isFinite(p) ? p : 0, 0, 1), leader = position < 0.012 || position > 0.988;
       for (const side of ["L", "R"]) {
-        const path = tapePath(side, position), { pack, rings, tape } = reels[side], r = path.r * S;
+        const path = tapePath(side, position), { pack, wound, rings, tape } = reels[side], r = path.r * S;
         pack.scale.set(r, r, 1);
+        wound.userData.setRadius(r);
         let shown = 0;
         for (let i = 0; i < RINGS; i++) if (GEO.hub * S + (i + 1) * RING_STEP < r - 0.7) shown++;
         rings.geometry.instanceCount = shown * RING_N;
