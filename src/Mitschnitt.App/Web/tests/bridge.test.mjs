@@ -151,3 +151,15 @@ test("selectTransport nimmt die WebView2, sonst die Avalonia-Hülle", () => {
   assert.deepEqual(sent, ['{"type":"b"}']);
   assert.equal(selectTransport(undefined), null);
 });
+
+test("selectTransport empfängt mit WebView2 auch über die Avalonia-Hülle (Windows)", async () => {
+  const listeners = [];
+  const posted = [];
+  const win = { chrome: { webview: { postMessage: (m) => posted.push(m), addEventListener: (_, l) => listeners.push(l) } } };
+  const bridge = createBridge(selectTransport(win));
+  const pending = bridge.request("app.version");
+  const { id } = posted[0];
+  win[HOST_RECEIVE](JSON.stringify({ type: "app.version.result", id, ok: true, payload: { version: "1.0.0" } }));
+  assert.deepEqual(await pending, { version: "1.0.0" });
+  assert.equal(listeners.length, 1);
+});
