@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Tray „abgeschaltet“: dieselbe Spule in Grau. -->
-  <rect width="64" height="64" fill="#5a5a57"/>
-  <rect x="28" y="40" width="36" height="8" fill="#a3a39e"/>
-  <circle cx="28" cy="28" r="20" fill="#a3a39e"/>
-  <circle cx="28" cy="28" r="8" fill="#e4e4df"/>
-  <circle cx="28" cy="28" r="3" fill="#5a5a57"/>
+  <!-- Tray „abgeschaltet“: dieselbe Spule in Grau, ohne Kachel. -->
+  <rect x="26" y="44" width="34" height="8" fill="#8c8c87"/>
+  <circle cx="26" cy="30" r="22" fill="#8c8c87"/>
+  <circle cx="26" cy="30" r="10" fill="#e4e4df"/>
+  <circle cx="26" cy="30" r="4" fill="#8c8c87"/>
 </svg>

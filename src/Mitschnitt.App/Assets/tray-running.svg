@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Tray „Lauf aktiv“: Kachel orange, Spule Tinte. -->
-  <rect width="64" height="64" fill="#e8541c"/>
-  <rect x="28" y="40" width="36" height="8" fill="#0c0c0c"/>
-  <circle cx="28" cy="28" r="20" fill="#0c0c0c"/>
-  <circle cx="28" cy="28" r="8" fill="#fff"/>
-  <circle cx="28" cy="28" r="3" fill="#e8541c"/>
+  <!-- Tray „Lauf aktiv“: Spule ohne Band, rechts unten eine Aufnahme-Marke (orange Punkt auf Tinte, weißer Rand,
+       damit sie auf hellen und dunklen Taskleisten steht). -->
+  <circle cx="24" cy="24" r="22" fill="#e8541c"/>
+  <circle cx="24" cy="24" r="8" fill="#fff"/>
+  <circle cx="24" cy="24" r="3" fill="#e8541c"/>
+  <rect x="32" y="32" width="32" height="32" fill="#fff"/>
+  <rect x="36" y="36" width="28" height="28" fill="#0c0c0c"/>
+  <circle cx="50" cy="50" r="7" fill="#e8541c"/>
 </svg>

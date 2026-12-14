@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Mitschnitt, vereinfacht für 16–40 px (app.ico, Tray „normal“); Kanten auf dem 4er-Raster. -->
-  <rect width="64" height="64" fill="#0c0c0c"/>
-  <rect x="28" y="40" width="36" height="8" fill="#e8541c"/>
-  <circle cx="28" cy="28" r="20" fill="#e8541c"/>
-  <circle cx="28" cy="28" r="8" fill="#fff"/>
-  <circle cx="28" cy="28" r="3" fill="#0c0c0c"/>
+  <!-- Mitschnitt, vereinfacht für 16–40 px (app.ico, Tray „normal“): orange Spule ohne Kachel, das Band läuft unten
+       nach rechts ab; Kanten auf dem 4er-Raster, Hintergrund transparent. -->
+  <rect x="26" y="44" width="34" height="8" fill="#e8541c"/>
+  <circle cx="26" cy="30" r="22" fill="#e8541c"/>
+  <circle cx="26" cy="30" r="10" fill="#fff"/>
+  <circle cx="26" cy="30" r="4" fill="#e8541c"/>
 </svg>

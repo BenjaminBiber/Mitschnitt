@@ -49,8 +49,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Tasten, Bandlineal oder gedrehte Spulen und klappt beim Lesen zusammen.
 - Lauf-Ansicht: Bei den Sammelschritten steht statt `source:<id>` das Zeichen des Anbieters (Hacker News, GitHub,
   YouTube, Feed, Seite, Reddit, X) mit dem Namen der Quelle.
-- Eigenes Logo statt Platzhalter: orange Bandspule auf schwarzer Kachel für Programmdatei, Fenster, Installer und
-  Tray; der Tray zeigt die Zustände Lauf aktiv, Fehler und abgeschaltet in derselben Form.
+- Eigenes Logo statt Platzhalter: orange Bandspule mit weißer Nabe auf transparentem Grund (ohne schwarze Kachel)
+  für Programmdatei, Fenster, Installer, Tray und macOS-Symbol; der Tray zeigt Lauf aktiv und Fehler mit einer Marke
+  rechts unten, abgeschaltet in Grau.
 
 ## [1.0.0] - 2026-12-10
 
