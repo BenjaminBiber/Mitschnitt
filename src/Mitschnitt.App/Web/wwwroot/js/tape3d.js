@@ -889,11 +889,14 @@ function makePlayer() {
 
 /* ───────── Bandsalat: Folge ohne Audio ───────── */
 
-/* Das Band quillt unten aus der Kassette, fällt über die Kante der offenen Klappe und legt sich vor dem Spieler in Schlaufen zu
-   einem Haufen. Der Haufen ist eine feste Bahn (je Folge anders); f gibt an, wie viel davon schon liegt. Das hängende Stück läuft
-   von der Kassette bis zur obersten, zuletzt gefallenen Schlaufe; tau ist, wie weit seine Spitze vor dem ersten Aufkommen gefallen ist. */
-const SPILL_W = 3.8, GROUND = -1.2, HEAP_X = 8, HEAP_Z = 34, HEAP_LOOPS = 17, HEAP_STEP = 72, HANG_N = 56;
-const EXIT = [[-3, Y(366), 0], [-3, -32.7, 2], [-3, -32.2, 10.5]].map(([x, y, z]) => new THREE.Vector3(x, y, z));   // Weg aus der Kassette bis vor die Klappe, in Millimetern der Kassette
+/* Das Band quillt oben aus dem Spalt der aufgesprungenen Klappe, wölbt sich dort zu ein paar Schlaufen (Krone), fällt vorn an
+   der Klappe herunter und legt sich davor zu einem Haufen. Krone und Haufen sind feste Bahnen (je Folge anders); dazwischen
+   hängt das fallende Stück von der Krone bis zur obersten, zuletzt gefallenen Stelle des Haufens. Alles in Millimetern des Spielers.
+   Band biegt sich wie echtes Band nur um seine Breite: Schlaufen, Bögen und Knicke, dazu verdreht es sich langsam um sich selbst. */
+const SPILL_W = 3.8, GROUND = -1.2, HANG_N = 48;
+const HEAP = { x: 6, z: 38, rx: 40, rz: 21, h: 21, length: 2300 };                 // Haufen: Mitte, Ausdehnung, Höhe zuletzt, Bandlänge
+const CROWN = { x: 2, y: 88, z: 13, rx: 38, ry: 9, rz: 13, length: 520 };         // Krone im Spalt über der Kassette
+const SOURCE = new THREE.Vector3(-6, 72, -6), CREST = new THREE.Vector3(8, 84, 31);   // wo das Band im Schacht beginnt, wo es über die Oberkante der Klappe geht
 const RIBBON = solid({ roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });   // dünnes Band: von beiden Seiten zu sehen
 const PAPER_BOTH = paperOnly(new THREE.MeshBasicMaterial({ color: PAPER, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
 
@@ -903,43 +906,61 @@ function wave(r) {
   return (x) => (Math.sin(x * k[0] + a[0]) + 0.6 * Math.sin(x * k[1] + a[1]) + 0.8 * Math.sin(x * k[2] + a[2])) / 2.4;
 }
 /**
- * Bahn des Haufens, vom ersten Stück am Boden bis zur obersten Schlaufe: Schlaufen, deren Mitte, Größe und Neigung langsam
- * wandern, nach oben hin etwas höher gestapelt. Je Punkt Lage p und Querrichtung b des Bands (Breite), in Millimetern des Spielers.
+ * Bahn eines Bands, je Millimeter ein Punkt mit Lage p und Querrichtung b (Breite). Es krümmt sich nur um b, mal eng, mal weit,
+ * mal fast gerade, knickt ab und zu scharf ab und verdreht sich langsam um die eigene Richtung. keep(P, u, D, T, B) hält es in
+ * seinem Raum: setzt eine Lenkung D für die Richtung T und schiebt P aus Boden und Wänden; u läuft von 0 bis 1.
  */
-function heapPath(seed) {
-  const r = rng(seed), cx = wave(r), cz = wave(r), rad = wave(r), tx = wave(r), tz = wave(r), twist = wave(r);
-  const n = HEAP_LOOPS * HEAP_STEP + 1, p = new Float32Array(n * 3), b = new Float32Array(n * 3), up = [];
-  const nrm = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+function ribbonWalk(r, P, T, B, length, keep) {
+  const curl = wave(r), twist = wave(r), n = Math.round(length) + 1, p = new Float32Array(n * 3), b = new Float32Array(n * 3);
+  const side = new THREE.Vector3(), D = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
-    const th = (i / HEAP_STEP) * TAU, u = i / (n - 1), c = Math.cos(th), s = Math.sin(th);
-    const x0 = HEAP_X + 24 * cx(th), z0 = HEAP_Z + 10 * cz(th), R = 11 + 5 * rad(th);
-    nrm.set(1.7 * tx(th), 1, 1.7 * tz(th)).normalize();          // Ebene der Schlaufe: meist liegend, oft schräg aufgestellt
-    e1.crossVectors(nrm, Z).normalize();
-    e2.crossVectors(nrm, e1);
-    const stack = 8 * Math.pow(u, 0.85) * Math.max(0, 1 - Math.hypot(x0 - HEAP_X, z0 - HEAP_Z) / 40);
-    p[i * 3] = x0 + R * (c * e1.x + s * e2.x);
-    p[i * 3 + 1] = GROUND + 1.4 + stack + R * (c * e1.y + s * e2.y);
-    p[i * 3 + 2] = z0 + R * (c * e1.z + s * e2.z);
-    up.push(nrm.clone());
-  }
-  const t = new THREE.Vector3(), q = new THREE.Vector3(), side = new THREE.Vector3();
-  for (let i = 0; i < n; i++) { // Breite quer zur Bahn, um die Bahn verdreht; liegt nie unter dem Boden und nie hinter der Front
-    const a = Math.max(0, i - 1), z = Math.min(n - 1, i + 1);
-    t.set(p[z * 3] - p[a * 3], p[z * 3 + 1] - p[a * 3 + 1], p[z * 3 + 2] - p[a * 3 + 2]).normalize();
-    q.copy(up[i]).addScaledVector(t, -t.dot(up[i])).normalize();
-    const phi = 1.2 * twist((i / HEAP_STEP) * TAU);
-    side.crossVectors(t, q);
-    q.multiplyScalar(Math.cos(phi)).addScaledVector(side, Math.sin(phi)).normalize();
-    b.set([q.x, q.y, q.z], i * 3);
-    p[i * 3 + 1] = clamp(p[i * 3 + 1], GROUND + 0.15 + 0.5 * SPILL_W * Math.abs(q.y), 13);
-    p[i * 3 + 2] = Math.max(p[i * 3 + 2], 10);
+    keep(P, i / (n - 1), D.set(0, 0, 0), T, B);
+    p.set([P.x, P.y, P.z], i * 3);
+    b.set([B.x, B.y, B.z], i * 3);
+    const c = curl(i / 9);
+    let turn = Math.sign(c) * (0.02 + 0.24 * Math.abs(c) ** 1.4);                // Krümmung je Millimeter: Radius etwa 4 bis 50 mm
+    if (r() < 1 / 70) turn += (r() < 0.5 ? -1 : 1) * (1.1 + 1.4 * r());          // Knick
+    side.crossVectors(B, T);
+    T.multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn));
+    const tw = 0.12 * twist(i / 7);
+    side.crossVectors(T, B);
+    B.multiplyScalar(Math.cos(tw)).addScaledVector(side, Math.sin(tw));
+    T.add(D).normalize();
+    B.addScaledVector(T, -B.dot(T)).normalize();
+    P.add(T);
   }
   return { p, b, n };
+}
+/** Haufen vor dem Spieler, vom ersten Stück am Boden bis zum zuletzt gefallenen oben: Er füllt eine flache Kuppel, die mit ihm wächst. */
+function heapPath(r) {
+  const T = new THREE.Vector3(r() - 0.5, 0, r() - 0.5).normalize(), B = new THREE.Vector3(0, 1, 0).cross(T).normalize();
+  if (r() < 0.5) B.set(0, 1, 0);
+  return ribbonWalk(r, new THREE.Vector3(HEAP.x + 12 * (r() - 0.5), GROUND + 1, HEAP.z + 8 * (r() - 0.5)), T, B, HEAP.length, (P, u, D, T, B) => {
+    const h = 4 + (HEAP.h - 4) * u ** 0.8, dx = (P.x - HEAP.x) / HEAP.rx, dz = (P.z - HEAP.z) / HEAP.rz, dy = Math.max(0, P.y - GROUND) / h;
+    const q = Math.hypot(dx, dz, dy);
+    if (q > 0.7) D.set(HEAP.x - P.x, GROUND + 0.3 * h - P.y, HEAP.z - P.z).normalize().multiplyScalar(Math.min(0.25, 0.22 * (q - 0.7)));
+    D.y -= 0.012;                                                                 // es sackt nach unten
+    if (P.z < 12) D.z += 0.08;                                                    // nicht in den Spieler
+    P.z = Math.max(P.z, 6);
+    const floor = GROUND + 0.12 + 0.5 * SPILL_W * Math.abs(B.y);
+    if (P.y < floor) { P.y = floor; if (T.y < 0) T.y *= -0.3; }
+  });
+}
+/** Krone: Das Band steigt hinter der Klappe aus dem Schacht, wölbt sich im Spalt zu Schlaufen und läuft zur Oberkante der Klappe. */
+function crownPath(r) {
+  const T = new THREE.Vector3(0, 0.9, 0.45).normalize(), B = new THREE.Vector3(1, 0, 0), to = new THREE.Vector3();
+  return ribbonWalk(r, SOURCE.clone(), T, B, CROWN.length, (P, u, D) => {
+    const dx = (P.x - CROWN.x) / CROWN.rx, dy = (P.y - CROWN.y) / CROWN.ry, dz = (P.z - CROWN.z) / CROWN.rz, q = Math.hypot(dx, dy, dz);
+    if (q > 0.8 && u > 0.08) D.set(CROWN.x - P.x, CROWN.y - P.y, CROWN.z - P.z).normalize().multiplyScalar(Math.min(0.3, 0.25 * (q - 0.8)));
+    if (P.z < 1 && P.y > 83) D.add(to.set(0, -0.15, 0.15));                        // unter dem oberen Rand des Schachts heraus
+    if (u > 0.6) D.add(to.copy(CREST).sub(P).normalize().multiplyScalar(0.3 * ((u - 0.6) / 0.4) ** 2));   // zum Schluss zur Kante
+    if (P.z > 1) P.y = Math.max(P.y, 77);                                         // liegt auf Kassette und Klappe
+  });
 }
 
 /** Band des Bandsalats: Papierfläche mit Kanten für die Zeichnung, beleuchtetes Band für die Material-Ansicht, Schatten des Haufens. */
 function makeSpill() {
-  const max = HEAP_LOOPS * HEAP_STEP + 1 + HANG_N, pos = new Float32Array(max * 6), nor = new Float32Array(max * 6), index = [];
+  const max = HEAP.length + CROWN.length + 2 + HANG_N, pos = new Float32Array(max * 6), nor = new Float32Array(max * 6), index = [];
   for (let i = 0, a = 0; i < max - 1; i++, a += 2) index.push(a, a + 1, a + 3, a, a + 3, a + 2);
   const geo = new THREE.BufferGeometry();
   geo.setIndex(index);
@@ -947,16 +968,15 @@ function makeSpill() {
   geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
   tinted(geo, TONE.tape);
   const fill = flatOnly(new THREE.Mesh(geo, PAPER_BOTH)), body = litMesh(geo, RIBBON), edges = flatOnly(fatLines(new Float32Array(max * 12 + 6), LM.cut.fine));
-  const lines = edges.geometry.attributes.iA.data.setUsage(THREE.DynamicDrawUsage), shade = contactShadow(110, 70);
+  const lines = edges.geometry.attributes.iA.data.setUsage(THREE.DynamicDrawUsage), shade = contactShadow(HEAP.rx * 2.8, HEAP.rz * 2.8);
   fill.frustumCulled = body.frustumCulled = false;
-  shade.position.set(HEAP_X, GROUND + 0.01, HEAP_Z);
+  shade.position.set(HEAP.x, GROUND + 0.01, HEAP.z);
   const group = new THREE.Group();
   group.add(fill, body, edges, shade);
   group.visible = false;
-  const P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), across = new THREE.Vector3(), fwd = new THREE.Vector3();
-  const into = new THREE.Matrix4(), DOWN = new THREE.Vector3(0, -1, 0);
+  const P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), Q = new THREE.Vector3();
   let m = 0;
-  const put = () => { // ein Punkt der Bahn: Lage P, Richtung T, Breite B
+  const put = () => { // ein Punkt des Bands: Lage P, Richtung T, Breite B
     N.crossVectors(T, B).normalize();
     for (const [k, s] of [[m * 6, -0.5], [m * 6 + 3, 0.5]]) {
       pos[k] = P.x + B.x * SPILL_W * s; pos[k + 1] = P.y + B.y * SPILL_W * s; pos[k + 2] = P.z + B.z * SPILL_W * s;
@@ -964,49 +984,61 @@ function makeSpill() {
     }
     m++;
   };
+  const point = (path, i, v) => v.set(path.p[i * 3], path.p[i * 3 + 1], path.p[i * 3 + 2]);
+  const width = (path, i, v) => v.set(path.b[i * 3], path.b[i * 3 + 1], path.b[i * 3 + 2]);
 
   return {
-    group, heap: null, tau: 0, f: 0, puff: 0,
-    /** Neue Bahn für den Haufen, je Folge anders. */
-    shape(seed) { this.heap = heapPath(seed); },
-    /** tau: Spitze gefallen (0–1); f: Anteil des Haufens, der liegt (0–1); puff: wie aufgeplustert er gerade ist (0 = liegt). */
-    show(tau, f, puff = 0) {
-      this.tau = tau;
-      this.f = f;
-      this.puff = puff;
-      group.visible = Boolean(this.heap) && tau > 0;
+    group, heap: null, crown: null, well: 0, fall: 0, f: 0,
+    /** Neue Bahnen für Krone und Haufen, je Folge anders. */
+    shape(seed) {
+      const r = rng(seed);
+      this.crown = crownPath(r);
+      this.heap = heapPath(r);
     },
-    /** Zeichnet das Band, das aus model (Kassette) kommt, im Raum von root (Spieler). */
-    draw(model, root) {
+    /** well: Krone gequollen (0–1); fall: Spitze vor der Klappe heruntergefallen (0–1); f: Anteil des Haufens, der liegt (0–1). */
+    show(well, fall = 0, f = 0) {
+      this.well = well;
+      this.fall = fall;
+      this.f = f;
+      group.visible = Boolean(this.heap) && well > 0;
+    },
+    /** Zeichnet das Band neu. */
+    draw() {
       if (!group.visible) return;
-      const { p, b, n } = this.heap, k = Math.round(this.f * (n - 1)), spread = 1 + 0.35 * this.puff, lift = 1 + 2.2 * this.puff;
-      const at = (i, v) => v.set(HEAP_X + (p[i * 3] - HEAP_X) * spread, GROUND + (p[i * 3 + 1] - GROUND) * lift, HEAP_Z + (p[i * 3 + 2] - HEAP_Z) * spread);   // aufgeplustert: höher und breiter
-      root.updateMatrixWorld(true);
-      model.group.updateMatrixWorld(true);
-      into.copy(root.matrixWorld).invert().multiply(model.group.matrixWorld);
-      across.set(1, 0, 0).transformDirection(into);
-      fwd.set(0, 0, 1).transformDirection(into);
-      const land = at(k, new THREE.Vector3()), lip = EXIT[2].clone().applyMatrix4(into);
-      const over = lip.clone().addScaledVector(fwd, 3).addScaledVector(DOWN, 2);   // rollt über die Kante der Klappe
-      const sag = over.clone().lerp(land, 0.5).addScaledVector(DOWN, 1.5);
-      const hang = new THREE.CatmullRomCurve3([...EXIT.slice(0, 2).map((v) => v.clone().applyMatrix4(into)), lip, over, sag, land], false, "centripetal");
-      const end = new THREE.Vector3(b[k * 3], b[k * 3 + 1], b[k * 3 + 2]);
-      if (end.dot(across) < 0) across.negate();                     // Breite dreht sich ohne Knick in die Lage am Haufen
+      const { crown, heap } = this, k = Math.round(this.f * (heap.n - 1)), grow = 0.3 + 0.7 * Math.min(1, this.well * 1.4);
       m = 0;
-      for (let i = 0; i < HANG_N; i++) {
-        const u = (this.tau * i) / (HANG_N - 1), w = clamp((u - 0.55) / 0.45, 0, 1);
-        hang.getPointAt(u, P);
-        hang.getTangentAt(u, T);
-        B.copy(across).lerp(end, w * w * (3 - 2 * w));
-        B.addScaledVector(T, -B.dot(T)).normalize();
+      // Krone: wächst aus dem Schacht heraus und bläht sich dabei auf
+      const shown = Math.max(2, Math.round(this.well * crown.n));
+      for (let i = 0; i < shown; i++) {
+        point(crown, i, P).sub(SOURCE).multiplyScalar(grow).add(SOURCE);
+        point(crown, Math.min(crown.n - 1, i + 1), T).sub(point(crown, Math.max(0, i - 1), Q)).normalize();
+        width(crown, i, B);
         put();
       }
-      if (this.tau >= 1) {
-        for (let i = k - 1; i >= 0; i--) {
-          at(i, P);
-          at(Math.max(0, i - 1), T).sub(at(i + 1, N)).normalize();
-          B.set(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]);
+      if (this.well >= 1 && this.fall > 0) { // fällt über die Oberkante der Klappe nach vorn und hinunter auf den Haufen
+        const end = point(crown, crown.n - 1, new THREE.Vector3()), dir = end.clone().sub(point(crown, crown.n - 2, Q)).normalize();
+        const land = point(heap, k, new THREE.Vector3()), over = CREST.clone().add(Q.set(0, -4, 4)), drop = over.y - land.y;
+        const hang = new THREE.CatmullRomCurve3([end, end.clone().addScaledVector(dir, 4), CREST, over,     // hängt in einem leichten S hinunter
+          over.clone().lerp(land, 0.35).add(Q.set(-3 - drop * 0.04, 0, 1.5)), over.clone().lerp(land, 0.7).add(Q.set(3 + drop * 0.03, 0, 1)), land], false, "centripetal");
+        const from = width(crown, crown.n - 1, new THREE.Vector3()), flat = new THREE.Vector3(1, 0, 0), to = width(heap, k, new THREE.Vector3());
+        if (from.dot(flat) < 0) from.negate();                   // Breite dreht sich ohne Sprung: von der Krone flach zur Kamera, unten in die Lage am Haufen
+        if (to.dot(flat) < 0) to.negate();
+        const ease = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
+        for (let i = 1; i < HANG_N; i++) {
+          const u = (this.fall * i) / (HANG_N - 1);
+          hang.getPointAt(u, P);
+          hang.getTangentAt(u, T);
+          B.copy(from).lerp(flat, ease(u / 0.3)).lerp(to, ease((u - 0.75) / 0.25));
+          B.addScaledVector(T, -B.dot(T)).normalize();
           put();
+        }
+        if (this.fall >= 1) {
+          for (let i = k - 1; i >= 0; i--) {
+            point(heap, i, P);
+            point(heap, Math.max(0, i - 1), T).sub(point(heap, i + 1, Q)).normalize();
+            width(heap, i, B);
+            put();
+          }
         }
       }
       geo.setDrawRange(0, 6 * (m - 1));
@@ -1020,7 +1052,7 @@ function makeSpill() {
       s += 6;
       lines.needsUpdate = true;
       edges.geometry.instanceCount = s / 6;
-      shade.scale.setScalar(Math.max(0.001, this.tau >= 1 ? 0.35 + 0.65 * this.f : 0.001));
+      shade.scale.setScalar(this.fall >= 1 ? 0.3 + 0.7 * this.f : 0.001);
     },
   };
 }
@@ -1117,7 +1149,7 @@ export function createTape3d() {
   scene.add(player.group, ghost.group, ...lamps(0, 48, -8, 105));
   rooms.push([renderer, scene]);
   player.door.add(tape.group, probe);
-  const spill = makeSpill(), ghostSpill = makeSpill();          // Bandsalat der eingelegten Kassette und der ausgeworfenen
+  const spill = makeSpill(), ghostSpill = makeSpill();          // Bandsalat der eingelegten Kassette, und einer, der beim Auswerfen eingezogen wird
   player.group.add(spill.group, ghostSpill.group);
   tape.group.position.set(0, REST_Y, REST_Z);
   tape.group.visible = false;
@@ -1174,8 +1206,8 @@ export function createTape3d() {
     player.spindles[0].rotation.z = (-(look.aL + look.offL) * Math.PI) / 180;
     player.spindles[1].rotation.z = (-(look.aR + look.offR) * Math.PI) / 180;
     for (const key of Object.values(player.keys)) key.group.position.y = key.y0 - 2.4 * key.press;
-    spill.draw(tape, player.group);
-    ghostSpill.draw(ghost, player.group);
+    spill.draw();
+    ghostSpill.draw();
     renderer.render(scene, camera);
   }
   const draw = () => { frame(); paint(); };
@@ -1328,7 +1360,7 @@ export function createTape3d() {
   function jammed() {
     player.door.rotation.x = OPEN;
     player.head.position.y = HEAD0;
-    spill.show(1, 1);
+    spill.show(1, 1, 1);
     shot = SHOTS.spill;
   }
   /** Endzustand ohne Bewegung: Kassette liegt drin, Klappe zu, Tonkopf am Band; bei einer Folge ohne Audio der Bandsalat. */
@@ -1425,11 +1457,11 @@ export function createTape3d() {
       body.rotation.z = -0.05 * Math.exp(-4 * x) * Math.sin(13 * x);
       player.head.position.y = hy + (HEAD0 - hy) * Math.min(1, x * 5);
     });
-    if (!await spin(80, () => 1400, () => 0)) return;
-    if (!await spin(200, () => 1400, () => 0, (e, t) => spill.show(Math.max(0.001, t), 0, 1))) return;   // schießt heraus
-    const LAY = 2800, TURNS = 3400;                                 // der Haufen ist schnell da, plustert sich und sackt zusammen
-    if (!await spin(LAY, (t) => (TURNS * 3 * (1 - t) ** 2) / (LAY / 1000), () => 0,
-      (e, t) => spill.show(1, 1 - (1 - t) ** 3, Math.exp(-4.2 * t) * (0.8 + 0.2 * Math.cos(16 * t)) * Math.min(1, 0.5 + t * 8)))) return;
+    if (!await spin(240, () => 1400, () => 0)) return;
+    if (!await spin(700, () => 1300, () => 0, (e) => spill.show(Math.max(0.001, e)))) return;                 // quillt oben aus der Klappe
+    if (!await spin(380, () => 1300, () => 0, (e, t) => spill.show(1, Math.max(0.001, t * t)))) return;      // fällt vorn hinunter
+    const LAY = 3400, TURNS = 3600;                                 // der Haufen wächst, anfangs schnell; links dreht es entsprechend
+    if (!await spin(LAY, (t) => (TURNS * 2 * (1 - t)) / (LAY / 1000), () => 0, (e, t) => spill.show(1, 1, 1 - (1 - t) ** 2))) return;
     still();
     jammed();
   }
@@ -1566,9 +1598,10 @@ export function createTape3d() {
       ghost.setInfo(info);
       ghost.setTape(look.p);
       ghost.setSpin(look.aL + look.offL, look.aR + look.offR);
-      const door0 = player.door.rotation.x, tau0 = spill.tau, f0 = spill.f;
-      ghostSpill.heap = spill.heap;             // ein Bandsalat geht mit dem Doppel und wird beim Abheben eingezogen
-      ghostSpill.show(tau0, f0);
+      const door0 = player.door.rotation.x, well0 = spill.well, fall0 = spill.fall, f0 = spill.f;
+      ghostSpill.heap = spill.heap;             // ein Bandsalat wird beim Abheben blitzschnell eingezogen
+      ghostSpill.crown = spill.crown;
+      ghostSpill.show(well0, fall0, f0);
       clear();                                  // die eingelegte Kassette verschwindet, ihr Doppel fliegt
       player.door.rotation.x = door0;
       const home = hostRect();                  // wo das Deck beim Start steht
@@ -1590,7 +1623,7 @@ export function createTape3d() {
           v.unproject(camera);
         }
         place(ghost, start, poseAt(to), ease(f), Math.sin(Math.PI * f), -1, thick((1 - f) / 0.5));
-        if (tau0 > 0) ghostSpill.show(tau0 * (1 - ease((t - 0.26) / 0.14)), f0 * (1 - ease(t / 0.26)));
+        if (well0 > 0) ghostSpill.show(well0 * (1 - ease((t - 0.08) / 0.06)), fall0 * (1 - ease((t - 0.05) / 0.05)), f0 * (1 - ease(t / 0.07)));
       })) return;
       finish();
     },

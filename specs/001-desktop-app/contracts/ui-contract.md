@@ -150,9 +150,11 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
 - Bandsalat (Folge ohne Audio, Deck mit Hinweis „keine Audio“): Nach dem Einlegen läuft die Kassette mit gedrückter
   Play-Taste an, dann stimmt etwas nicht: Die rechte Spule stottert, die linke rast, der Spieler wackelt, hüpft und bläht
   sich auf, die Tasten klappern, die Klappe wird von innen aufgedrückt. Nach einer Schrecksekunde platzt er auf: Die Klappe
-  fliegt weit auf und federt zurück, das Gerät hüpft und federt aus, das Band schießt unten aus der Kassette über die Kante
-  der Klappe, plustert sich vor dem Spieler zu einem Haufen Schlaufen und sackt zusammen (je Folge anders geformt). So
-  bleibt es stehen; die Kamera rückt dafür etwas zurück. Beim Auswerfen zieht die Kassette das Band beim Abheben ein.
+  fliegt weit auf und federt zurück, das Gerät hüpft und federt aus. Das Band quillt oben aus dem Spalt über der Klappe und
+  wölbt sich dort zu Schlaufen, fällt in einem flachen Bogen vorn an der Klappe herunter und legt sich davor zu einem
+  verknäulten Haufen, der mit dem Band wächst. Das Band biegt sich wie echtes nur um seine Breite: Schlaufen, Bögen,
+  Knicke, langsam verdreht (je Folge anders geformt). So bleibt es stehen; die Kamera rückt dafür etwas zurück. Beim
+  Auswerfen schnurrt das Band zurück in den Spalt, bevor die Kassette heraussteigt.
 - Kein Körper geht durch einen anderen: Beim Auswerfen ist die Klappe offen, bevor die Kassette den Rand des Schachts
   erreicht; sie steigt gerade aus der Klappe und geht erst zur Seite, wenn ihre Unterkante über der Klappe ist. Beim
   Einlegen kommt sie im hohen Bogen von oben über der Klappe an. Beim Wechsel fliegt die neue Kassette näher an der
