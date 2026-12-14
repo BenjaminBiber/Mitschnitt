@@ -151,9 +151,9 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   Play-Taste an, dann stimmt etwas nicht: Die rechte Spule stottert, die linke rast, der Spieler wackelt, hüpft und bläht
   sich auf, die Tasten klappern, die Klappe wird von innen aufgedrückt. Nach einer Schrecksekunde platzt er auf: Die Klappe
   fliegt weit auf und federt zurück, das Gerät hüpft und federt aus. Das Band quillt oben aus dem Spalt über der Klappe und
-  wölbt sich dort zu Schlaufen, fällt in einem flachen Bogen vorn an der Klappe herunter und legt sich davor zu einem
-  verknäulten Haufen, der mit dem Band wächst. Das Band biegt sich wie echtes nur um seine Breite: Schlaufen, Bögen,
-  Knicke, langsam verdreht (je Folge anders geformt). So bleibt es stehen; die Kamera rückt dafür etwas zurück. Beim
+  wölbt sich dort zu Schlaufen, fällt vorn an der Klappe herunter und legt sich von oben auf einen breiten, lockeren
+  Haufen, der mit dem Band wächst. Das Band biegt sich wie echtes nur um seine Breite: Schlaufen, Bögen, Knicke, langsam
+  verdreht; es durchdringt sich nirgends selbst und liegt auf dem schon gefallenen Band (je Folge anders geformt). So bleibt es stehen; die Kamera rückt dafür etwas zurück. Beim
   Auswerfen schnurrt das Band zurück in den Spalt, bevor die Kassette heraussteigt.
 - Kein Körper geht durch einen anderen: Beim Auswerfen ist die Klappe offen, bevor die Kassette den Rand des Schachts
   erreicht; sie steigt gerade aus der Klappe und geht erst zur Seite, wenn ihre Unterkante über der Klappe ist. Beim

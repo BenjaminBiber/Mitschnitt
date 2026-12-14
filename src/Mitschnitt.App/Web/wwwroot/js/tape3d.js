@@ -894,9 +894,11 @@ function makePlayer() {
    hängt das fallende Stück von der Krone bis zur obersten, zuletzt gefallenen Stelle des Haufens. Alles in Millimetern des Spielers.
    Band biegt sich wie echtes Band nur um seine Breite: Schlaufen, Bögen und Knicke, dazu verdreht es sich langsam um sich selbst. */
 const SPILL_W = 3.8, GROUND = -1.2, HANG_N = 48;
-const HEAP = { x: 6, z: 38, rx: 40, rz: 21, h: 21, length: 2300 };                 // Haufen: Mitte, Ausdehnung, Höhe zuletzt, Bandlänge
+const HEAP = { x: 6, z: 46, rx: 62, rz: 33, h: 26, front: 9, length: 2600 };      // Haufen: Mitte, Ausdehnung, Höhe zuletzt, Abstand zur Front, Bandlänge
 const CROWN = { x: 2, y: 88, z: 13, rx: 38, ry: 9, rz: 13, length: 520 };         // Krone im Spalt über der Kassette
-const SOURCE = new THREE.Vector3(-6, 72, -6), CREST = new THREE.Vector3(8, 84, 31);   // wo das Band im Schacht beginnt, wo es über die Oberkante der Klappe geht
+const SOURCE = new THREE.Vector3(-6, 64, -8), EDGE = { y: 84.5, z: 28 };          // wo das Band im Schacht beginnt, wo es über die Oberkante der Klappe geht
+/** Vorderseite der offenen Klappe in der Höhe y, mit Griffleiste und halber Bandbreite: Davor ist Platz für Band. */
+const doorFront = (y) => 1.5 + Math.max(0, y - DOOR_Y) * Math.tan(OPEN) + 0.5 * SPILL_W;
 const RIBBON = solid({ roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });   // dünnes Band: von beiden Seiten zu sehen
 const PAPER_BOTH = paperOnly(new THREE.MeshBasicMaterial({ color: PAPER, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
 
@@ -907,55 +909,168 @@ function wave(r) {
 }
 /**
  * Bahn eines Bands, je Millimeter ein Punkt mit Lage p und Querrichtung b (Breite). Es krümmt sich nur um b, mal eng, mal weit,
- * mal fast gerade, knickt ab und zu scharf ab und verdreht sich langsam um die eigene Richtung. keep(P, u, D, T, B) hält es in
- * seinem Raum: setzt eine Lenkung D für die Richtung T und schiebt P aus Boden und Wänden; u läuft von 0 bis 1.
+ * mal fast gerade, knickt ab und zu ab und verdreht sich langsam um die eigene Richtung. Es durchdringt sich nie selbst: Jeder
+ * neue Punkt hält GAP Abstand zu allem Band davor (mehr als die Breite). Ist der Weg versperrt, biegt es aus; kommt es gar nicht
+ * weiter, nimmt es die letzten Millimeter zurück und versucht es anders. So legt es sich auf das schon liegende Band statt hindurch.
+ * steer(P, u, D, B) lenkt es in seinen Raum (Lenkung D für die Richtung), bound(Q, B, u) schiebt einen Punkt aus Boden und Wänden;
+ * u läuft von 0 bis 1. Mit fallen liegt neues Band nur dort, wo darüber noch keins liegt: Es kommt von oben auf, wie fallendes Band.
  */
-function ribbonWalk(r, P, T, B, length, keep) {
-  const curl = wave(r), twist = wave(r), n = Math.round(length) + 1, p = new Float32Array(n * 3), b = new Float32Array(n * 3);
-  const side = new THREE.Vector3(), D = new THREE.Vector3();
-  for (let i = 0; i < n; i++) {
-    keep(P, i / (n - 1), D.set(0, 0, 0), T, B);
+const GAP = 5, RECENT = 8, BENDS = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3];
+function ribbonWalk(r, P, T, B, length, steer, bound, fallen = false) {
+  const curl = wave(r), twist = wave(r), n = Math.round(length) + 1, p = new Float32Array(n * 3), b = new Float32Array(n * 3), t = new Float32Array(n * 3);
+  const side = new THREE.Vector3(), D = new THREE.Vector3(), next = new THREE.Vector3(), turned = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const cells = new Map(), key = (Q) => `${Math.floor(Q.x / GAP)},${Math.floor(Q.y / GAP)},${Math.floor(Q.z / GAP)}`, keys = [];
+  let roof = -Infinity;                                                         // oberste belegte Zellenreihe
+  /** Frei, wenn kein Punkt vor upto näher als GAP liegt und, mit fallen, keiner darüber. */
+  const free = (Q, upto) => {
+    const cx = Math.floor(Q.x / GAP), cy = Math.floor(Q.y / GAP), cz = Math.floor(Q.z / GAP);
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= (fallen ? Math.max(cy + 1, roof) : cy + 1); y++) for (let z = cz - 1; z <= cz + 1; z++) {
+      for (const j of cells.get(`${x},${y},${z}`) ?? []) {
+        if (j >= upto) continue;
+        const dx = p[j * 3] - Q.x, dy = p[j * 3 + 1] - Q.y, dz = p[j * 3 + 2] - Q.z;
+        if (dx * dx + dy * dy + dz * dz < GAP * GAP || (fallen && dy > 0 && dx * dx + dz * dz < GAP * GAP)) return false;
+      }
+    }
+    return true;
+  };
+  const step = (dir) => bound(next.copy(P).add(dir), B, i / (n - 1));
+  /** Sucht eine freie Richtung nahe T: biegen wie Band (um die Breite), zur Seite, nach oben, zuletzt irgendwohin nach vorn. */
+  const escape = (upto) => {
+    side.crossVectors(T, B).normalize();
+    for (const axis of [B, side]) for (const a of BENDS) if (free(step(turned.copy(T).applyAxisAngle(axis, a)), upto)) return T.copy(turned);
+    for (const lift of [0.5, 1, 2, 4]) if (free(step(turned.copy(T).addScaledVector(UP, lift).normalize()), upto)) return T.copy(turned);
+    for (let k = 0; k < 16; k++) {
+      turned.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(2.4).add(T).normalize();
+      if (free(step(turned), upto)) return T.copy(turned);
+    }
+    return null;
+  };
+  bound(P, B, 0);
+  let i = 0, retries = 0;
+  while (i < n) {
     p.set([P.x, P.y, P.z], i * 3);
     b.set([B.x, B.y, B.z], i * 3);
+    t.set([T.x, T.y, T.z], i * 3);
+    keys[i] = key(P);
+    (cells.get(keys[i]) ?? cells.set(keys[i], []).get(keys[i])).push(i);
+    roof = Math.max(roof, Math.floor(P.y / GAP));
+    if (++i === n) break;
     const c = curl(i / 9);
-    let turn = Math.sign(c) * (0.02 + 0.24 * Math.abs(c) ** 1.4);                // Krümmung je Millimeter: Radius etwa 4 bis 50 mm
-    if (r() < 1 / 70) turn += (r() < 0.5 ? -1 : 1) * (1.1 + 1.4 * r());          // Knick
+    let turn = Math.sign(c) * (0.02 + 0.22 * Math.abs(c) ** 1.4);                // Krümmung je Millimeter: Radius etwa 4 bis 50 mm
+    if (r() < 1 / 80) turn += (r() < 0.5 ? -1 : 1) * (0.8 + 0.9 * r());          // Knick
     side.crossVectors(B, T);
     T.multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn));
     const tw = 0.12 * twist(i / 7);
     side.crossVectors(T, B);
     B.multiplyScalar(Math.cos(tw)).addScaledVector(side, Math.sin(tw));
+    steer(P, i / (n - 1), D.set(0, 0, 0), B);
     T.add(D).normalize();
     B.addScaledVector(T, -B.dot(T)).normalize();
-    P.add(T);
+    const upto = i - RECENT;
+    if (!free(step(T), upto) && !escape(upto)) {
+      // festgefahren: ein Stück zurück und mit einer anderen Biegung weiter
+      const back = Math.min(i - 1, 6 + 3 * (retries++ % 12));
+      for (let j = i - 1; j >= i - back; j--) cells.get(keys[j]).pop();
+      i -= back;
+      P.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+      B.set(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]);
+      T.set(t[i * 3], t[i * 3 + 1], t[i * 3 + 2]).applyAxisAngle(B, (r() - 0.5) * 3).addScaledVector(UP, r() * 0.8).normalize();
+      B.addScaledVector(T, -B.dot(T)).normalize();
+      if (retries > 4000) throw new Error("Band findet keinen Platz");
+      continue;
+    }
+    B.addScaledVector(T, -B.dot(T)).normalize();
+    P.copy(step(T));
   }
   return { p, b, n };
+}
+/** Ergänzt eine Bahn um den höchsten Punkt bis zu jedem Punkt (top) und ein Raster ihrer Punkte für repel. */
+function indexed(path) {
+  const { p, n } = path, top = new Float32Array(n), cells = new Map();
+  for (let j = 0; j < n; j++) {
+    top[j] = Math.max(j ? top[j - 1] : -Infinity, p[j * 3 + 1]);
+    const at = `${Math.floor(p[j * 3] / GAP)},${Math.floor(p[j * 3 + 1] / GAP)},${Math.floor(p[j * 3 + 2] / GAP)}`;
+    (cells.get(at) ?? cells.set(at, []).get(at)).push(j);
+  }
+  return Object.assign(path, { top, cells });
+}
+/** Schiebt Q aus der Nähe (GAP) aller Punkte der Bahn mit Index in [from, upto). */
+function repel(path, Q, from, upto) {
+  const { p, cells } = path, cx = Math.floor(Q.x / GAP), cy = Math.floor(Q.y / GAP), cz = Math.floor(Q.z / GAP);
+  for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
+    for (const j of cells.get(`${x},${y},${z}`) ?? []) {
+      if (j < from || j >= upto) continue;
+      const dx = Q.x - p[j * 3], dy = Q.y - p[j * 3 + 1], dz = Q.z - p[j * 3 + 2], d = Math.hypot(dx, dy, dz);
+      if (d >= GAP) continue;
+      if (d < 1e-4) Q.y += GAP;
+      else Q.set(p[j * 3] + (dx / d) * GAP, p[j * 3 + 1] + (dy / d) * GAP, p[j * 3 + 2] + (dz / d) * GAP);
+    }
+  }
 }
 /** Haufen vor dem Spieler, vom ersten Stück am Boden bis zum zuletzt gefallenen oben: Er füllt eine flache Kuppel, die mit ihm wächst. */
 function heapPath(r) {
   const T = new THREE.Vector3(r() - 0.5, 0, r() - 0.5).normalize(), B = new THREE.Vector3(0, 1, 0).cross(T).normalize();
   if (r() < 0.5) B.set(0, 1, 0);
-  return ribbonWalk(r, new THREE.Vector3(HEAP.x + 12 * (r() - 0.5), GROUND + 1, HEAP.z + 8 * (r() - 0.5)), T, B, HEAP.length, (P, u, D, T, B) => {
-    const h = 4 + (HEAP.h - 4) * u ** 0.8, dx = (P.x - HEAP.x) / HEAP.rx, dz = (P.z - HEAP.z) / HEAP.rz, dy = Math.max(0, P.y - GROUND) / h;
+  return indexed(ribbonWalk(r, new THREE.Vector3(HEAP.x + 12 * (r() - 0.5), GROUND + 2, HEAP.z + 8 * (r() - 0.5)), T, B, HEAP.length, (P, u, D) => {
+    const h = 5 + (HEAP.h - 5) * u ** 0.8, dx = (P.x - HEAP.x) / HEAP.rx, dz = (P.z - HEAP.z) / HEAP.rz, dy = Math.max(0, P.y - GROUND) / h;
     const q = Math.hypot(dx, dz, dy);
     if (q > 0.7) D.set(HEAP.x - P.x, GROUND + 0.3 * h - P.y, HEAP.z - P.z).normalize().multiplyScalar(Math.min(0.25, 0.22 * (q - 0.7)));
-    D.y -= 0.012;                                                                 // es sackt nach unten
-    if (P.z < 12) D.z += 0.08;                                                    // nicht in den Spieler
-    P.z = Math.max(P.z, 6);
-    const floor = GROUND + 0.12 + 0.5 * SPILL_W * Math.abs(B.y);
-    if (P.y < floor) { P.y = floor; if (T.y < 0) T.y *= -0.3; }
-  });
+    D.y -= 0.03;                                                                  // es sackt nach unten, bis es aufliegt
+    if (P.z < HEAP.front + 6) D.z += 0.08;                                        // nicht in den Spieler
+  }, (Q, B) => {
+    Q.y = Math.max(Q.y, GROUND + 0.12 + 0.5 * SPILL_W * Math.abs(B.y));
+    Q.z = Math.max(Q.z, HEAP.front, doorFront(Q.y) + 2);                          // vor der schräg offenen Klappe
+    return Q;
+  }, true));
 }
-/** Krone: Das Band steigt hinter der Klappe aus dem Schacht, wölbt sich im Spalt zu Schlaufen und läuft zur Oberkante der Klappe. */
+/**
+ * Krone: Das Band steigt hinter der Klappe aus dem Schacht, wölbt sich im Spalt über der Kassette zu Schlaufen und läuft über die
+ * Oberkante der Klappe. Gebahnt wird sie rückwärts, von der Kante in den Schacht, damit sie genau an der Kante endet.
+ */
 function crownPath(r) {
-  const T = new THREE.Vector3(0, 0.9, 0.45).normalize(), B = new THREE.Vector3(1, 0, 0), to = new THREE.Vector3();
-  return ribbonWalk(r, SOURCE.clone(), T, B, CROWN.length, (P, u, D) => {
+  const T = new THREE.Vector3(0.3 * (r() - 0.5), 0.3, -1).normalize(), B = new THREE.Vector3(1, 0, 0), to = new THREE.Vector3();
+  const start = new THREE.Vector3(CROWN.x + 24 * (r() - 0.5), EDGE.y, EDGE.z);
+  const walk = ribbonWalk(r, start, T, B, CROWN.length, (P, u, D) => {
     const dx = (P.x - CROWN.x) / CROWN.rx, dy = (P.y - CROWN.y) / CROWN.ry, dz = (P.z - CROWN.z) / CROWN.rz, q = Math.hypot(dx, dy, dz);
-    if (q > 0.8 && u > 0.08) D.set(CROWN.x - P.x, CROWN.y - P.y, CROWN.z - P.z).normalize().multiplyScalar(Math.min(0.3, 0.25 * (q - 0.8)));
-    if (P.z < 1 && P.y > 83) D.add(to.set(0, -0.15, 0.15));                        // unter dem oberen Rand des Schachts heraus
-    if (u > 0.6) D.add(to.copy(CREST).sub(P).normalize().multiplyScalar(0.3 * ((u - 0.6) / 0.4) ** 2));   // zum Schluss zur Kante
-    if (P.z > 1) P.y = Math.max(P.y, 77);                                         // liegt auf Kassette und Klappe
+    if (q > 0.8 && u > 0.04 && u < 0.8) D.set(CROWN.x - P.x, CROWN.y - P.y, CROWN.z - P.z).normalize().multiplyScalar(Math.min(0.3, 0.25 * (q - 0.8)));
+    if (u > 0.75) D.add(to.copy(SOURCE).sub(P).normalize().multiplyScalar(1.5 * Math.min(1, (u - 0.75) / 0.15) ** 1.2));   // zum Schluss hinab in den Schacht
+  }, (Q, B, u) => {
+    // stetige Grenzen, damit kein Punkt springt: vorn liegt es auf Kassette und Klappe, im Schacht bleibt es unter dessen oberem Rand;
+    // vor der Oberkante der Klappe liegt nur der Anfang, dort hängt das fallende Stück
+    Q.y = clamp(Q.y, Q.z > 1 ? 72 + Math.min(5, (Q.z - 1) * 2) : -Infinity, Q.z < 1 ? 85 : 85 + (Q.z - 1) * 4);
+    Q.z = clamp(Q.z, -CAV + 2, Math.min(EDGE.z - 3 + 3 * Math.max(0, 1 - u / 0.03), u > 0.94 ? 1 - (u - 0.94) * 150 : Infinity));   // das Ende tief im Schacht
+    return Q;
   });
+  const { p, b, n } = walk;                                                     // umdrehen: aus dem Schacht zur Kante
+  for (let i = 0, j = n - 1; i < j; i++, j--) for (const a of [p, b]) for (let d = 0; d < 3; d++) [a[i * 3 + d], a[j * 3 + d]] = [a[j * 3 + d], a[i * 3 + d]];
+  return indexed(walk);
+}
+/**
+ * Das fallende Stück als HANG_N Punkte in out, bis zum Anteil fall: von der Oberkante der Klappe vor ihr hinunter, über den Haufen
+ * hinweg und von oben auf ihn bei Punkt k. Es hält Abstand zu Krone, Haufen und Klappe und bleibt dabei glatt.
+ */
+function hangPoints(crown, heap, k, fall, out) {
+  const at = (path, i) => new THREE.Vector3(path.p[i * 3], path.p[i * 3 + 1], path.p[i * 3 + 2]);
+  const edge = at(crown, crown.n - 1), land = at(heap, k), on = at(heap, Math.max(0, k - 1)).sub(land).normalize();   // on: weiter in den Haufen
+  const lip = new THREE.Vector3(edge.x + 1, 78, doorFront(78) + 2.5), ay = heap.top[k] + 9;
+  const apex = new THREE.Vector3(land.x, ay, Math.max(land.z, doorFront(ay) + 3));
+  const sag = lip.clone().lerp(apex, 0.5).add(new THREE.Vector3(0, -1.5, 2.5));
+  const curve = new THREE.CatmullRomCurve3([edge, edge.clone().add(new THREE.Vector3(0.5, 0.8, 2.6)), lip, sag, apex,
+    land.clone().addScaledVector(on, -3).add(new THREE.Vector3(0, 4, 0)), land], false, "centripetal");
+  for (let i = 0; i < HANG_N; i++) curve.getPointAt((fall * i) / (HANG_N - 1), out[i]);
+  const last = fall >= 1 ? HANG_N - 1 : HANG_N, keep = [];
+  for (let pass = 0; pass < 5; pass++) {
+    for (let i = 1; i < last; i++) {
+      const q = out[i];
+      repel(crown, q, 0, crown.n - 8);
+      repel(heap, q, 0, k - 10);
+      if (q.y < EDGE.y - 2) q.z = Math.max(q.z, doorFront(q.y) + 0.5);
+    }
+    if (pass === 4) break;
+    for (let i = 1; i < last; i++) keep[i] = (keep[i] ?? new THREE.Vector3()).copy(out[i]);   // glätten
+    for (let i = 1; i < last; i++) if (i + 1 < HANG_N) out[i].copy(keep[i]).multiplyScalar(0.5).addScaledVector(keep[i - 1] ?? out[0], 0.25).addScaledVector(keep[i + 1] ?? out[i + 1], 0.25);
+  }
+  return out;
 }
 
 /** Band des Bandsalats: Papierfläche mit Kanten für die Zeichnung, beleuchtetes Band für die Material-Ansicht, Schatten des Haufens. */
@@ -976,15 +1091,16 @@ function makeSpill() {
   group.visible = false;
   const P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), Q = new THREE.Vector3();
   let m = 0;
-  const put = () => { // ein Punkt des Bands: Lage P, Richtung T, Breite B
+  const put = (w = SPILL_W) => { // ein Punkt des Bands: Lage P, Richtung T, Breite B
     N.crossVectors(T, B).normalize();
     for (const [k, s] of [[m * 6, -0.5], [m * 6 + 3, 0.5]]) {
-      pos[k] = P.x + B.x * SPILL_W * s; pos[k + 1] = P.y + B.y * SPILL_W * s; pos[k + 2] = P.z + B.z * SPILL_W * s;
+      pos[k] = P.x + B.x * w * s; pos[k + 1] = P.y + B.y * w * s; pos[k + 2] = P.z + B.z * w * s;
       nor[k] = N.x; nor[k + 1] = N.y; nor[k + 2] = N.z;
     }
     m++;
   };
   const point = (path, i, v) => v.set(path.p[i * 3], path.p[i * 3 + 1], path.p[i * 3 + 2]);
+  const hang = Array.from({ length: HANG_N }, () => new THREE.Vector3());
   const width = (path, i, v) => v.set(path.b[i * 3], path.b[i * 3 + 1], path.b[i * 3 + 2]);
 
   return {
@@ -1007,27 +1123,24 @@ function makeSpill() {
       if (!group.visible) return;
       const { crown, heap } = this, k = Math.round(this.f * (heap.n - 1)), grow = 0.3 + 0.7 * Math.min(1, this.well * 1.4);
       m = 0;
-      // Krone: wächst aus dem Schacht heraus und bläht sich dabei auf
+      // Krone: wächst aus dem Schacht heraus und bläht sich dabei auf, als Ganzes (samt Bandbreite), damit sie sich nicht durchdringt
       const shown = Math.max(2, Math.round(this.well * crown.n));
       for (let i = 0; i < shown; i++) {
         point(crown, i, P).sub(SOURCE).multiplyScalar(grow).add(SOURCE);
         point(crown, Math.min(crown.n - 1, i + 1), T).sub(point(crown, Math.max(0, i - 1), Q)).normalize();
         width(crown, i, B);
-        put();
+        put(SPILL_W * grow);
       }
       if (this.well >= 1 && this.fall > 0) { // fällt über die Oberkante der Klappe nach vorn und hinunter auf den Haufen
-        const end = point(crown, crown.n - 1, new THREE.Vector3()), dir = end.clone().sub(point(crown, crown.n - 2, Q)).normalize();
-        const land = point(heap, k, new THREE.Vector3()), over = CREST.clone().add(Q.set(0, -4, 4)), drop = over.y - land.y;
-        const hang = new THREE.CatmullRomCurve3([end, end.clone().addScaledVector(dir, 4), CREST, over,     // hängt in einem leichten S hinunter
-          over.clone().lerp(land, 0.35).add(Q.set(-3 - drop * 0.04, 0, 1.5)), over.clone().lerp(land, 0.7).add(Q.set(3 + drop * 0.03, 0, 1)), land], false, "centripetal");
+        hangPoints(crown, heap, k, this.fall, hang);
         const from = width(crown, crown.n - 1, new THREE.Vector3()), flat = new THREE.Vector3(1, 0, 0), to = width(heap, k, new THREE.Vector3());
         if (from.dot(flat) < 0) from.negate();                   // Breite dreht sich ohne Sprung: von der Krone flach zur Kamera, unten in die Lage am Haufen
         if (to.dot(flat) < 0) to.negate();
         const ease = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
         for (let i = 1; i < HANG_N; i++) {
           const u = (this.fall * i) / (HANG_N - 1);
-          hang.getPointAt(u, P);
-          hang.getTangentAt(u, T);
+          P.copy(hang[i]);
+          T.copy(hang[Math.min(HANG_N - 1, i + 1)]).sub(hang[i - 1]).normalize();
           B.copy(from).lerp(flat, ease(u / 0.3)).lerp(to, ease((u - 0.75) / 0.25));
           B.addScaledVector(T, -B.dot(T)).normalize();
           put();
