@@ -112,12 +112,12 @@ public sealed class ClaudeCheckService : IClaudeCheck
             ClaudeOutcomeKind.Timeout => (
                 "Claude hat nicht rechtzeitig geantwortet.",
                 "Internetverbindung prüfen und erneut versuchen."),
+            _ when result.Version is not null && IsTooOld(result.Version) => (
+                $"Claude Code {result.Version} ist zu alt, nötig ist mindestens {ClaudeCliRunner.MinimumVersion}.",
+                UpdateHint),
             _ when IsUnknownOption(result.Message) => (
                 $"Claude Code {result.Version} kennt nicht alle Optionen, die Mitschnitt braucht.",
-                "Claude Code aktualisieren („claude update“, bei Homebrew „brew upgrade --cask claude-code“), dann erneut prüfen."),
-            _ when result.Version is not null && IsTooOld(result.Version) => (
-                $"Claude Code {result.Version} ist zu alt.",
-                $"Claude Code auf mindestens Version {ClaudeCliRunner.MinimumVersion} aktualisieren („claude update“), dann erneut prüfen."),
+                UpdateHint),
             _ => (
                 "Claude hat die Probeanfrage nicht wie erwartet beantwortet.",
                 "Im Terminal „claude“ starten und prüfen, ob es ohne Fehlermeldung antwortet; dann erneut prüfen."),
@@ -141,6 +141,10 @@ public sealed class ClaudeCheckService : IClaudeCheck
     /// </summary>
     public static bool IsUnknownOption(string? message) =>
         message is not null && message.Contains("unknown option", StringComparison.OrdinalIgnoreCase);
+
+    private static string UpdateHint =>
+        $"Claude Code auf mindestens Version {ClaudeCliRunner.MinimumVersion} aktualisieren („claude update“, bei Homebrew " +
+        "„brew upgrade --cask claude-code“), dann erneut prüfen.";
 
     private static bool IsTooOld(string version) =>
         Version.TryParse(version, out var parsed) && parsed < ClaudeCliRunner.MinimumVersion;

@@ -96,9 +96,11 @@ Verboten (Test sichert ab): `--dangerously-skip-permissions`, `--allow-dangerous
 
 ## Vorprüfung (vor jedem Lauf, Ersteinrichtung „Prüfen“)
 
-1. `claude --version` (Zeitgrenze 30 s) → Version ins Lauf-Protokoll (Mindestversion 2.1). Keine Version →
-   `NotInstalled`; ältere Version → `Error` ohne Probeaufruf. Meldet der Probeaufruf `unknown option`, kennt die
-   installierte Version einen der festen Schalter noch nicht (etwa `--restricted` in 2.1.231): `Error` mit der
-   Anleitung, Claude Code zu aktualisieren.
+1. `claude --version` (Zeitgrenze 30 s) → Version ins Lauf-Protokoll. **Mindestversion 2.1.259**, Vergleich mit
+   Patch-Stelle: Laut CHANGELOG von Claude Code gibt es `--restricted` seit 2.1.248 und `--permission-prompts` seit
+   2.1.259. Keine Version → `NotInstalled`; ältere Version → `Error` ohne Probeaufruf, mit Mindestversion und
+   Aktualisierungsbefehl (`claude update`, Homebrew: `brew upgrade --cask claude-code`). Meldet der Probeaufruf
+   trotzdem `unknown option`, kennt die installierte Version einen festen Schalter nicht: ebenfalls `Error` mit
+   derselben Anleitung. Die Schalter werden bei alten Versionen nie weggelassen, sie gehören zur Absicherung.
 2. Probeaufruf `--model haiku --tools ""` mit Schema `{"ok": boolean}` (Schritt `preflight`, Zeitgrenze
    2 min) → `Ok` erwartet; sonst Lauf `BLOCKED` mit Klassifikation.

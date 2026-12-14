@@ -34,6 +34,10 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   zwingend; maßgeblich ist `is_error: true` mit `result: "Failed to authenticate: OAuth session
   expired…"` und `terminal_reason: "api_error"`. Die Argumentkombination aus R1 wird ohne Fehler
   angenommen.
+- **Mindestversion 2.1.259 (2026-12-14, Issue #1)**: CLI 2.1.231 (Homebrew) bricht mit
+  `error: unknown option '--restricted'` ab. Laut CHANGELOG von Claude Code kam `--restricted` mit 2.1.248 und
+  `--permission-prompts none` mit 2.1.259; `--safe-mode` gibt es seit 2.1.169. Die Vorprüfung lehnt ältere
+  Versionen deshalb vor dem Probeaufruf ab.
 - **Vorversuch (Quickstart V1/V2, CLI 2.1.302, 2026-12-10, `tools/claude-probe.ps1`)**; rohe Antworten
   anonymisiert unter `tests/Mitschnitt.Core.Tests/Claude/Fixtures/`:
   - (a) **Strukturiertes Ergebnis** steht in `structured_output` (Objekt); `result` enthält dasselbe

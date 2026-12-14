@@ -15,8 +15,11 @@ public sealed partial class ClaudeCliRunner : IClaudeRunner
     /// <summary>Schritt-Name des Probeaufrufs in <c>claude_calls</c>.</summary>
     public const string PreflightStep = "preflight";
 
-    /// <summary>Mindestversion der CLI.</summary>
-    public static Version MinimumVersion { get; } = new(2, 1);
+    /// <summary>
+    /// Mindestversion der CLI: die erste, die alle festen Argumente aus contracts/claude-aufruf.md kennt
+    /// (<c>--restricted</c> seit 2.1.248, <c>--permission-prompts</c> seit 2.1.259 laut CHANGELOG von Claude Code).
+    /// </summary>
+    public static Version MinimumVersion { get; } = new(2, 1, 259);
 
     private const string ProbePrompt = "Antworte ausschließlich mit {\"ok\": true}.";
 
@@ -103,7 +106,10 @@ public sealed partial class ClaudeCliRunner : IClaudeRunner
         }
     }
 
-    /// <summary>Vorprüfung: <c>claude --version</c> (Mindestversion 2.1), dann Probeaufruf mit <c>haiku</c> ohne Werkzeuge.</summary>
+    /// <summary>
+    /// Vorprüfung: <c>claude --version</c> gegen <see cref="MinimumVersion"/> (zu alt: kein Probeaufruf), dann
+    /// Probeaufruf mit <c>haiku</c> ohne Werkzeuge.
+    /// </summary>
     public async Task<ClaudePreflightResult> CheckAsync(string workingDirectory, CancellationToken cancellationToken)
     {
         var version = await GetVersionAsync(workingDirectory, cancellationToken).ConfigureAwait(false);
