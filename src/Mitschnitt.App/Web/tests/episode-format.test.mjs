@@ -112,8 +112,9 @@ test("Derselbe Daumen nimmt die Bewertung zurück, der andere ersetzt sie", () =
 
 test("Bewertung wird nur am betroffenen Thema gesetzt", () => {
   const detail = { topics: [{ id: 1, rating: null }, { id: 2, rating: "UP" }] };
-  assert.deepEqual(withTopicRating(detail, 1, "DOWN").topics, [{ id: 1, rating: "DOWN" }, { id: 2, rating: "UP" }]);
-  assert.deepEqual(withTopicRating(detail, 2, null).topics, [{ id: 1, rating: null }, { id: 2, rating: null }]);
+  assert.deepEqual(withTopicRating(detail, 1, "DOWN", "zu groß").topics,
+    [{ id: 1, rating: "DOWN", ratingReason: "zu groß" }, { id: 2, rating: "UP" }]);
+  assert.deepEqual(withTopicRating(detail, 2, null).topics, [{ id: 1, rating: null }, { id: 2, rating: null, ratingReason: null }]);
   assert.equal(withTopicRating(null, 1, "UP"), null);
 });
 

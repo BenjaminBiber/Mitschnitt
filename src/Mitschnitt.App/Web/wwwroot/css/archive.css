@@ -179,6 +179,8 @@ body[data-view="split"] .pane{transform:none;visibility:visible;transition-delay
 .sources a{white-space:nowrap}
 .topic__actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .topic__block{min-height:46px}
+.rating-reason{margin-top:14px;max-width:640px}
+.rating-reason .button{min-height:38px}
 .block-options{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .block-options .button{width:100%;justify-content:flex-start;gap:10px}
 .block-options .button .muted{margin-left:auto;font-size:12px}

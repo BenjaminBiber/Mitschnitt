@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 ---
 Bewerte die folgenden Kandidaten für einen privaten deutschen Nachrichten-Podcast vor. Worum es in dem Podcast geht,
 bestimmt allein das Hörerprofil; Kandidaten außerhalb seiner Bereiche und Themen bekommen einen niedrigen Score.
@@ -10,7 +10,8 @@ Hörerprofil:
 Interessenthemen (ID, Name, Gewicht; „abgewählt“ heißt: interessiert gerade nicht):
 {{interests}}
 
-Letzte Bewertungen des Hörers (hoch = mehr davon, runter = weniger davon):
+Letzte Bewertungen des Hörers (hoch = mehr davon, runter = weniger davon). Steht bei runter ein Grund, gilt er
+statt des Titels: Werte Kandidaten ab, auf die genau dieser Grund zutrifft, nicht das ganze Thema.
 {{ratings}}
 
 Bereits behandelte Themen der letzten 60 Tage (Kandidaten-ID, Titel):

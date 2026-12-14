@@ -264,6 +264,33 @@ test("Folgen-Detail: Daumen bewerten, aktiver Daumen nimmt zurück", () => {
   assert.deepEqual(rated, [[21, "UP"], [21, "DOWN"], [21, null], [21, "DOWN"]]);
 });
 
+test("Folgen-Detail: nach Daumen runter lässt sich ein Grund angeben", () => {
+  const rated = [];
+  const detailWith = (rating, ratingReason = null) => ({
+    episode, notes: [], script: null,
+    topics: [{ id: 21, position: 1, title: "Großer Grubber", summary: "Kurz.", facts: [], openQuestions: [], links: [], sourceUrls: [], rating, ratingReason }],
+  });
+  const context = { ...ctx(), actions: { ...ctx().actions, rateTopic: (...args) => rated.push(args) } };
+  const render = (...args) => episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(detailWith(...args)) }, context);
+
+  assert.equal(render(null).querySelector("form[data-topic=21]"), null);
+  assert.equal(render("UP").querySelector("form[data-topic=21]"), null);
+
+  const form = render("DOWN").querySelector("form[data-topic=21]");
+  const input = form.querySelector("input");
+  assert.equal(input.attributes.maxlength, "300");
+  input.value = "  Maschine zu groß für meinen Betrieb ";
+  form.listeners.submit[0]({ preventDefault() {} });
+  input.value = "   ";
+  form.listeners.submit[0]({ preventDefault() {} });
+
+  const saved = render("DOWN", "zu teuer").querySelector("form[data-topic=21]");
+  assert.equal(saved.querySelector("input").attributes.value, "zu teuer");
+  assert.match(saved.textContent, /Grund ändern/);
+
+  assert.deepEqual(rated, [[21, "DOWN", "Maschine zu groß für meinen Betrieb"], [21, "DOWN", null]]);
+});
+
 test("Folgen-Detail: Quelle sperren bietet Konten und Domains des Themas an", async () => {
   const blocked = [];
   const detail = {

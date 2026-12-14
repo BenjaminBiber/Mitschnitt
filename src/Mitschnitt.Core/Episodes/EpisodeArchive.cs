@@ -46,7 +46,7 @@ public sealed class EpisodeArchive(
             return null;
         }
 
-        var ratings = _ratings.ListByEpisode(id).ToDictionary(r => r.EpisodeTopicId, r => DbValue.FromEnum(r.Value));
+        var ratings = _ratings.ListByEpisode(id).ToDictionary(r => r.EpisodeTopicId);
         var topics = _topics.ListByEpisode(id).Select(t => new EpisodeTopicView
         {
             Id = t.Id,
@@ -65,7 +65,8 @@ public sealed class EpisodeArchive(
             Links = ParseArray(t.Links),
             SourceUrls = ParseArray(t.SourceUrls),
             Suggestion = ParseNode(t.Suggestion) as JsonObject,
-            Rating = ratings.GetValueOrDefault(t.Id),
+            Rating = ratings.TryGetValue(t.Id, out var rating) ? DbValue.FromEnum(rating.Value) : null,
+            RatingReason = ratings.GetValueOrDefault(t.Id)?.Reason,
         }).ToList();
 
         var notes = new List<string>();

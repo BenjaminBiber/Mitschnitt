@@ -168,6 +168,13 @@ public sealed class PrefilterStepTests : TempDatabase
         AddCoveredTopic(oldRun, T0.AddDays(-70), "Altes Thema");
         var recentTopic = AddCoveredTopic(recentRun, T0.AddDays(-10), "Frisches Thema");
         new RatingRepository(Database).Upsert(new Rating { EpisodeTopicId = recentTopic.TopicId, Value = RatingValue.Up, RatedAt = T0.AddDays(-9) });
+        var machineRun = Runs.Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-19), StartedAt = T0.AddDays(-9) });
+        Runs.SetStatus(machineRun, RunStatus.Succeeded, T0.AddDays(-9));
+        var bigMachine = AddCoveredTopic(machineRun, T0.AddDays(-9), "Neuer 18-Meter-Grubber");
+        new RatingRepository(Database).Upsert(new Rating
+        {
+            EpisodeTopicId = bigMachine.TopicId, Value = RatingValue.Down, Reason = "Maschine zu groß\nfür <meinen> Hof", RatedAt = T0.AddDays(-8),
+        });
         _toMerge.Add((CandidateOrigin.Auto, "Neues zum frischen Thema"));
         _runner.RespondWith(r => ScoreAll(r, 65, _ => $",\"updateOfCoveredId\":{recentTopic.CandidateId}"));
 
@@ -181,6 +188,7 @@ public sealed class PrefilterStepTests : TempDatabase
         Assert.Contains("Gewählte Themen: Landtechnik.", prompt);
         Assert.DoesNotContain("KI-Podcast", prompt);
         Assert.Contains("hoch: Frisches Thema", prompt);
+        Assert.Contains("- runter: Neuer 18-Meter-Grubber – Grund: Maschine zu groß für &lt;meinen> Hof", prompt);
         Assert.Contains($"{recentTopic.CandidateId}: Frisches Thema", prompt);
         Assert.DoesNotContain("Altes Thema", prompt);
         Assert.Equal(recentTopic.CandidateId, Candidates.Get(ids[0])!.UpdateOfCandidateId);

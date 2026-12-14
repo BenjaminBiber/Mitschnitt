@@ -92,6 +92,41 @@ public sealed class InterestWeightingTests : TempDatabase
     }
 
     [Fact]
+    public void Runter_mit_Grund_speichert_ihn_und_aendert_kein_Gewicht()
+    {
+        Assert.True(_weighting.Rate(_topicId, RatingValue.Down, T0, "  Maschine zu groß für meinen Betrieb "));
+
+        Assert.Equal(1.0, Weight(_a));
+        Assert.Equal(1.95, Weight(_b));
+        var rating = _ratings.GetByEpisodeTopic(_topicId)!;
+        Assert.Equal("Maschine zu groß für meinen Betrieb", rating.Reason);
+        Assert.Empty(InterestWeighting.ParseDelta(rating.AppliedDelta));
+    }
+
+    [Fact]
+    public void Nachgereichter_Grund_nimmt_die_Abwertung_zurueck()
+    {
+        _weighting.Rate(_topicId, RatingValue.Down, T0);
+        Assert.Equal(0.85, Weight(_a));
+
+        _weighting.Rate(_topicId, RatingValue.Down, T0.AddMinutes(1), "zu teuer");
+
+        Assert.Equal(1.0, Weight(_a));
+        Assert.Equal(1.95, Weight(_b));
+    }
+
+    [Theory]
+    [InlineData(RatingValue.Up, "toll")]
+    [InlineData(RatingValue.Down, "   ")]
+    public void Grund_nur_zu_runter_und_nicht_leer(RatingValue value, string reason)
+    {
+        _weighting.Rate(_topicId, value, T0, reason);
+
+        Assert.Null(_ratings.GetByEpisodeTopic(_topicId)!.Reason);
+        Assert.NotEmpty(InterestWeighting.ParseDelta(_ratings.GetByEpisodeTopic(_topicId)!.AppliedDelta));
+    }
+
+    [Fact]
     public void Unbekannter_Themenbeitrag_gibt_false() => Assert.False(_weighting.Rate(999, RatingValue.Up, T0));
 
     [Fact]

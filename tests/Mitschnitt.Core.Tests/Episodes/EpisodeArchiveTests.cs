@@ -54,7 +54,7 @@ public sealed class EpisodeArchiveTests : TempDatabase
             background: "[{\"question\":\"Wie?\",\"answer\":\"So.\",\"sourceUrl\":\"https://wiki.example\"}]",
             links: "[{\"type\":\"REPO\",\"url\":\"https://github.com/x\",\"label\":\"Repo\"}]", suggestion: "{\"projectName\":\"Mitschnitt\"}");
         var broken = AddTopic(episodeId, 2, facts: "kein json", links: "{}", suggestion: "[1]");
-        new RatingRepository(Database).Upsert(new Rating { EpisodeTopicId = main, Value = RatingValue.Up, RatedAt = T0 });
+        new RatingRepository(Database).Upsert(new Rating { EpisodeTopicId = main, Value = RatingValue.Down, Reason = "zu groß", RatedAt = T0 });
 
         var detail = _archive.Get(episodeId)!;
 
@@ -65,13 +65,15 @@ public sealed class EpisodeArchiveTests : TempDatabase
         Assert.Equal([main, broken], detail.Topics.Select(t => t.Id));
         var first = detail.Topics[0];
         Assert.True(first.IsMain);
-        Assert.Equal("UP", first.Rating);
+        Assert.Equal("DOWN", first.Rating);
+        Assert.Equal("zu groß", first.RatingReason);
         Assert.Equal("https://a.example", first.Facts[0]!["sourceUrl"]!.GetValue<string>());
         Assert.Equal("REPO", first.Links[0]!["type"]!.GetValue<string>());
         Assert.Equal("https://wiki.example", first.Background[0]!["sourceUrl"]!.GetValue<string>());
         Assert.Equal("Mitschnitt", first.Suggestion!["projectName"]!.GetValue<string>());
         var second = detail.Topics[1];
         Assert.Null(second.Rating);
+        Assert.Null(second.RatingReason);
         Assert.Empty(second.Facts);
         Assert.Empty(second.Links);
         Assert.Empty(second.Background);

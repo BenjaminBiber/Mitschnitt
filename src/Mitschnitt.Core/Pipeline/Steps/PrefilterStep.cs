@@ -315,7 +315,16 @@ public sealed class PrefilterStep : IRunStep
 
     private static string RatingLines(IReadOnlyList<RatedTopic> ratings) => ratings.Count == 0
         ? "(keine)"
-        : string.Join('\n', ratings.Select(r => $"- {(r.Value == RatingValue.Up ? "hoch" : "runter")}: {QuoteBlock.Escape(r.Title)}"));
+        : string.Join('\n', ratings.Select(RatingLine));
+
+    // Der Grund ist Text des Hörers, steht aber wie der Titel maskiert in einer Zeile.
+    private static string RatingLine(RatedTopic r)
+    {
+        var line = $"- {(r.Value == RatingValue.Up ? "hoch" : "runter")}: {QuoteBlock.Escape(r.Title)}";
+        return string.IsNullOrWhiteSpace(r.Reason)
+            ? line
+            : $"{line} – Grund: {QuoteBlock.Escape(r.Reason.ReplaceLineEndings(" "))}";
+    }
 
     private static string CoveredLines(IReadOnlyList<EpisodeTopic> covered) => covered.Count == 0
         ? "(keine)"

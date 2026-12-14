@@ -55,4 +55,7 @@ public sealed record EpisodeTopicView
 
     /// <summary>Bewertung <c>UP</c>, <c>DOWN</c> oder null.</summary>
     public string? Rating { get; init; }
+
+    /// <summary>Grund des Hörers zu einem Daumen runter oder null.</summary>
+    public string? RatingReason { get; init; }
 }

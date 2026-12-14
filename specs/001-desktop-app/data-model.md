@@ -93,6 +93,7 @@ Eingebettete Datei `src/Mitschnitt.Core/Interests/source-catalog.json` (`{versio
 |---|---|---|
 | episode_topic_id | int | eindeutig (letzte gilt) |
 | value | text | `UP`, `DOWN` |
+| reason | text? | nur zu `DOWN`, ≤ 300 Zeichen: Grund des Hörers; geht ins Vorsortieren, mit Grund kein Gewichtsabzug (Migration 0006) |
 | applied_delta | text | JSON je Interesse, um Änderungen zurückzunehmen |
 | rated_at | text | |
 

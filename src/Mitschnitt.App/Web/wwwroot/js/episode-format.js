@@ -145,10 +145,10 @@ export function nextRating(current, clicked) {
   return current === clicked ? null : clicked;
 }
 
-/** Setzt die Bewertung ("UP", "DOWN" oder null) eines Themas im geladenen Folgendetail { topics }. */
-export function withTopicRating(detail, topicId, rating) {
+/** Setzt Bewertung ("UP", "DOWN" oder null) und Grund eines Themas im geladenen Folgendetail { topics }. */
+export function withTopicRating(detail, topicId, rating, ratingReason = null) {
   if (!detail || !Array.isArray(detail.topics)) return detail;
-  return { ...detail, topics: detail.topics.map((t) => (t.id === topicId ? { ...t, rating } : t)) };
+  return { ...detail, topics: detail.topics.map((t) => (t.id === topicId ? { ...t, rating, ratingReason } : t)) };
 }
 
 /** Entfernt eine Folge aus einer geladenen Liste { items }. */

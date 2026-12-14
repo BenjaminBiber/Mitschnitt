@@ -584,6 +584,29 @@ function ratingButtons(t, ctx) {
     button("DOWN", "thumb_down", "Gefällt mir nicht – weniger davon"));
 }
 
+// Grund zum Daumen runter, freiwillig. Mit Grund wertet das Vorsortieren nur ab, worauf er zutrifft, statt des Themas.
+function ratingReason(t, ctx) {
+  if (t.rating !== "DOWN") return null;
+  const id = `rating-reason-${t.id}`;
+  const input = el("input", {
+    class: "input", id, type: "text", maxlength: "300", value: t.ratingReason ?? "",
+    placeholder: "z. B. Maschine zu groß für meinen Betrieb",
+  });
+  return el("form", {
+    class: "field rating-reason", "data-topic": t.id,
+    onsubmit: (event) => {
+      event.preventDefault();
+      ctx.actions.rateTopic(t.id, "DOWN", input.value.trim() || null);
+    },
+  },
+  el("label", { class: "field__label", for: id }, "Was hat nicht gepasst? (freiwillig)"),
+  el("div", { class: "field__row" }, input,
+    el("button", { class: "button button--secondary", type: "submit" }, t.ratingReason ? "Grund ändern" : "Grund speichern")),
+  el("small", { class: "field__hint" }, t.ratingReason
+    ? "Künftige Folgen meiden, was auf diesen Grund passt. Das Thema selbst bleibt gleich gewichtet."
+    : "Mit Grund meiden künftige Folgen genau das, nicht das ganze Thema."));
+}
+
 // Abbildung grau in der Spalte; ein Klick öffnet sie im Vollbild und in Farbe (js/lightbox.js).
 function figure(src, position, title) {
   const no = `Abb. ${position + 1}`;
@@ -637,7 +660,8 @@ function topic(t, position, ctx) {
       links.length ? el("div", { class: "links" }, links.map((l) => externalLink(l.url, icon(l.icon), " ", l.label))) : null,
       sources.length ? el("div", { class: "sources muted" }, "Quellen: ",
         sources.map((s, i) => [i > 0 ? " · " : null, externalLink(s.url, s.label)])) : null,
-      el("div", { class: "topic__actions" }, ratingButtons(t, ctx), blockButton(t, facts, links, sources, ctx))));
+      el("div", { class: "topic__actions" }, ratingButtons(t, ctx), blockButton(t, facts, links, sources, ctx)),
+      ratingReason(t, ctx)));
 }
 
 // „Quelle sperren“ an einem Thema: bietet Domains und Konten aus Fundstellen, Belegen und Links zur Auswahl an.

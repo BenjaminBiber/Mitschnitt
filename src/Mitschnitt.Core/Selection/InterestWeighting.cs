@@ -6,7 +6,8 @@ namespace Mitschnitt.Core.Selection;
 
 /// <summary>
 /// Wendet Bewertungen auf die Gewichte der Interessenthemen an: hoch +0,1, runter −0,15 auf alle dem Kandidaten
-/// zugeordneten Themen, begrenzt auf 0,2–2,0. Die tatsächlich angewandte Änderung je Thema steht in
+/// zugeordneten Themen, begrenzt auf 0,2–2,0. Ein Daumen runter mit Grund ändert kein Gewicht: der Grund sagt genauer,
+/// was nicht gefiel, und wirkt über das Vorsortieren. Die tatsächlich angewandte Änderung je Thema steht in
 /// <c>ratings.applied_delta</c> und wird bei einer geänderten oder entfernten Bewertung zurückgenommen.
 /// </summary>
 public sealed class InterestWeighting(
@@ -22,9 +23,10 @@ public sealed class InterestWeighting(
 
     /// <summary>
     /// Setzt die Bewertung eines Themenbeitrags (null entfernt sie) und passt die Gewichte an; die letzte Bewertung
-    /// gilt. Gibt false zurück, wenn der Themenbeitrag nicht existiert.
+    /// gilt. <paramref name="reason"/> wird nur zu runter gespeichert. Gibt false zurück, wenn der Themenbeitrag nicht
+    /// existiert.
     /// </summary>
-    public bool Rate(long episodeTopicId, RatingValue? value, DateTimeOffset ratedAt)
+    public bool Rate(long episodeTopicId, RatingValue? value, DateTimeOffset ratedAt, string? reason = null)
     {
         var topic = _topics.Get(episodeTopicId);
         if (topic is null)
@@ -44,10 +46,11 @@ public sealed class InterestWeighting(
             return true;
         }
 
-        var applied = Apply(InterestIdsOf(topic), value.Value);
+        var kept = value == RatingValue.Down && !string.IsNullOrWhiteSpace(reason) ? reason.Trim() : null;
+        var applied = kept is null ? Apply(InterestIdsOf(topic), value.Value) : new Dictionary<long, double>();
         _ratings.Upsert(new Rating
         {
-            EpisodeTopicId = episodeTopicId, Value = value.Value, AppliedDelta = FormatDelta(applied), RatedAt = ratedAt,
+            EpisodeTopicId = episodeTopicId, Value = value.Value, Reason = kept, AppliedDelta = FormatDelta(applied), RatedAt = ratedAt,
         });
         return true;
     }

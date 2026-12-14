@@ -121,11 +121,12 @@ const actions = {
     }
   },
 
-  /** Speichert die Bewertung eines Themas ("UP", "DOWN" oder null); die letzte gilt. */
-  async rateTopic(topicId, rating) {
+  /** Speichert die Bewertung eines Themas ("UP", "DOWN" oder null), zu "DOWN" mit freiwilligem Grund; die letzte gilt. */
+  async rateTopic(topicId, rating, reason = null) {
     try {
-      const saved = await bridge.request("ratings.set", { episodeTopicId: topicId, value: rating });
-      store.set((s) => ({ episode: { ...s.episode, data: withTopicRating(s.episode.data, topicId, saved.rating) } }));
+      const saved = await bridge.request("ratings.set", { episodeTopicId: topicId, value: rating, reason });
+      store.set((s) => ({ episode: { ...s.episode, data: withTopicRating(s.episode.data, topicId, saved.rating, saved.ratingReason) } }));
+      if (reason) notify("idle", "Grund gespeichert. Er gilt ab dem nächsten Lauf.");
     } catch (error) {
       notify("error", `Bewertung nicht gespeichert: ${error.message}`);
     }
