@@ -197,7 +197,9 @@ Lauf:     RUNNING ──► SUCCEEDED | PARTIAL | NOTHING | FAILED
 
 Kandidat: NEW ─prefilter─► SCORED ─select─► SELECTED ─analyze ok─► COVERED (nach Abschluss)
            │                 │                 └─analyze usable:false─► DROPPED
-           └─► REJECTED      └─► (nicht gewählt, bleibt SCORED, verfällt mit Fundstücken)
+           └─► REJECTED      └─► (nicht gewählt, bleibt SCORED; ab minScore und mit Fundstück im Aktualitätsfenster
+                                  holt MERGE ihn im nächsten Lauf als NEW nach, höchstens 60 je Lauf, sonst verfällt
+                                  er mit den Fundstücken)
 
 Tipp:     OPEN ─► TAKEN | REJECTED (auch sofort in MERGE, wenn die Adresse gesperrt ist)
 Projekt-Steckbrief: PENDING ─► READY ⇄ STALE | FAILED

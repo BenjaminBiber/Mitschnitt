@@ -256,7 +256,9 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
     Themenbereich (`TopicAreas`), der über ein gewähltes zugeordnetes Thema vertreten ist und noch keinen Platz hat –
     in Rangfolge, Tipps und Showcases zählen mit; höchstens 2 Themen je Hauptthema. Gewicht = höchstes Gewicht der gewählten zugeordneten Themen, nur abgewählte → 0,5,
     ohne Thema → 1,0; Daumen hoch +0,1, runter −0,15 auf alle zugeordneten Themen, begrenzt 0,2–2,0,
-    geänderte Bewertung nimmt die alte Wirkung zurück. Ein Daumen runter darf einen Grund tragen („Maschine zu
+    geänderte Bewertung nimmt die alte Wirkung zurück. **Nachholen**: Nicht gewählte Kandidaten ab `minScore`,
+    deren Fundstücke noch im Aktualitätsfenster liegen, gehen im nächsten Lauf erneut ins Vorsortieren (höchstens
+    60, beste zuerst) – sonst fielen sie durch, sobald ein Lauf kurz nach dem vorigen startet. Ein Daumen runter darf einen Grund tragen („Maschine zu
     groß“): dann ändert er kein Gewicht, und das Vorsortieren bekommt den Grund mit der Bewertung und wertet nur
     Kandidaten ab, auf die er zutrifft.
   - **Aktualität**: 7 Tage, ohne Datum nie zu alt, Tipps ausgenommen; Fundstücke nach 90 Tagen löschen.

@@ -27,6 +27,15 @@ public sealed class CandidateRepository(Database database) : RepositoryBase(data
         $"SELECT {Columns} FROM candidates WHERE run_id = $run AND ($status IS NULL OR status = $status) ORDER BY id;",
         Map, ("$run", runId), ("$status", status));
 
+    /// <summary>
+    /// Bewertete, nicht gewählte Kandidaten früherer Läufe ab <paramref name="minScore"/>, beste zuerst, höchstens
+    /// <paramref name="limit"/>; Kandidaten zum Nachholen (research.md › R14).
+    /// </summary>
+    public IReadOnlyList<Candidate> ListLeftovers(long currentRunId, int minScore, int limit) => Query(
+        $"SELECT {Columns} FROM candidates WHERE status = 'SCORED' AND origin = 'AUTO' AND run_id <> $run AND score >= $min " +
+        "ORDER BY score DESC, id DESC LIMIT $limit;",
+        Map, ("$run", currentRunId), ("$min", minScore), ("$limit", limit));
+
     /// <summary>Setzt die Punktzahl, die Interessen und den Zustand <see cref="CandidateStatus.Scored"/>.</summary>
     public bool SetScore(long id, int score, string interestIds) => Execute(
         "UPDATE candidates SET score = $score, interest_ids = $interests, status = 'SCORED' WHERE id = $id;",

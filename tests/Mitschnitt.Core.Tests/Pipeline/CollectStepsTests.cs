@@ -106,7 +106,7 @@ public sealed class CollectStepsTests : TempDatabase
             new CollectDirectStep(Sources, Findings, [_direct], reddit, _time, Blocks),
             new CollectWebStep(_settings, Sources, Findings, _runner, new PromptLibrary(), _work, reddit, _time, Blocks),
             new CollectXApiStep(_settings, Sources, Findings, new HttpClient(_xHttp), _secrets, ledger, _time, Blocks),
-            new MergeStep(Sources, Findings, Candidates, Tips, _time, Blocks),
+            new MergeStep(Sources, Findings, Candidates, Tips, _time, Blocks, _settings),
             _next,
         ];
         var orchestrator = new RunOrchestrator(steps, Runs, Checkpoints, new RunLock(Runs), _progress, time: _time);
@@ -409,5 +409,45 @@ public sealed class CollectStepsTests : TempDatabase
         Assert.Equal(RunStatus.Failed, result.FinalStatus);
         Assert.Empty(_runner.Requests);
         Assert.Contains($"{PipelineSteps.Merge}: {MergeStep.NoSources}", Notes(result));
+    }
+    private long AddLeftover(long runId, int score, CandidateStatus status, DateTimeOffset? published, string url)
+    {
+        var id = Candidates.Add(new Candidate { TopicKey = $"url:{url}", RunId = runId, Kind = CandidateKind.Tool, Origin = CandidateOrigin.Auto });
+        Candidates.SetPrefilter(id, score, CandidateKind.Tool, "[]", null, status, null);
+        var finding = Findings.AddIfNew(new Finding
+        {
+            ExternalId = url, Url = url, Title = url, Text = "Text", PublishedAt = published, FetchPath = FetchPath.Direct,
+            FirstSeenAt = T0.AddDays(-1),
+        })!.Value;
+        Findings.AssignCandidate(finding, id);
+        return id;
+    }
+
+    [Fact]
+    public async Task Holt_bewertete_nie_gewaehlte_Kandidaten_frueherer_Laeufe_nach()
+    {
+        AddSource(SourceType.Feed, "a");
+        var earlier = Runs.Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-8), StartedAt = T0.AddDays(-1) });
+        Runs.SetStatus(earlier, RunStatus.Succeeded, T0.AddDays(-1));
+        var fresh = AddLeftover(earlier, 70, CandidateStatus.Scored, T0.AddDays(-2), "https://agrar.example/horsch");
+        var undated = AddLeftover(earlier, 60, CandidateStatus.Scored, null, "https://agrar.example/ohne-datum");
+        var weak = AddLeftover(earlier, 59, CandidateStatus.Scored, T0.AddDays(-1), "https://agrar.example/schwach");
+        var old = AddLeftover(earlier, 90, CandidateStatus.Scored, T0.AddDays(-8), "https://agrar.example/alt");
+        var covered = AddLeftover(earlier, 90, CandidateStatus.Covered, T0.AddDays(-1), "https://agrar.example/behandelt");
+        Blocks.Add(new SourceBlock { Kind = SourceBlockKind.Domain, Value = "gesperrt.example", CreatedAt = T0 });
+        var blocked = AddLeftover(earlier, 80, CandidateStatus.Scored, T0.AddDays(-1), "https://gesperrt.example/x");
+
+        var result = await RunAsync();
+
+        var merged = MergedCandidates(result);
+        Assert.Contains(fresh, merged);
+        Assert.Contains(undated, merged);
+        Assert.DoesNotContain(weak, merged);
+        Assert.DoesNotContain(old, merged);
+        Assert.DoesNotContain(covered, merged);
+        Assert.DoesNotContain(blocked, merged);
+        Assert.Equal(CandidateStatus.New, Candidates.Get(fresh)!.Status);
+        Assert.Equal(CandidateStatus.Scored, Candidates.Get(old)!.Status);
+        Assert.Contains(MergeStep.CarriedNote(2), Notes(result));
     }
 }

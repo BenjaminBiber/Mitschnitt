@@ -99,7 +99,8 @@ public static class PipelineServices
             sp.GetRequiredService<CandidateRepository>(),
             sp.GetRequiredService<TipRepository>(),
             Time(sp),
-            sp.GetRequiredService<SourceBlockRepository>()));
+            sp.GetRequiredService<SourceBlockRepository>(),
+            Settings(sp)));
         services.AddSingleton<IRunStep>(sp => new PrefilterStep(
             Settings(sp),
             sp.GetRequiredService<CandidateRepository>(),

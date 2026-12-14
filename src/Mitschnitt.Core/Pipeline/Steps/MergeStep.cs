@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Mitschnitt.Core.Selection;
+using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
 
@@ -11,7 +12,10 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 /// zu Kandidaten zusammen. Hat keine aktive Quelle etwas geliefert und gibt es keinen offenen Tipp, scheitert der Lauf.
 /// Sperrliste (spec.md › FR-059): Gesperrte Fundstücke bleiben unzugeordnet, Tipps mit gesperrter Adresse werden
 /// <c>REJECTED</c>, und Kandidaten, deren Fundstücke alle gesperrt sind, fallen aus der Liste.
-/// Ergebnis: <c>{"candidates":[…],"tips":n,"blocked":n}</c> mit den berührten Kandidaten.
+/// Nachholen (research.md › R14): Bewertete, nie gewählte Kandidaten früherer Läufe ab <c>minScore</c>, deren Fundstücke
+/// noch im Aktualitätsfenster liegen, werden wieder <c>NEW</c> und mit den neuen zusammen vorsortiert – so gehen sie nicht
+/// verloren, nur weil ein Lauf kurz nach dem vorigen startet, und Dubletten zu neuen Funden fallen dort auf.
+/// Ergebnis: <c>{"candidates":[…],"tips":n,"blocked":n,"carried":n}</c> mit den berührten Kandidaten.
 /// </summary>
 public sealed class MergeStep(
     SourceRepository sources,
@@ -19,8 +23,12 @@ public sealed class MergeStep(
     CandidateRepository candidates,
     TipRepository tips,
     TimeProvider? time = null,
-    SourceBlockRepository? blocks = null) : IRunStep
+    SourceBlockRepository? blocks = null,
+    SettingsStore? settings = null) : IRunStep
 {
+    /// <summary>Höchstzahl nachgeholter Kandidaten je Lauf: ein Paket des Vorsortierens.</summary>
+    public const int MaxCarried = PrefilterStep.BatchSize;
+
     /// <summary>Ursache, wenn alle aktiven Quellen ausgefallen sind und kein Tipp offen ist.</summary>
     public const string AllSourcesFailed = "Alle Quellen sind ausgefallen und es gibt keine offenen Tipps.";
 
@@ -35,6 +43,12 @@ public sealed class MergeStep(
     private readonly TipRepository _tips = tips ?? throw new ArgumentNullException(nameof(tips));
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly SourceBlockRepository? _blocks = blocks;
+    private readonly SettingsStore? _settings = settings;
+
+    /// <summary>Hinweis, wie viele Kandidaten aus früheren Läufen nachgeholt wurden.</summary>
+    public static string CarriedNote(int count) => count == 1
+        ? "Nachgeholt: 1 Thema aus einem früheren Lauf, das noch nicht in einer Folge war."
+        : $"Nachgeholt: {count} Themen aus früheren Läufen, die noch nicht in einer Folge waren.";
 
     /// <inheritdoc />
     public string Name => PipelineSteps.Merge;
@@ -106,11 +120,49 @@ public sealed class MergeStep(
 
         var merger = new CandidateMerger(_candidates, _findings);
         var touched = merger.Merge(context.RunId, allowed);
-        var result = touched.Concat(earlierTipCandidates).Distinct()
+        var carried = CarryOver(context.RunId, now, touched, blocklist, sourcesById);
+        if (carried.Count > 0)
+        {
+            context.AddNote(CarriedNote(carried.Count));
+        }
+
+        var result = touched.Concat(earlierTipCandidates).Concat(carried).Distinct()
             .Where(id => blocklist.IsEmpty || _findings.ListByCandidate(id).Any(f => !IsBlocked(blocklist, sourcesById, f)))
             .ToList();
-        return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { candidates = result, tips = openTips.Count, blocked })));
+        return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(
+            new { candidates = result, tips = openTips.Count, blocked, carried = carried.Count })));
     }
+
+    private List<long> CarryOver(
+        long runId, DateTimeOffset now, IReadOnlyCollection<long> touched, SourceBlocklist blocklist, Dictionary<long, Source> sources)
+    {
+        var settings = _settings?.Load() ?? new AppSettings();
+        var carried = new List<long>();
+        foreach (var candidate in _candidates.ListLeftovers(runId, settings.MinScore, MaxCarried))
+        {
+            if (touched.Contains(candidate.Id))
+            {
+                continue;
+            }
+
+            var findings = _findings.ListByCandidate(candidate.Id)
+                .Where(f => !IsBlocked(blocklist, sources, f) && IsFresh(f, now, settings.FreshnessDays))
+                .ToList();
+            if (findings.Count == 0)
+            {
+                continue;
+            }
+
+            _candidates.SetStatus(candidate.Id, CandidateStatus.New);
+            carried.Add(candidate.Id);
+        }
+
+        return carried;
+    }
+
+    // Ohne Erscheinungsdatum zählt die erste Sichtung, damit ein Kandidat nicht beliebig oft nachgeholt wird.
+    private static bool IsFresh(Finding finding, DateTimeOffset now, int maxAgeDays) =>
+        !FreshnessFilter.IsTooOld(finding.PublishedAt ?? finding.FirstSeenAt, now, maxAgeDays);
 
     private static bool IsBlocked(SourceBlocklist blocklist, Dictionary<long, Source> sources, Finding finding) =>
         !blocklist.IsEmpty
