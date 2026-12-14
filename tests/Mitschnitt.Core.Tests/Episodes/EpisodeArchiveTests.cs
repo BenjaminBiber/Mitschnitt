@@ -51,6 +51,7 @@ public sealed class EpisodeArchiveTests : TempDatabase
         var episodeId = AddEpisode(T0, EpisodeKind.Full, "1.mp3", AudioVoice.Elevenlabs, notes: "Export fehlgeschlagen");
         runs.SetNotes(new EpisodeRepository(Database).Get(episodeId)!.RunId, "[\"Quelle X ausgefallen\",\"Export fehlgeschlagen\"]");
         var main = AddTopic(episodeId, 1, isMain: true, facts: "[{\"text\":\"A\",\"sourceUrl\":\"https://a.example\"}]",
+            background: "[{\"question\":\"Wie?\",\"answer\":\"So.\",\"sourceUrl\":\"https://wiki.example\"}]",
             links: "[{\"type\":\"REPO\",\"url\":\"https://github.com/x\",\"label\":\"Repo\"}]", suggestion: "{\"projectName\":\"Mitschnitt\"}");
         var broken = AddTopic(episodeId, 2, facts: "kein json", links: "{}", suggestion: "[1]");
         new RatingRepository(Database).Upsert(new Rating { EpisodeTopicId = main, Value = RatingValue.Up, RatedAt = T0 });
@@ -67,11 +68,13 @@ public sealed class EpisodeArchiveTests : TempDatabase
         Assert.Equal("UP", first.Rating);
         Assert.Equal("https://a.example", first.Facts[0]!["sourceUrl"]!.GetValue<string>());
         Assert.Equal("REPO", first.Links[0]!["type"]!.GetValue<string>());
+        Assert.Equal("https://wiki.example", first.Background[0]!["sourceUrl"]!.GetValue<string>());
         Assert.Equal("Mitschnitt", first.Suggestion!["projectName"]!.GetValue<string>());
         var second = detail.Topics[1];
         Assert.Null(second.Rating);
         Assert.Empty(second.Facts);
         Assert.Empty(second.Links);
+        Assert.Empty(second.Background);
         Assert.Null(second.Suggestion);
         Assert.Null(_archive.Get(episodeId + 100));
     }
@@ -125,10 +128,12 @@ public sealed class EpisodeArchiveTests : TempDatabase
         });
     }
 
-    private long AddTopic(long episodeId, int position, bool isMain = false, string facts = "[]", string links = "[]", string? suggestion = null) =>
+    private long AddTopic(long episodeId, int position, bool isMain = false, string facts = "[]", string links = "[]", string? suggestion = null,
+        string background = "[]") =>
         new EpisodeTopicRepository(Database).Add(new EpisodeTopic
         {
             EpisodeId = episodeId, Position = position, IsMain = isMain, Title = $"Thema {position}", Summary = "s", Facts = facts, Links = links,
+            Background = background,
             Suggestion = suggestion,
         });
 }

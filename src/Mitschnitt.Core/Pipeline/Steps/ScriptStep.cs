@@ -200,6 +200,7 @@ public sealed class ScriptStep : IRunStep
                 main = topic.IsMain,
                 summary = topic.Summary,
                 facts = JsonSerializer.Deserialize<JsonElement>(topic.Facts),
+                background = JsonSerializer.Deserialize<JsonElement>(topic.Background),
                 openQuestions = JsonSerializer.Deserialize<JsonElement>(topic.OpenQuestions),
             }, BlockJson);
             builder.Append(QuoteBlock.Wrap($"thema:{topic.Position.ToString(CultureInfo.InvariantCulture)}", text)).Append("\n\n");

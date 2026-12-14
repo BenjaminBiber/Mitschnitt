@@ -7,23 +7,25 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
 {
     private const string Columns =
         "id, episode_id, candidate_id, position, is_main, is_showcase, is_update, update_of_episode_id, is_tip, title, summary, facts, " +
-        "open_questions, links, source_urls, image_url, suggestion";
+        "background, open_questions, links, source_urls, image_url, suggestion";
 
     /// <summary>Fügt einen Themenbeitrag ein und gibt seine ID zurück.</summary>
     public long Add(EpisodeTopic topic) => Insert(
         "INSERT INTO episode_topics (episode_id, candidate_id, position, is_main, is_showcase, is_update, update_of_episode_id, is_tip, title, summary, " +
-        "facts, open_questions, links, source_urls, image_url, suggestion) VALUES ($episode, $candidate, $position, $main, $showcase, $update, " +
-        "$updateOf, $tip, $title, $summary, $facts, $questions, $links, $sources, $image, $suggestion) RETURNING id;",
+        "facts, background, open_questions, links, source_urls, image_url, suggestion) VALUES ($episode, $candidate, $position, $main, $showcase, " +
+        "$update, $updateOf, $tip, $title, $summary, $facts, $background, $questions, $links, $sources, $image, $suggestion) RETURNING id;",
         ("$episode", topic.EpisodeId), ("$candidate", topic.CandidateId), ("$position", topic.Position), ("$main", topic.IsMain),
         ("$showcase", topic.IsShowcase), ("$update", topic.IsUpdate), ("$updateOf", topic.UpdateOfEpisodeId), ("$tip", topic.IsTip),
-        ("$title", topic.Title), ("$summary", topic.Summary), ("$facts", topic.Facts), ("$questions", topic.OpenQuestions),
+        ("$title", topic.Title), ("$summary", topic.Summary), ("$facts", topic.Facts), ("$background", topic.Background),
+        ("$questions", topic.OpenQuestions),
         ("$links", topic.Links), ("$sources", topic.SourceUrls), ("$image", topic.ImageUrl), ("$suggestion", topic.Suggestion));
 
     /// <summary>Speichert das Ergebnis der Analyse eines Themenbeitrags.</summary>
-    public bool SetAnalysis(long id, string summary, string facts, string openQuestions, string links, string sourceUrls, string? imageUrl) => Execute(
-        "UPDATE episode_topics SET summary = $summary, facts = $facts, open_questions = $questions, links = $links, source_urls = $sources, " +
+    public bool SetAnalysis(long id, string summary, string facts, string background, string openQuestions, string links, string sourceUrls,
+        string? imageUrl) => Execute(
+        "UPDATE episode_topics SET summary = $summary, facts = $facts, background = $background, open_questions = $questions, links = $links, source_urls = $sources, " +
         "image_url = $image WHERE id = $id;",
-        ("$summary", summary), ("$facts", facts), ("$questions", openQuestions), ("$links", links), ("$sources", sourceUrls),
+        ("$summary", summary), ("$facts", facts), ("$background", background), ("$questions", openQuestions), ("$links", links), ("$sources", sourceUrls),
         ("$image", imageUrl), ("$id", id)) == 1;
 
     /// <summary>Setzt den Einsatzvorschlag (JSON) eines Themenbeitrags; null entfernt ihn.</summary>
@@ -68,6 +70,7 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
         Title = reader.Text("title"),
         Summary = reader.Text("summary"),
         Facts = reader.Text("facts"),
+        Background = reader.Text("background"),
         OpenQuestions = reader.Text("open_questions"),
         Links = reader.Text("links"),
         SourceUrls = reader.Text("source_urls"),

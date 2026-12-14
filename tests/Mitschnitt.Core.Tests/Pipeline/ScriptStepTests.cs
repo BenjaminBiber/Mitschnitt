@@ -39,6 +39,7 @@ public sealed class ScriptStepTests : TempDatabase
             {
                 EpisodeId = episodeId, Position = 0, IsMain = true, Title = "Skills", Summary = "Worum es geht.",
                 Facts = """[{"text":"Aussage","sourceUrl":"https://example.com"}]""", Suggestion = suggestion,
+                Background = """[{"question":"Wie funktioniert ein Skill?","answer":"Eine Anleitung, die das Modell bei Bedarf lädt.","sourceUrl":"https://docs.example.com/skills"}]""",
             });
             return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { episodeId, kind = "SHORT", chars, topics = Array.Empty<long>() })));
         });
@@ -63,6 +64,10 @@ public sealed class ScriptStepTests : TempDatabase
         Assert.Equal(ClaudeTools.None, request.Tools);
         Assert.Contains("6000 Zeichen", request.Prompt, StringComparison.Ordinal);
         Assert.Contains("Skill bauen", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("Wie funktioniert ein Skill?", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("https://docs.example.com/skills", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("Die Meldung selbst sagt dazu nichts", request.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("A antwortet nur mit dem, was in den Themen steht", request.Prompt, StringComparison.Ordinal);
         var episode = Episodes.Get(episodeId)!;
         Assert.Equal("Skills", episode.Title);
         Assert.Equal("Was kann ein Ordner?", episode.Hook);

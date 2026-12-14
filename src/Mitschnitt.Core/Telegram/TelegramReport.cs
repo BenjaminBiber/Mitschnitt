@@ -234,6 +234,22 @@ public static partial class TelegramReport
             lines.AddRange(facts);
         }
 
+        // Hintergrund ist Einordnung aus allgemeinen Quellen, nicht die Meldung selbst: eigener Abschnitt.
+        var background = Items(topic.Background).Select(item =>
+        {
+            var question = Str(item, "question");
+            var answer = Str(item, "answer");
+            var url = SafeUrl(Str(item, "sourceUrl"));
+            return question is null || answer is null || url is null
+                ? null
+                : $"• <i>{Escape(question, 300)}</i> – {Escape(answer, 900)} {Link(url, "Quelle")}";
+        }).OfType<string>().Take(MaxListItems).ToList();
+        if (background.Count > 0)
+        {
+            lines.Add("<b>Hintergrund</b>");
+            lines.AddRange(background);
+        }
+
         var questions = topic.OpenQuestions.Select(q => q is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null)
             .OfType<string>().Take(MaxListItems).Select(q => $"• {Escape(q, 600)}").ToList();
         if (questions.Count > 0)

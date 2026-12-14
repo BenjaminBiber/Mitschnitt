@@ -12,9 +12,10 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 
 /// <summary>
 /// Schritt 7 <c>ANALYZE</c> (contracts/pipeline-schritte.md): analysiert jedes Thema der Folge aus <c>SELECT</c> anhand
-/// seiner Fundstellen mit Websuche (höchstens <see cref="MaxWebCalls"/> Web-Aufrufe, <see cref="Parallelism"/> Themen
-/// gleichzeitig, <c>item_key=topic:&lt;Kandidat&gt;</c>). Ergebnis je Thema: Zusammenfassung, belegte Aussagen, offene
-/// Fragen, Links und Vorschaubild (sonst über <see cref="IPreviewImageResolver"/>). Ein Thema mit <c>usable:false</c>,
+/// seiner Fundstellen mit Websuche (höchstens <see cref="MaxSourceWebCalls"/> Web-Aufrufe für die Originalquellen plus
+/// <see cref="MaxBackgroundWebCallsMain"/> bzw. <see cref="MaxBackgroundWebCalls"/> für den Hintergrund,
+/// <see cref="Parallelism"/> Themen gleichzeitig, <c>item_key=topic:&lt;Kandidat&gt;</c>). Ergebnis je Thema:
+/// Zusammenfassung, belegte Aussagen, belegter Hintergrund, offene Fragen, Links und Vorschaubild (sonst über <see cref="IPreviewImageResolver"/>). Ein Thema mit <c>usable:false</c>,
 /// ohne belegte Aussage oder mit fehlgeschlagenem Aufruf wird <c>DROPPED</c> (Tipp: <c>REJECTED</c> mit Grund) und
 /// aus der Folge genommen; bleibt keines übrig, endet der Schritt mit <see cref="StepResult.Nothing"/>.
 /// </summary>
@@ -26,8 +27,17 @@ public sealed class AnalyzeStep : IRunStep
     /// <summary>Gleichzeitig analysierte Themen.</summary>
     public const int Parallelism = 3;
 
-    /// <summary>Höchstzahl der Web-Aufrufe je Thema (steht im Prompt).</summary>
-    public const int MaxWebCalls = 6;
+    /// <summary>Höchstzahl der Web-Aufrufe je Thema für die Originalquellen (steht im Prompt).</summary>
+    public const int MaxSourceWebCalls = 6;
+
+    /// <summary>Zusätzliche Web-Aufrufe für den Hintergrund beim Hauptthema (steht im Prompt).</summary>
+    public const int MaxBackgroundWebCallsMain = 4;
+
+    /// <summary>Zusätzliche Web-Aufrufe für den Hintergrund bei jedem weiteren Thema (steht im Prompt).</summary>
+    public const int MaxBackgroundWebCalls = 2;
+
+    /// <summary>Höchstzahl der Hintergrund-Einträge je Thema (wie <c>maxItems</c> im Schema).</summary>
+    public const int MaxBackgroundItems = 4;
 
     private const int MaxTextLength = 4000;
 
@@ -140,6 +150,8 @@ public sealed class AnalyzeStep : IRunStep
             ["title"] = QuoteBlock.Escape(topic.Title),
             ["tip"] = isTip ? " (Tipp des Hörers)" : "",
             ["sources"] = SourceBlocks(findings),
+            ["sourceCalls"] = MaxSourceWebCalls.ToString(CultureInfo.InvariantCulture),
+            ["backgroundCalls"] = (topic.IsMain ? MaxBackgroundWebCallsMain : MaxBackgroundWebCalls).ToString(CultureInfo.InvariantCulture),
         };
         var request = new ClaudeRequest
         {
@@ -182,10 +194,11 @@ public sealed class AnalyzeStep : IRunStep
         var sources = findings.Select(f => f.Url).Concat(analysis.Facts.Select(f => f.SourceUrl)).Distinct().ToList();
         _episodeTopics.SetAnalysis(topic.Id, analysis.Summary,
             JsonSerializer.Serialize(analysis.Facts.Select(f => new { text = f.Text, sourceUrl = f.SourceUrl })),
+            JsonSerializer.Serialize(analysis.Background.Select(b => new { question = b.Question, answer = b.Answer, sourceUrl = b.SourceUrl })),
             JsonSerializer.Serialize(analysis.OpenQuestions),
             JsonSerializer.Serialize(analysis.Links.Select(l => new { type = l.Type, url = l.Url, label = l.Label })),
             JsonSerializer.Serialize(sources), image);
-        return StepResult.Done(JsonSerializer.Serialize(new { usable = true, facts = analysis.Facts.Count }));
+        return StepResult.Done(JsonSerializer.Serialize(new { usable = true, facts = analysis.Facts.Count, background = analysis.Background.Count }));
     }
 
     private StepResult Drop(RunStepContext context, EpisodeTopic topic, Candidate candidate, bool isTip, string reason)
@@ -270,6 +283,12 @@ public sealed class AnalyzeStep : IRunStep
                 .Select(f => new Fact(Text(f, "text").Trim(), Text(f, "sourceUrl").Trim()))
                 .Where(f => f.Text.Length > 0 && IsWebUrl(f.SourceUrl))
                 .ToList();
+            // Hintergrund aus dem Netz zählt nur mit Beleg; Hintergrund-URLs bleiben getrennt von den Fundstellen.
+            var background = Array(root, "background")
+                .Select(b => new BackgroundItem(Text(b, "question").Trim(), Text(b, "answer").Trim(), Text(b, "sourceUrl").Trim()))
+                .Where(b => b.Question.Length > 0 && b.Answer.Length > 0 && IsWebUrl(b.SourceUrl))
+                .Take(MaxBackgroundItems)
+                .ToList();
             var links = Array(root, "links")
                 .Select(l => new Link(Text(l, "type"), Text(l, "url").Trim(), Text(l, "label").Trim()))
                 .Where(l => IsWebUrl(l.Url))
@@ -278,7 +297,7 @@ public sealed class AnalyzeStep : IRunStep
             var questions = Array(root, "openQuestions")
                 .Where(q => q.ValueKind == JsonValueKind.String).Select(q => q.GetString()!.Trim()).Where(q => q.Length > 0).ToList();
             var image = Text(root, "imageUrl").Trim();
-            return new Analysis(usable.GetBoolean(), Text(root, "summary").Trim(), facts, questions, links, IsWebUrl(image) ? image : null);
+            return new Analysis(usable.GetBoolean(), Text(root, "summary").Trim(), facts, background, questions, links, IsWebUrl(image) ? image : null);
         }
         catch (JsonException)
         {
@@ -308,9 +327,12 @@ public sealed class AnalyzeStep : IRunStep
         return document.RootElement.TryGetProperty("episodeId", out var id) && id.TryGetInt64(out var value) ? value : null;
     }
 
-    private sealed record Analysis(bool Usable, string Summary, IReadOnlyList<Fact> Facts, IReadOnlyList<string> OpenQuestions, IReadOnlyList<Link> Links, string? ImageUrl);
+    private sealed record Analysis(bool Usable, string Summary, IReadOnlyList<Fact> Facts, IReadOnlyList<BackgroundItem> Background,
+        IReadOnlyList<string> OpenQuestions, IReadOnlyList<Link> Links, string? ImageUrl);
 
     private sealed record Fact(string Text, string SourceUrl);
+
+    private sealed record BackgroundItem(string Question, string Answer, string SourceUrl);
 
     private sealed record Link(string Type, string Url, string Label);
 }

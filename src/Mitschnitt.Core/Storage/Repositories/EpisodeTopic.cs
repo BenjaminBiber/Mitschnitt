@@ -39,6 +39,9 @@ public sealed record EpisodeTopic
     /// <summary>JSON <c>[{text, sourceUrl}]</c>, mindestens ein Eintrag.</summary>
     public required string Facts { get; init; }
 
+    /// <summary>JSON <c>[{question, answer, sourceUrl}]</c>: belegter Hintergrund aus allgemeinen Quellen, höchstens 4.</summary>
+    public string Background { get; init; } = "[]";
+
     /// <summary>JSON-Liste offener Fragen.</summary>
     public string OpenQuestions { get; init; } = "[]";
 

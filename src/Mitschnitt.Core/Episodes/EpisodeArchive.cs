@@ -60,6 +60,7 @@ public sealed class EpisodeArchive(
             IsTip = t.IsTip,
             ImageUrl = t.ImageUrl,
             Facts = ParseArray(t.Facts),
+            Background = ParseArray(t.Background),
             OpenQuestions = ParseArray(t.OpenQuestions),
             Links = ParseArray(t.Links),
             SourceUrls = ParseArray(t.SourceUrls),

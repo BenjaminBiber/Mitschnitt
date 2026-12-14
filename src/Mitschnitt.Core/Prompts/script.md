@@ -1,5 +1,5 @@
 ---
-version: 3
+version: 4
 ---
 Schreibe das Skript einer privaten deutschen Podcast-Folge mit Neuigkeiten für genau einen Hörer.
 
@@ -18,7 +18,12 @@ Der Dialog ist ein Gespräch zweier Stimmen (speaker "A" und "B") auf Deutsch. F
 - "B" hakt nach, wie es ein skeptischer Praktiker aus dem
   Bereich des Themas täte, aber nur dort, wo
   die Frage dem Hörer etwas bringt; erfinde keine Einwände.
-- A antwortet nur mit dem, was in den Themen steht. Steht etwas nicht in den Quellen, sagt A das offen.
+- "A" beantwortet Rückfragen aus den Belegen (`facts`) und dem Hintergrund (`background`) des Themas. Zahlen,
+  Termine, Preise, Versionen und Zitate zur Neuigkeit selbst stammen nur aus `facts`. Ohne Beleg erklärt "A" nur
+  Begriffe und die grundsätzliche Funktionsweise mit gesichertem Allgemeinwissen; Vergleiche, Marktüberblick, Vorgänger
+  und übliche Preise nur aus `background`.
+- Was nicht aus der Meldung stammt, macht "A" hörbar, etwa: „Die Meldung selbst sagt dazu nichts, üblich ist aber …“.
+  Dass etwas offen ist, sagt "A" nur, wenn weder Belege noch Hintergrund eine Antwort hergeben.
 - Gesprochene Sprache: Sätze, die man in einem Atemzug sagen kann. Keine Floskeln, kein gegenseitiges Loben, ein
   Themenwechsel dauert einen kurzen Satz.
 - Setze nur das Wissen voraus, das zum Hörerprofil passt. Wechselt die Folge den Bereich, sagt A das in einem Satz.

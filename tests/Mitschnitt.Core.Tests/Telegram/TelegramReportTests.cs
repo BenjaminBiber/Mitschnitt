@@ -16,6 +16,7 @@ public sealed class TelegramReportTests
             Topic(1, "MCP <Server> & Tools", "Kurz & knapp", isMain: true, isShowcase: true,
                 facts: """[{"text":"Läuft lokal","sourceUrl":"https://example.com/a?x=1&y=2"},{"text":"Ohne Quelle"},{"text":"Böse","sourceUrl":"javascript:alert(1)"}]""",
                 questions: """["Wie teuer?"]""",
+                background: """[{"question":"Was ist MCP?","answer":"Ein Protokoll für <Tools>.","sourceUrl":"https://modelcontextprotocol.io/"},{"question":"Ohne Beleg?","answer":"Nein"}]""",
                 links: """[{"type":"REPO","url":"https://github.com/x/y","label":"Repo"},{"url":"ftp://x"}]""",
                 sources: """["https://www.heise.de/news/1","https://www.heise.de/news/1","https://blog.example.org/p"]""",
                 suggestion: """{"projectName":"Mitschnitt","area":"Pipeline","idea":"Server einbinden","benefit":"Weniger Code"}"""));
@@ -31,6 +32,10 @@ public sealed class TelegramReportTests
         Assert.Contains("• Ohne Quelle\n", text);
         Assert.Contains("• Böse\n", text);
         Assert.DoesNotContain("javascript", text);
+        Assert.Contains("<b>Hintergrund</b>\n• <i>Was ist MCP?</i> – Ein Protokoll für &lt;Tools&gt;. <a href=\"https://modelcontextprotocol.io/\">Quelle</a>", text);
+        Assert.DoesNotContain("Ohne Beleg?", text);
+        Assert.True(text.IndexOf("<b>Belege</b>", StringComparison.Ordinal) < text.IndexOf("<b>Hintergrund</b>", StringComparison.Ordinal));
+        Assert.Equal(1, text.Split("<b>Hintergrund</b>").Length - 1);
         Assert.Contains("<b>Offene Fragen</b>\n• Wie teuer?", text);
         Assert.Contains("<b>Links</b>\n• <a href=\"https://github.com/x/y\">Repo</a>", text);
         Assert.DoesNotContain("ftp://", text);
@@ -109,10 +114,11 @@ public sealed class TelegramReportTests
 
     internal static EpisodeTopicView Topic(
         int position, string title, string summary, bool isMain = false, bool isShowcase = false, string facts = "[]", string questions = "[]",
-        string links = "[]", string sources = "[]", string? suggestion = null) => new()
+        string links = "[]", string sources = "[]", string? suggestion = null, string background = "[]") => new()
         {
             Id = position, Position = position, Title = title, Summary = summary, IsMain = isMain, IsShowcase = isShowcase,
             Facts = JsonNode.Parse(facts)!.AsArray(),
+            Background = JsonNode.Parse(background)!.AsArray(),
             OpenQuestions = JsonNode.Parse(questions)!.AsArray(),
             Links = JsonNode.Parse(links)!.AsArray(),
             SourceUrls = JsonNode.Parse(sources)!.AsArray(),
