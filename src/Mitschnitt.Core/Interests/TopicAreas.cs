@@ -5,8 +5,9 @@ using Mitschnitt.Core.Storage.Repositories;
 namespace Mitschnitt.Core.Interests;
 
 /// <summary>
-/// Die Themenbereiche der App. Ein Bereich bündelt Kacheln, ein Quellen-Paket und den Blickwinkel, mit dem die Prompts
-/// Kandidaten bewerten und Folgen schreiben. Die Prompts selbst nennen kein Fachgebiet; es kommt aus <see cref="Profile"/>.
+/// Die Themenbereiche der App. Ein Bereich bündelt Kacheln und den Blickwinkel, mit dem die Prompts Kandidaten bewerten
+/// und Folgen schreiben. Die Prompts selbst nennen kein Fachgebiet; es kommt aus <see cref="Profile"/>. Quellenvorschläge
+/// je Kachel stehen im Themenkatalog <c>source-catalog.json</c> (<see cref="SourceCatalogData"/>).
 /// </summary>
 public static class TopicAreas
 {
@@ -45,33 +46,6 @@ public static class TopicAreas
                 ("Sicherheit und Evals", "Sicherheit, Prompt-Injection, Benchmarks und Evaluierung"),
                 ("Open-Source-Projekte", "Neue und bemerkenswerte Open-Source-Projekte rund um KI"),
                 ("KI-Produkte und Start-ups", "Produkte, Finanzierungen und Start-ups im KI-Umfeld"),
-            ],
-            [
-                Entry(SourceType.HnStories, "100", "Hacker News (über 100 Punkte)"),
-                Entry(SourceType.HnShow, "30", "Show HN (über 30 Punkte)", showcase: true),
-                Entry(SourceType.Reddit, "ClaudeAI", "r/ClaudeAI"),
-                Entry(SourceType.Reddit, "LocalLLaMA", "r/LocalLLaMA"),
-                Entry(SourceType.Reddit, "AI_Agents", "r/AI_Agents"),
-                Entry(SourceType.Feed, "https://openai.com/news/rss.xml", "OpenAI News"),
-                Entry(SourceType.Feed, "https://blog.google/technology/ai/rss/", "Google AI Blog"),
-                Entry(SourceType.Feed, "https://simonwillison.net/atom/everything/", "Simon Willison"),
-                Entry(SourceType.Feed, "https://github.blog/changelog/feed/", "GitHub Changelog"),
-                Entry(SourceType.PageWatch, "https://www.anthropic.com/news", "Anthropic News"),
-                Entry(SourceType.GithubSearch, "topic:claude-code", "GitHub: claude-code", showcase: true),
-                Entry(SourceType.GithubSearch, "topic:mcp-server", "GitHub: mcp-server", showcase: true),
-                Entry(SourceType.GithubSearch, "topic:ai-agents", "GitHub: ai-agents", showcase: true),
-                Entry(SourceType.GithubSearch, "\"built with claude\" in:description,readme", "GitHub: built with Claude", showcase: true),
-                Entry(SourceType.GithubSearch, "\"made with claude\" in:description,readme", "GitHub: made with Claude", showcase: true),
-                Entry(SourceType.XAccount, "AnthropicAI", "@AnthropicAI"),
-                Entry(SourceType.XAccount, "claudeai", "@claudeai"),
-                Entry(SourceType.XAccount, "OpenAI", "@OpenAI"),
-                Entry(SourceType.XAccount, "GoogleDeepMind", "@GoogleDeepMind"),
-                Entry(SourceType.XAccount, "simonw", "@simonw"),
-                Entry(
-                    SourceType.XSearch,
-                    "(\"built with Claude\" OR \"made with Claude\" OR \"built with Claude Code\") has:links -is:retweet -is:reply",
-                    "X: built with Claude",
-                    showcase: true),
             ]),
         new(Tech, "Tech",
             "Software, Hardware und Netz jenseits von KI.",
@@ -89,17 +63,6 @@ public static class TopicAreas
                 ("3D-Druck und Maker", "3D-Drucker, Elektronik-Bastelei und Maker-Projekte"),
                 ("Netzpolitik und Regulierung", "Gesetze, Urteile und Regeln, die Technik und Netz betreffen"),
                 ("Tech-Unternehmen", "Produkte und Strategie großer Technikfirmen"),
-            ],
-            [
-                Entry(SourceType.HnStories, "100", "Hacker News (über 100 Punkte)"),
-                Entry(SourceType.Feed, "https://www.heise.de/rss/heise-atom.xml", "heise online"),
-                Entry(SourceType.Feed, "https://rss.golem.de/rss.php?feed=ATOM1.0", "Golem.de"),
-                Entry(SourceType.Feed, "https://feeds.arstechnica.com/arstechnica/index", "Ars Technica"),
-                Entry(SourceType.Feed, "https://www.theverge.com/rss/index.xml", "The Verge"),
-                Entry(SourceType.Feed, "https://devblogs.microsoft.com/dotnet/feed/", ".NET Blog"),
-                Entry(SourceType.Reddit, "programming", "r/programming"),
-                Entry(SourceType.Reddit, "dotnet", "r/dotnet"),
-                Entry(SourceType.Reddit, "selfhosted", "r/selfhosted"),
             ]),
         new(Agrar, "Landwirtschaft",
             "Ackerbau, Tierhaltung, Landtechnik, Märkte und Agrarpolitik.",
@@ -117,15 +80,6 @@ public static class TopicAreas
                 ("Ökolandbau", "Ökologischer Landbau, Umstellung und Bio-Markt"),
                 ("Wetter und Klima", "Witterung, Erntefolgen und Anpassung an den Klimawandel"),
                 ("Forst und Jagd", "Waldbau, Holzmarkt und Jagd"),
-            ],
-            [
-                Entry(SourceType.Feed, "https://www.agrarheute.com/rss", "agrarheute"),
-                Entry(SourceType.PageWatch, "https://www.topagrar.com/", "top agrar"),
-                Entry(SourceType.PageWatch, "https://www.bmleh.de/DE/Home/home_node.html", "Bundeslandwirtschaftsministerium"),
-                Entry(SourceType.PageWatch, "https://www.bauernverband.de/pressemitteilungen", "Deutscher Bauernverband"),
-                Entry(SourceType.PageWatch, "https://www.dlg.org/de/landwirtschaft/", "DLG Landwirtschaft"),
-                Entry(SourceType.Reddit, "farming", "r/farming"),
-                Entry(SourceType.Reddit, "agriculture", "r/agriculture"),
             ]),
     ];
 
@@ -177,7 +131,4 @@ public static class TopicAreas
         string.IsNullOrWhiteSpace(t.Description) || t.Predefined
             ? QuoteBlock.Escape(t.Name)
             : $"{QuoteBlock.Escape(t.Name)} ({QuoteBlock.Escape(t.Description)})"));
-
-    private static Source Entry(SourceType type, string value, string label, bool showcase = false) =>
-        new() { Type = type, Value = value, Label = label, IsShowcaseSource = showcase };
 }

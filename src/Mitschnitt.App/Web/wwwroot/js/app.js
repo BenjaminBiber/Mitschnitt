@@ -20,7 +20,8 @@ import { projectsView } from "./views/projects.js";
 import { withProject, withoutProject } from "./project-format.js";
 import { interestsView } from "./views/interests.js";
 import { onboardingView } from "./views/onboarding.js";
-import { completePayload, initialWizard } from "./onboarding-format.js";
+import { ONBOARDING_STEPS, completePayload, initialWizard } from "./onboarding-format.js";
+import { addAllPayload, addManyPayload, addedMessage, initialPicks } from "./suggestion-format.js";
 import { sourcesView } from "./views/sources.js";
 import { withSource, withoutSource } from "./source-format.js";
 import { settingsView } from "./views/settings.js";
@@ -37,7 +38,7 @@ const bridge = createBridge(selectTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   projects: idle(),
-  interests: idle(), sources: idle(),
+  interests: idle(), sources: idle(), sourceSuggestions: idle(),
   tips: idle(),
   usage: idle(), update: idle(),
   settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
@@ -59,6 +60,8 @@ function notify(kind, text) {
 }
 
 const actions = {
+  /** Kurze Meldung in der Kopfzeile (für Ansichten). */
+  notify: (kind, text) => notify(kind, text),
   loadStatus: () => loadInto(store, "status", () => bridge.request("status.get")),
   loadEpisodes: () => loadInto(store, "episodes", () => bridge.request("episodes.list")),
   loadEpisode: (id) => loadInto(store, "episode", () => bridge.request("episodes.get", { id })),
@@ -133,16 +136,43 @@ const actions = {
     }
   },
 
-  /** Trägt die fehlenden Quellen aus dem Paket eines Themenbereichs ein. */
-  async addSourcePack(area) {
+  /** Quellenvorschläge aus dem Themenkatalog für die gewählten Themen. */
+  loadSuggestions: () => loadInto(store, "sourceSuggestions", () => bridge.request("sources.suggestions")),
+
+  /** Holt die Vorschläge direkt (für den Dialog); wirft bei Fehler. */
+  fetchSuggestions: async (area) => (await bridge.request("sources.suggestions", area ? { area } : undefined)).items ?? [],
+
+  /**
+   * Legt die angehakten Vorschläge an (Nutzdaten wie sources.addMany). Gibt bei Ablehnung die Meldung zurück, sonst null;
+   * danach werden Themen (Stand je Bereich), Quellen und Vorschläge neu geladen.
+   */
+  async adoptSources(payload) {
+    if (!payload?.items?.length) return null;
     try {
-      const { added } = await bridge.request("sources.addPack", { area: area.key });
-      notify("idle", added === 0 ? `Die Quellen für ${area.name} sind schon alle eingetragen.`
-        : `${added} ${added === 1 ? "Quelle" : "Quellen"} für ${area.name} hinzugefügt – zu sehen unter Quellen.`);
-      actions.loadInterests();
+      const result = await bridge.request("sources.addMany", payload);
+      notify("idle", `${addedMessage(result)} Zu sehen unter Quellen.`);
+      if (store.get().interests?.data) actions.loadInterests();
       if (store.get().sources?.data) actions.loadSources();
+      if (store.get().sourceSuggestions?.data) actions.loadSuggestions();
+      return null;
     } catch (error) {
-      notify("error", `Quellen-Paket nicht hinzugefügt: ${error.message}`);
+      return error.message;
+    }
+  },
+
+  /** „Alle Vorschläge für meine Themen übernehmen“ eines Themenbereichs. */
+  async adoptAreaSuggestions(area) {
+    try {
+      const items = await actions.fetchSuggestions(area.key);
+      const payload = addAllPayload(items);
+      if (payload.items.length === 0) {
+        notify("idle", `Die Vorschläge für ${area.name} sind schon alle eingetragen.`);
+        return;
+      }
+      const message = await actions.adoptSources(payload);
+      if (message) notify("error", `Vorschläge nicht übernommen: ${message}`);
+    } catch (error) {
+      notify("error", `Vorschläge nicht geladen: ${error.message}`);
     }
   },
 
@@ -278,6 +308,7 @@ const actions = {
     try {
       const { item: updated } = await bridge.request("interests.toggle", { id: item.id, selected });
       replaceInterest(updated);
+      actions.loadInterests(); // Stand der Quellenvorschläge je Bereich hängt an der Auswahl
     } catch (error) {
       notify("error", `Thema nicht geändert: ${error.message}`);
       if (error.code === "NOT_FOUND") actions.loadInterests();
@@ -307,6 +338,34 @@ const actions = {
   },
 
   setWizard: (patch) => store.get().onboarding && store.set((s) => ({ onboarding: { ...s.onboarding, ...patch } })),
+
+  /** Wechselt den Schritt des Assistenten; der Schritt „Quellen“ lädt die Vorschläge zu den gewählten Themen neu. */
+  goToStep(index) {
+    const entering = ONBOARDING_STEPS[index]?.id === "sources";
+    actions.setWizard({ step: index, error: null, ...(entering ? { picks: null } : {}) });
+    if (entering) {
+      store.set({ sourceSuggestions: idle() });
+      actions.loadSuggestions();
+    }
+  },
+
+  /** „Weiter“ im Schritt „Quellen“: legt die angehakten Vorschläge an, dann geht es zum nächsten Schritt. */
+  async adoptOnboardingSources(index) {
+    const wizard = store.get().onboarding;
+    if (!wizard || wizard.busy) return;
+    const items = store.get().sourceSuggestions?.data?.items ?? [];
+    const payload = addManyPayload(items, wizard.picks ?? initialPicks(items));
+    if (payload.items.length > 0) {
+      actions.setWizard({ busy: true, error: null });
+      const message = await actions.adoptSources(payload);
+      actions.setWizard({ busy: false });
+      if (message) {
+        actions.setWizard({ error: `Quellen nicht übernommen: ${message}` });
+        return;
+      }
+    }
+    actions.goToStep(index + 1);
+  },
 
   async checkClaude() {
     const wizard = store.get().onboarding;

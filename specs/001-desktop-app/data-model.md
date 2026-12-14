@@ -18,10 +18,29 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 | enabled | bool | |
 | cursor | text? | JSON je Typ (z. B. `{"since":…,"seen":[…]}`, `{"userId":…,"sinceId":…}`) |
 | last_fetched_at, last_error | text? | |
-- Eindeutig: (`type`, `value`). Seed siehe research.md › R14.
-- Startwerte (Quellen, `interests`, `pronunciations`) legt `DatabaseSeeder` beim ersten Start genau einmal an;
+- Eindeutig: (`type`, `value`); beim Anlegen und Übernehmen gilt zusätzlich der bereinigte Wert ohne Groß-/Kleinschreibung
+  als Dublette (`SourceKey`).
+- Keine Startquellen: Quellen entstehen nur aus Nutzeraktionen (Hinzufügen, übernommene Vorschläge aus dem Themenkatalog,
+  research.md › R16). Installationen vor dieser Änderung behalten die damals angelegten Quellen (R14).
+- Startwerte (`interests`, `pronunciations`) legt `DatabaseSeeder` beim ersten Start genau einmal an;
   der Vermerk steht in `seed_state (name, applied_at)` (vom Seeder angelegt, kein Teil der Migrationen), sodass
   Löschungen des Nutzers nie rückgängig gemacht werden.
+
+### Katalogeintrag (Themenkatalog, keine Tabelle)
+Eingebettete Datei `src/Mitschnitt.Core/Interests/source-catalog.json` (`{version, entries[]}`), geladen von
+`SourceCatalogData` (research.md › R16).
+| Feld | Typ | Regeln |
+|---|---|---|
+| area | text | Schlüssel aus `TopicAreas` (`ki`, `tech`, `agrar`) |
+| tiles | text[] | Kacheln des Bereichs; leer = allgemeine Quelle des Bereichs |
+| type, value | text | wie `sources.type`/`value`; `value` steht bereinigt (`SourceValidator.NormalizeValue` ändert ihn nicht) |
+| label | text | Anzeigename |
+| access | text | `free`, `partial` (teilweise Bezahlschranke), `paid` |
+| reason | text | kurze Begründung |
+| showcase | bool? | Showcase-Voreinstellung beim Übernehmen |
+| checked | bool? | Adresse vor der Aufnahme abgerufen; sonst „ungeprüft“ |
+- Beim Laden geprüft: bekannter Bereich und bekannte Kacheln, gültiger Typ und Wert, keine Dublette je Bereich, jede Kachel
+  hat mindestens einen eigenen Eintrag. Dieselbe Quelle darf in mehreren Bereichen stehen.
 
 ### `findings` – Fundstück
 | Feld | Typ | Regeln |

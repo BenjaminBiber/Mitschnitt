@@ -5,6 +5,8 @@
 // großer Nummer. Die Zeichen kommen aus dem eigenen SVG-Vorrat (Haken, Pfeile, Spule).
 import { el, icon, sprite, loadingState, errorState } from "../ui.js";
 import { ONBOARDING_STEPS, checkView, sourceRows, stepGate } from "../onboarding-format.js";
+import { initialPicks, suggestionSummary, togglePick } from "../suggestion-format.js";
+import { suggestionList } from "./suggestion-list.js";
 import { interestsView } from "./interests.js";
 import { platformOf, systemTexts } from "../platform.js";
 
@@ -13,7 +15,7 @@ let lastStep = null; // zuletzt gezeigter Schritt; ein anderer Wert beim nächst
 
 export const onboardingView = {
   /** Zustandsteile, deren Änderung die Ansicht neu zeichnet. */
-  keys: () => ["onboarding", "onboardingState", "claudeProfiles", "voices", "interests"],
+  keys: () => ["onboarding", "onboardingState", "claudeProfiles", "voices", "interests", "sourceSuggestions"],
 
   enter(ctx) {
     ctx.actions.loadOnboarding();
@@ -37,7 +39,7 @@ export const onboardingView = {
     const index = ONBOARDING_STEPS[wizard.step] ? wizard.step : 0;
     const step = ONBOARDING_STEPS[index];
     const last = index === count - 1;
-    const gateInput = () => ({ wizard, interests: state.interests?.data, state: loadable.data, elevenLabsKey: ctx.drafts.elevenLabsKey, platform: platformOf(state.version) });
+    const gateInput = () => ({ wizard, interests: state.interests?.data, state: loadable.data, suggestions: state.sourceSuggestions, elevenLabsKey: ctx.drafts.elevenLabsKey, platform: platformOf(state.version) });
     const gate = stepGate(step.id, gateInput());
     const reason = el("p", { class: "muted onboarding__reason", "data-role": "gate" }, gate.ok ? "" : gate.reason);
     const next = el("button", {
@@ -45,7 +47,8 @@ export const onboardingView = {
       type: "button",
       "data-action": last ? "onboarding-complete" : "onboarding-next",
       disabled: !gate.ok || wizard.busy === true,
-      onclick: () => (last ? ctx.actions.completeOnboarding() : ctx.actions.setWizard({ step: index + 1, error: null })),
+      onclick: () => (last ? ctx.actions.completeOnboarding()
+        : step.id === "sources" ? ctx.actions.adoptOnboardingSources(index) : ctx.actions.goToStep(index + 1)),
     }, last ? (wizard.busy ? "Speichere …" : "Fertig") : "Weiter", sprite(last ? "i-check" : "i-arrow", null));
     // Die Schlüsseleingabe zeichnet nicht neu; Knopf und Hinweis werden direkt nachgeführt.
     const refreshGate = () => {
@@ -81,7 +84,7 @@ export const onboardingView = {
               type: "button",
               "data-action": "onboarding-back",
               disabled: index === 0 || wizard.busy === true,
-              onclick: () => ctx.actions.setWizard({ step: index - 1, error: null }),
+              onclick: () => ctx.actions.goToStep(index - 1),
             }, sprite("i-arrow-l", null), "Zurück"),
             reason,
             next))));
@@ -100,7 +103,7 @@ function railStep(entry, i, current, wizard, ctx) {
     state === "done"
       ? el("button", {
         type: "button", "data-action": "onboarding-goto", title: `Zurück zu „${entry.title}“`, disabled: wizard.busy === true,
-        onclick: () => ctx.actions.setWizard({ step: i, error: null }),
+        onclick: () => ctx.actions.goToStep(i),
       }, inner)
       : el("span", {}, inner));
 }
@@ -184,12 +187,31 @@ function interestsStep(state, ctx, wizard, data) {
 
 function sourcesStep(state, ctx, wizard, data) {
   const rows = sourceRows(data);
-  return { title: "Quellen prüfen", content: [
-    el("p", {}, "Diese Quellen sind voreingestellt. Ändern kannst du sie jederzeit im Bereich „Quellen“."),
-    rows.length > 0
-      ? el("ul", { class: "wizard__rows" }, rows.map((row) =>
-        el("li", {}, el("strong", {}, row.label), el("span", { class: "wizard__count" }, row.text), el("span", { class: "muted" }, row.names.join(" · ")))))
-      : el("p", { class: "wizard__path is-empty" }, "Keine Quellen eingetragen – Tipps und Websuche liefern trotzdem Themen."),
+  const loadable = state.sourceSuggestions;
+  const items = loadable?.data?.items;
+  const there = rows.length > 0
+    ? el("ul", { class: "wizard__rows" }, rows.map((row) =>
+      el("li", {}, el("strong", {}, row.label), el("span", { class: "wizard__count" }, row.text), el("span", { class: "muted" }, row.names.join(" · ")))))
+    : null;
+  let list;
+  if (!items) {
+    list = loadable?.status === "error"
+      ? errorState(`Vorschläge nicht verfügbar: ${loadable.error.message}`, { label: "Erneut versuchen", run: ctx.actions.loadSuggestions })
+      : loadingState("Lade Vorschläge …");
+  } else if (items.length === 0) {
+    list = el("p", { class: "wizard__path is-empty" }, "Zu deinen Themen kennt der Katalog keine Quellen. Unter „Quellen“ kannst du später eigene eintragen; Tipps und Websuche liefern trotzdem Themen.");
+  } else {
+    const picks = wizard.picks ?? initialPicks(items);
+    list = [
+      el("p", { class: "muted" }, `${suggestionSummary(items)} · ${picks.length} angehakt`),
+      suggestionList(items, picks, (key, on) => ctx.actions.setWizard({ picks: togglePick(picks, key, on) }), "onboarding-source"),
+    ];
+  }
+  return { title: "Quellen wählen", content: [
+    el("p", {}, "Diese Quellen passen zu den gewählten Themen. Angehakte Quellen werden mit „Weiter“ eingetragen, kostenpflichtige sind nicht vorgewählt. Ändern kannst du sie jederzeit im Bereich „Quellen“."),
+    there ? el("h4", {}, "Schon eingetragen") : null,
+    there,
+    list,
   ] };
 }
 

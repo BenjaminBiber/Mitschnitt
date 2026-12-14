@@ -1,5 +1,4 @@
 using Mitschnitt.Core.Bridge;
-using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Storage.Repositories;
 
 namespace Mitschnitt.Core.Sources;
@@ -80,32 +79,51 @@ public sealed class SourceCatalog(SourceRepository sources, FindingRepository fi
         }
     }
 
-    /// <summary>Wie viele Quellen des Pakets von <paramref name="area"/> es gibt und wie viele davon noch fehlen.</summary>
-    public (int Total, int Missing) PackState(TopicArea area)
+    /// <summary>
+    /// Legt mehrere Quellen an (eingeschaltet), z. B. übernommene Vorschläge. Jeder Wert wird erst geprüft und bereinigt;
+    /// ist einer ungültig, wird nichts angelegt. Schon vorhandene Quellen und Dubletten innerhalb der Anfrage werden
+    /// übersprungen (Vergleich über <see cref="SourceKey"/>).
+    /// </summary>
+    /// <exception cref="BridgeException"><c>VALIDATION</c> mit dem Namen des ungültigen Eintrags.</exception>
+    public AddManyResult AddMany(IEnumerable<SourceCandidate> candidates)
     {
-        ArgumentNullException.ThrowIfNull(area);
-        var existing = _sources.List();
-        return (area.Sources.Count, area.Sources.Count(s => !Exists(existing, s)));
-    }
-
-    /// <summary>Legt die noch fehlenden Quellen aus dem Paket eines Themenbereichs an (eingeschaltet) und gibt ihre Zahl zurück.</summary>
-    /// <exception cref="BridgeException"><c>VALIDATION</c>, wenn es den Bereich nicht gibt.</exception>
-    public int AddPack(string? areaKey)
-    {
-        var area = TopicAreas.Find(areaKey) ?? throw new BridgeException(BridgeErrorCodes.Validation, "Diesen Themenbereich gibt es nicht.");
-        var existing = _sources.List();
-        var added = 0;
-        foreach (var source in area.Sources.Where(s => !Exists(existing, s)))
+        ArgumentNullException.ThrowIfNull(candidates);
+        var prepared = new List<Source>();
+        foreach (var candidate in candidates)
         {
-            _sources.Add(source with { Enabled = true });
-            added++;
+            try
+            {
+                var type = SourceValidator.ParseType(candidate.Type);
+                var value = SourceValidator.NormalizeValue(type, candidate.Value);
+                prepared.Add(new Source
+                {
+                    Type = type,
+                    Value = value,
+                    Label = SourceValidator.NormalizeLabel(candidate.Label),
+                    IsShowcaseSource = candidate.IsShowcaseSource ?? SourceValidator.DefaultShowcase(type, value),
+                    Enabled = true,
+                });
+            }
+            catch (BridgeException ex)
+            {
+                var name = string.IsNullOrWhiteSpace(candidate.Label) ? candidate.Value : candidate.Label;
+                throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“: {ex.Message}");
+            }
         }
 
-        return added;
-    }
+        var seen = _sources.List().Select(SourceKey.Of).ToHashSet();
+        var added = 0;
+        foreach (var source in prepared)
+        {
+            if (seen.Add(SourceKey.Of(source)))
+            {
+                _sources.Add(source);
+                added++;
+            }
+        }
 
-    private static bool Exists(IReadOnlyList<Source> existing, Source candidate) =>
-        existing.Any(s => s.Type == candidate.Type && string.Equals(s.Value, candidate.Value, StringComparison.OrdinalIgnoreCase));
+        return new AddManyResult(added, prepared.Count - added);
+    }
 
     /// <summary>Üblicher Abrufweg eines Typs (spec.md › FR-001a, FR-002).</summary>
     public static FetchPath DefaultFetchPath(SourceType type) =>
@@ -117,7 +135,8 @@ public sealed class SourceCatalog(SourceRepository sources, FindingRepository fi
 
     private void EnsureUnique(SourceType type, string value, long? exceptId)
     {
-        if (_sources.List().Any(s => s.Type == type && s.Id != exceptId && string.Equals(s.Value, value, StringComparison.OrdinalIgnoreCase)))
+        var key = SourceKey.Of(type, value);
+        if (_sources.List().Any(s => s.Id != exceptId && SourceKey.Of(s) == key))
         {
             throw new BridgeException(BridgeErrorCodes.Conflict, "Diese Quelle gibt es schon.");
         }

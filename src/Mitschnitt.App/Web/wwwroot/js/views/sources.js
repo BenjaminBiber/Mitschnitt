@@ -1,10 +1,13 @@
 // Quellen unter #/sources: je Typ ein Abschnitt (untereinander) unter einem Trennstrich mit Anbieter-Zeichen, darin die Quellen als
-// Kacheln (an/aus, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ.
+// Kacheln (an/aus, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ; Vorschläge zu den
+// gewählten Themen (Themenkatalog) im Dialog „Vorschläge für deine Themen“ zum Anhaken.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { switchControl } from "../controls.js";
 import { dialogField, openDialog } from "../dialog.js";
 import { formatShortDateTime } from "../format.js";
 import { SOURCE_TYPES, fetchPathLabel, groupSources, sourceMark, sourceName, typeInfo, validateSource } from "../source-format.js";
+import { addManyPayload, initialPicks, suggestionKey, suggestionSummary, togglePick } from "../suggestion-format.js";
+import { suggestionList } from "./suggestion-list.js";
 
 
 export const sourcesView = {
@@ -27,14 +30,17 @@ export const sourcesView = {
 
     const groups = groupSources(items);
     const open = () => openSourceDialog(ctx);
+    const suggest = () => openSuggestionDialog(ctx);
     const on = items.filter((source) => source.enabled).length;
     const failed = items.filter((source) => source.enabled && source.lastError).length;
     return el("div", { class: "source-view" },
       pageBar("Aus diesen Quellen sammelt jeder Lauf. Ausgeschaltete Quellen bleiben in der Liste und werden übersprungen.",
         [`${items.length} ${items.length === 1 ? "Quelle" : "Quellen"}`, `${on} an`, failed > 0 ? `${failed} mit Fehler` : "ohne Fehler"],
-        el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen")),
+        el("div", { class: "source-view__actions" },
+          el("button", { class: "button button--secondary", type: "button", "data-action": "source-suggest", onclick: suggest }, icon("playlist_add"), "Vorschläge für meine Themen"),
+          el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen"))),
       groups.length === 0
-        ? emptyState("Noch keine Quelle eingetragen.", { label: "Quelle hinzufügen", run: open })
+        ? emptyState("Noch keine Quelle eingetragen. Passende Quellen zu deinen Themen findest du unter „Vorschläge für meine Themen“.", { label: "Vorschläge ansehen", run: suggest })
         : el("div", { class: "source-groups" }, groups.map((group) => groupSection(group, ctx))));
   },
 };
@@ -104,6 +110,39 @@ function openSourceDialog(ctx) {
     onSubmit: () => {
       const chosen = type.value ?? first.type, text = value.value ?? "";
       return validateSource(chosen, text) ?? ctx.actions.addSource({ type: chosen, value: text.trim(), label: (label.value ?? "").trim() || null });
+    },
+  });
+}
+
+/**
+ * Dialog „Vorschläge für deine Themen“: Quellen aus dem Themenkatalog zu den gewählten Themen zum Anhaken. Vorgewählt sind
+ * alle fehlenden außer kostenpflichtigen; „Auswahl übernehmen“ trägt die angehakten ein.
+ */
+export async function openSuggestionDialog(ctx) {
+  let items;
+  try {
+    items = await ctx.actions.fetchSuggestions();
+  } catch (error) {
+    ctx.actions.notify?.("error", `Vorschläge nicht geladen: ${error.message}`);
+    return null;
+  }
+  let picks = initialPicks(items);
+  const count = el("p", { class: "muted", "data-role": "suggestion-count" });
+  const refresh = () => { count.textContent = `${suggestionSummary(items)} · ${picks.length} angehakt`; };
+  refresh();
+  const missing = items.filter((item) => !item.exists);
+  const body = items.length === 0
+    ? el("p", { class: "muted" }, "Zu deinen gewählten Themen kennt der Katalog keine Quellen. Wähle unter „Themen“ weitere Kacheln oder trage eine Quelle selbst ein.")
+    : [count, suggestionList(items, picks, (key, on) => { picks = togglePick(picks, key, on); refresh(); }, "dialog-suggestion")];
+  return openDialog({
+    title: "Vorschläge für deine Themen",
+    intro: "Quellen aus dem Themenkatalog zu deinen gewählten Themen. Schon eingetragene sind markiert; „ungeprüft“ heißt, die Adresse wurde vor der Aufnahme in den Katalog nicht abgerufen.",
+    body,
+    submitIcon: "playlist_add", submitLabel: missing.length === 0 ? "Schließen" : "Auswahl übernehmen",
+    returnFocus: "[data-action=source-suggest]",
+    onSubmit: () => {
+      const payload = addManyPayload(items, picks.filter((key) => missing.some((item) => suggestionKey(item) === key)));
+      return payload.items.length === 0 ? null : ctx.actions.adoptSources(payload);
     },
   });
 }

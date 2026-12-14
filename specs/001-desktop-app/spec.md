@@ -79,7 +79,7 @@ Der Nutzer bekommt jeden Dienstag und Freitag um 6:00 Uhr ohne eigenes Zutun ein
 
 ### User Story 2 - Interessen einrichten und per Feedback verfeinern (Priority: P2)
 
-Beim ersten Start führt die App den Nutzer durch die Einrichtung: Claude-Konto wählen und prüfen, Themen aus vordefinierten Kacheln auswählen und eigene Themen anlegen, Quellen prüfen, optional Projekte und Sprachdienst einrichten. Nach jeder Folge kann er jedes einzelne Thema mit Daumen hoch oder runter bewerten. Die Auswahl künftiger Folgen richtet sich nach Themenwahl und Bewertungen.
+Beim ersten Start führt die App den Nutzer durch die Einrichtung: Claude-Konto wählen und prüfen, Themen aus vordefinierten Kacheln auswählen und eigene Themen anlegen, Quellen aus den Vorschlägen zu den gewählten Themen auswählen, optional Projekte und Sprachdienst einrichten. Nach jeder Folge kann er jedes einzelne Thema mit Daumen hoch oder runter bewerten. Die Auswahl künftiger Folgen richtet sich nach Themenwahl und Bewertungen.
 
 **Why this priority**: „KI-Entwicklung“ ist zu breit für eine kurze Folge. Erst die persönliche Gewichtung macht die Auswahl wertvoll.
 
@@ -211,8 +211,9 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 
 **Interessen und Feedback**
 
-- **FR-009**: Das System MUSS eine Ersteinrichtung anbieten, in der der Nutzer das Claude-Konto wählt und prüft, aus vordefinierten Themenkacheln auswählt, eigene Themen als Freitext anlegt, die voreingestellten Quellen prüft und optional Projekte und Sprachdienst einrichtet.
+- **FR-009**: Das System MUSS eine Ersteinrichtung anbieten, in der der Nutzer das Claude-Konto wählt und prüft, aus vordefinierten Themenkacheln auswählt, eigene Themen als Freitext anlegt, Quellen aus den Vorschlägen zu den gewählten Themen auswählt und optional Projekte und Sprachdienst einrichtet.
 - **FR-010**: Der Nutzer MUSS Interessenthemen jederzeit hinzufügen, entfernen und ändern können; abgewählte vordefinierte Themen werden bei der Auswahl abgewertet, nicht ausgeschlossen.
+- **FR-056**: Das System DARF KEINE Quellen ungefragt anlegen; eine neue Installation beginnt ohne Quellen. Zu jeder vordefinierten Themenkachel MUSS es mindestens eine vorgeschlagene Quelle aus einem Themenkatalog geben (Quellenart, Wert, Anzeigename, Kachel(n) oder allgemein für den Bereich, Zugang frei / teilweise Bezahlschranke / kostenpflichtig, Begründung). Der Nutzer MUSS die Vorschläge zu seinen gewählten Themen einzeln oder gesammelt übernehmen können; bereits vorhandene Quellen werden dabei nicht doppelt angelegt. Bestehende Installationen behalten ihre Quellen.
 - **FR-011**: Der Nutzer MUSS jedes Thema einer Folge positiv oder negativ bewerten können; die letzte Bewertung gilt.
 - **FR-012**: Das System MUSS Bewertungen bei der Auswahl künftiger Folgen berücksichtigen.
 
@@ -311,7 +312,7 @@ Der Nutzer sieht je Lauf und je Monat, was Claude verbraucht hat, und legt Monat
 - **SC-004**: Kein Thema erscheint innerhalb von 60 Tagen zweimal, ohne als Update gekennzeichnet zu sein.
 - **SC-005**: Jede Aussage einer Folge lässt sich über die mitgelieferten Quellenlinks nachprüfen; bei einer Stichprobe von 20 Themen enthält keines eine erfundene Tatsache.
 - **SC-006**: Die monatlichen Kosten für Sprachsynthese und X-API bleiben in jedem Monat innerhalb der Limits, ohne dass der Nutzer eingreifen muss.
-- **SC-007**: Die Ersteinrichtung (Claude-Konto, Themenauswahl, Quellen prüfen, erstes Projekt) dauert höchstens 10 Minuten.
+- **SC-007**: Die Ersteinrichtung (Claude-Konto, Themenauswahl, Quellen wählen, erstes Projekt) dauert höchstens 10 Minuten.
 - **SC-008**: Mindestens die Hälfte der Folgen enthält einen Einsatzvorschlag, den der Nutzer als konkret verwertbar einstuft (positive Bewertung des betreffenden Themas).
 - **SC-009**: Bei einem Fehlschlag erfährt der Nutzer innerhalb von 15 Minuten nach dem geplanten Zeitpunkt, was fehlt und warum.
 - **SC-010**: Ein eingereichter Tipp mit verwertbarem Inhalt erscheint in 100 % der Fälle in der nächsten Folge.

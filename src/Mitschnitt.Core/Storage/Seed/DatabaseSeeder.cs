@@ -4,7 +4,7 @@ using Mitschnitt.Core.Storage.Repositories;
 namespace Mitschnitt.Core.Storage.Seed;
 
 /// <summary>
-/// Legt die Startwerte aus <see cref="SeedData"/> beim ersten Start genau einmal an; Kacheln neuer Themenbereiche
+/// Legt die Startwerte aus <see cref="SeedData"/> (Kacheln und Aussprache, keine Quellen) beim ersten Start genau einmal an; Kacheln neuer Themenbereiche
 /// und später hinzugekommene Aussprache (<see cref="SeedData.LaterPronunciations"/>) trägt er bei bestehenden
 /// Installationen einmalig nach. Der Vermerk in
 /// <c>seed_state</c> wird in derselben Transaktion geschrieben wie die Daten; spätere Löschungen oder
@@ -55,15 +55,6 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
             InsertTiles(connection);
             MarkApplied(connection, AreaTiles);
             MarkApplied(connection, LaterPronunciations);
-
-            foreach (var source in SeedData.Sources)
-            {
-                Run(
-                    connection,
-                    "INSERT OR IGNORE INTO sources (type, value, label, is_showcase_source, enabled) VALUES ($type, $value, $label, $showcase, $enabled);",
-                    ("$type", source.Type), ("$value", source.Value), ("$label", source.Label),
-                    ("$showcase", source.IsShowcaseSource), ("$enabled", source.Enabled));
-            }
 
             InsertPronunciations(connection, SeedData.Pronunciations);
             MarkApplied(connection, StartValues);

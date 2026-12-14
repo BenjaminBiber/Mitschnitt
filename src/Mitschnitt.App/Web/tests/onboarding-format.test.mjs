@@ -36,6 +36,14 @@ test("Themen-Schritt verlangt mindestens 3 ausgewählte Themen", () => {
   assert.equal(stepGate("interests", { interests: interests(3), state }).ok, true);
 });
 
+test("Quellen-Schritt wartet auf die Vorschläge und auf das Eintragen", () => {
+  const wizard = initialWizard(state);
+  assert.equal(stepGate("sources", { wizard, suggestions: { status: "loading", data: null } }).reason, "Vorschläge werden geladen …");
+  assert.equal(stepGate("sources", { wizard, suggestions: { status: "loading", data: { items: [] } } }).ok, true);
+  assert.equal(stepGate("sources", { wizard, suggestions: { status: "error", data: null } }).ok, true, "ohne Vorschläge geht es trotzdem weiter");
+  assert.equal(stepGate("sources", { wizard: { ...wizard, busy: true } }).reason, "Quellen werden eingetragen …");
+});
+
 test("Stimmen-Schritt: ElevenLabs nur mit Schlüssel, Windows immer", () => {
   const wizard = { ...initialWizard(state), speechProvider: "elevenlabs" };
   assert.equal(stepGate("speech", { wizard, state }).ok, false);

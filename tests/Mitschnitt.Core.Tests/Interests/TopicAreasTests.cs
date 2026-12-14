@@ -7,7 +7,7 @@ namespace Mitschnitt.Core.Tests.Interests;
 public sealed class TopicAreasTests
 {
     [Fact]
-    public void Bereiche_haben_eindeutige_Schluessel_Kacheln_und_gueltige_Quellen()
+    public void Bereiche_haben_eindeutige_Schluessel_und_Kacheln()
     {
         Assert.Equal(["ki", "tech", "agrar"], TopicAreas.All.Select(a => a.Key));
         var names = TopicAreas.All.SelectMany(a => a.Tiles.Select(t => t.Name)).ToList();
@@ -16,10 +16,6 @@ public sealed class TopicAreasTests
         foreach (var area in TopicAreas.All)
         {
             Assert.NotEmpty(area.Tiles);
-            Assert.NotEmpty(area.Sources);
-            Assert.Equal(area.Sources.Count, area.Sources.Select(s => (s.Type, s.Value.ToLowerInvariant())).Distinct().Count());
-            // Jede Quelle des Pakets besteht die Prüfung der Oberfläche und bleibt dabei unverändert.
-            Assert.All(area.Sources, s => Assert.Equal(s.Value, SourceValidator.NormalizeValue(s.Type, s.Value)));
         }
     }
 

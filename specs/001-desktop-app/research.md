@@ -270,7 +270,8 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
     `"built with claude" in:description,readme`, `"made with claude" in:description,readme`,
     X-Accounts AnthropicAI, claudeai, OpenAI, GoogleDeepMind, simonw, X-Suche
     `("built with Claude" OR "made with Claude" OR "built with Claude Code") has:links -is:retweet -is:reply`;
-    keine YouTube-Kanäle voreingestellt.
+    keine YouTube-Kanäle voreingestellt. *Seit Issue #3 nicht mehr angelegt*: Diese Quellen stehen jetzt im
+    Themenkatalog (R16) bei ihren Kacheln; neue Installationen beginnen ohne Quellen.
 - **Rationale**: Die Logik ist in Biber-News erprobt und getestet; die Portierung nach C# ist
   mechanisch, die Tests werden mitportiert.
 
@@ -310,3 +311,25 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   Quelle.
 - Abo-Kontingent wird durch Läufe mit dem interaktiven Arbeiten geteilt → Verbrauch sichtbar machen,
   keine Grenze (Nutzerentscheidung).
+
+## R16 – Themenkatalog statt fester Startquellen
+
+- **Decision**: Keine Startquellen mehr. Vorgeschlagene Quellen stehen in einer eingebetteten, versionierten Datendatei
+  `src/Mitschnitt.Core/Interests/source-catalog.json` (`{version, entries[]}`, data-model.md › Katalogeintrag), geladen
+  und geprüft von `SourceCatalogData`. Ein Eintrag gehört zu einem Bereich und zu Kacheln oder, ohne Kacheln, allgemein
+  zum Bereich. `TopicAreas.cs` behält Bereiche, Kacheln und Blickwinkel. `SourceSuggestions` wählt die Einträge der
+  gewählten Kacheln und die allgemeinen Einträge jedes Bereichs mit mindestens einem gewählten Thema (auch eigene Themen
+  mit Bereich), führt dieselbe Quelle aus zwei Bereichen zusammen, sortiert Kachel-Treffer vor allgemeinen und frei vor
+  kostenpflichtig und markiert vorhandene Quellen. Dubletten erkennt `SourceKey` (Typ + bereinigter Wert ohne
+  Groß-/Kleinschreibung), auch in `sources.add` und `sources.addMany`. Vor dem Anzeigen läuft jeder Vorschlag durch
+  `ISourceSuggestionFilter` (Standard: alles erlaubt); dort hängt sich die Sperrliste aus Issue #4 ein.
+  Landwirtschaft: nur Startseiten als `PAGE_WATCH`, deren Adresse sicher ist, keine geratenen Feed-Adressen;
+  US-geprägte Subreddits (r/farming, r/agriculture) entfallen, weil der Blickwinkel Betriebe in Deutschland sind.
+  Einträge, deren Adresse vor der Aufnahme nicht abgerufen wurde, tragen `checked: false` und erscheinen als „ungeprüft“.
+- **Rationale**: Wer nur Landwirtschaft oder Tech wählt, bekam bisher Hacker News, Reddit, GitHub und X. Eine Datendatei
+  lässt sich ohne Codeänderung pflegen, die Prüfung beim Laden und die Tests fangen Tippfehler bei Bereich, Kachel und
+  Wert ab. Der bestehende Seeder legt Quellen nur beim allerersten Start an; ihn zu leeren, lässt bestehende
+  Installationen unberührt.
+- **Alternatives considered**: Katalog im Code (`TopicAreas.cs`): schwerer zu pflegen und zu prüfen, mischt Daten und
+  Logik. Quellen-Paket je Bereich beibehalten: keine Zuordnung zu Kacheln, Agrar-Themen wie Märkte oder Forst blieben
+  ohne Quellen.

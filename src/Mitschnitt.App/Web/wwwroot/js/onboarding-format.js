@@ -1,4 +1,5 @@
-// Reine Logik der Ersteinrichtung: Schritte, Weiter-Bedingungen, Texte der Claude-Prüfung und Quellenübersicht.
+// Reine Logik der Ersteinrichtung: Schritte, Weiter-Bedingungen, Texte der Claude-Prüfung und Übersicht der schon
+// eingetragenen Quellen. Die Quellenvorschläge zum Anhaken stehen in suggestion-format.js.
 
 import { systemTexts } from "./platform.js";
 
@@ -39,9 +40,9 @@ export function selectedCount(interests, state) {
 
 /**
  * Ob der Schritt verlassen werden darf, und wenn nicht, warum.
- * ctx: { wizard, interests, state, elevenLabsKey, platform }
+ * ctx: { wizard, interests, state, suggestions, elevenLabsKey, platform }; suggestions ist der Ladezustand von sources.suggestions.
  */
-export function stepGate(stepId, { wizard, interests, state, elevenLabsKey, platform } = {}) {
+export function stepGate(stepId, { wizard, interests, state, suggestions, elevenLabsKey, platform } = {}) {
   switch (stepId) {
     case "claude":
       if (wizard?.checking) return { ok: false, reason: "Die Prüfung läuft noch …" };
@@ -52,6 +53,9 @@ export function stepGate(stepId, { wizard, interests, state, elevenLabsKey, plat
       const count = selectedCount(interests, state);
       return count >= min ? { ok: true } : { ok: false, reason: `Noch ${min - count} ${min - count === 1 ? "Thema" : "Themen"} auswählen (mindestens ${min}).` };
     }
+    case "sources":
+      if (wizard?.busy) return { ok: false, reason: "Quellen werden eingetragen …" };
+      return suggestions?.status === "loading" && !suggestions.data ? { ok: false, reason: "Vorschläge werden geladen …" } : { ok: true };
     case "speech":
       if (wizard?.speechProvider !== "elevenlabs" || state?.elevenLabsConfigured || String(elevenLabsKey ?? "").trim() !== "") return { ok: true };
       return { ok: false, reason: systemTexts(platform).keyMissing };
@@ -82,7 +86,7 @@ export function sourceTypeLabel(type) {
   return SOURCE_LABELS[type] ?? String(type ?? "");
 }
 
-/** Zeilen für „Quellen prüfen“: { label, text, names }. */
+/** Zeilen für „Schon eingetragen“ im Schritt „Quellen wählen“: { label, text, names }. */
 export function sourceRows(state) {
   const groups = Array.isArray(state?.sources) ? state.sources : [];
   return groups.map((group) => ({
