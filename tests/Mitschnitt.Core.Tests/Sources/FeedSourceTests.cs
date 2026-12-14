@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using Microsoft.Extensions.Time.Testing;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
@@ -88,5 +90,30 @@ public class FeedSourceTests
         Assert.Single(fresh);
         Assert.Equal(SeenCursor.MaxSeen, cursor.Seen.Count);
         Assert.Equal("new", cursor.Seen[0]);
+    }
+    [Fact]
+    public async Task Latin1_Feed_mit_kaputtem_Content_Type_behaelt_die_Umlaute()
+    {
+        // Wie proplanta.de: ISO-8859-1 laut XML-Deklaration, im Header unlesbar „charset: iso-8859-1“.
+        const string xml = """
+            <?xml version="1.0" encoding="ISO-8859-1" ?>
+            <rss version="2.0"><channel><title>Agrar</title>
+              <item><guid>g1</guid><link>https://agrar.example.com/1</link>
+                <title>Geflügelpest in der Südpfalz</title><description>Größere Bestände betroffen</description></item>
+            </channel></rss>
+            """;
+        var handler = new FakeHttpHandler(_ =>
+        {
+            var content = new ByteArrayContent(Encoding.Latin1.GetBytes(xml));
+            content.Headers.TryAddWithoutValidation("Content-Type", "application/rss+xml; charset: iso-8859-1");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+        var source = new FeedSource(handler.Client(), new FakeTimeProvider(Now));
+
+        var result = await source.FetchAsync(Feed(), TestContext.Current.CancellationToken);
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal("Geflügelpest in der Südpfalz", finding.Title);
+        Assert.Equal("Größere Bestände betroffen", finding.Text);
     }
 }

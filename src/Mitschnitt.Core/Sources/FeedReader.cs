@@ -13,11 +13,29 @@ public static class FeedReader
     private static readonly XNamespace Content = "http://purl.org/rss/1.0/modules/content/";
     private static readonly XNamespace YouTube = "http://www.youtube.com/xml/schemas/2015";
 
+    private static readonly XmlReaderSettings ReaderSettings = new() { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
+
     /// <summary>Liest alle Einträge mit Kennung und Adresse; <paramref name="baseUrl"/> löst relative Links auf.</summary>
     public static IReadOnlyList<FeedEntry> Parse(string xml, Uri baseUrl)
     {
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
-        using var reader = XmlReader.Create(new StringReader(xml), settings);
+        using var reader = XmlReader.Create(new StringReader(xml), ReaderSettings);
+        return Parse(reader, baseUrl);
+    }
+
+    /// <summary>
+    /// Liest einen Feed aus den rohen Bytes der Antwort. Den Zeichensatz bestimmen Byte-Order-Mark und XML-Deklaration
+    /// (ohne beides UTF-8), nicht der <c>Content-Type</c>: manche Server schreiben dort einen falschen oder unlesbaren
+    /// Zeichensatz (etwa <c>charset: iso-8859-1</c>), und eine Zeichenkette würde ihn dann schon falsch dekodiert enthalten.
+    /// </summary>
+    public static IReadOnlyList<FeedEntry> Parse(byte[] xml, Uri baseUrl)
+    {
+        ArgumentNullException.ThrowIfNull(xml);
+        using var reader = XmlReader.Create(new MemoryStream(xml, writable: false), ReaderSettings);
+        return Parse(reader, baseUrl);
+    }
+
+    private static IReadOnlyList<FeedEntry> Parse(XmlReader reader, Uri baseUrl)
+    {
         var root = XDocument.Load(reader).Root ?? throw new FormatException("Feed ohne Wurzelelement.");
 
         var entries = root.Name == Atom + "feed"

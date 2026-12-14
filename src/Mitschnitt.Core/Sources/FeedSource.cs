@@ -56,7 +56,8 @@ public sealed class FeedSource : ISource
     internal static async Task<SourceFetchResult> FetchFeedAsync(
         HttpClient http, TimeProvider time, Source source, Uri feedUrl, CancellationToken cancellationToken)
     {
-        var xml = await http.GetStringAsync(feedUrl, cancellationToken).ConfigureAwait(false);
+        // Bytes statt Zeichenkette: den Zeichensatz liest FeedReader aus der XML-Deklaration (R7).
+        var xml = await http.GetByteArrayAsync(feedUrl, cancellationToken).ConfigureAwait(false);
         var (fresh, cursor) = FeedReader.SelectNew(FeedReader.Parse(xml, feedUrl), SeenCursor.Parse(source.Cursor));
         var now = time.GetUtcNow();
         var findings = fresh
