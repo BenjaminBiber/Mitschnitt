@@ -144,7 +144,13 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   Voreinstellung; `stability` je Sprechweise (lebhaft 0, natürlich 0,5, neutral Standard). Der
   Schlussblock „Für deine Projekte“ wird mit Stimme A über denselben Endpunkt vertont. Abschnitte
   ≤ 2.000 Zeichen, geteilt an Sprecherwechseln; die MP3-Abschnitte werden mit NAudio frameweise
-  verkettet (kein ffmpeg). Gebucht wird der Antwort-Kopf `character-cost`; `CharacterBudget`
+  verkettet (kein ffmpeg). Dabei fallen ID3-Tags und die Kopf-Frames jedes Abschnitts weg
+  (`Mp3HeaderFrame`: `Xing`/`Info` nach der Seiteninfo, `VBRI` an Byte 36). Ein solcher Kopf beschreibt
+  Länge und Sprungtabelle nur seines Abschnitts. Blieb der von Abschnitt 1 vorn stehen, sprang
+  Chromium/WebView2 bei `currentTime` (Spulen, Fortsetzen) an falsche Stellen, und man hörte
+  Abschnitt 1 noch einmal (Issue #6, nachgestellt mit libmp3lame-Abschnitten). Alle Abschnitte sind
+  CBR 128 kbit/s (ElevenLabs und Windows-Stimme, R9), deshalb bekommt die fertige Datei keinen neuen
+  Kopf. Dauer (`Mp3Duration`) ohne Kopf-Frames. Gebucht wird der Antwort-Kopf `character-cost`; `CharacterBudget`
   rechnet mit gelernten Credits je Zeichen (letzte 60 Tage, 0,1–1,5; gemessen ≈ 0,40) und
   `total = min(maxEpisodeChars, floor(restCredits × 0,95 / restLäufe / creditsPerChar))`.
   Regiehinweise zählen mit. Aussprache: `PronunciationLexicon` (Begriff → Sprechform, in den
