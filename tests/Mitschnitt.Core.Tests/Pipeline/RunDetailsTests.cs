@@ -92,4 +92,24 @@ public sealed class RunDetailsTests : TempDatabase
         RunId = runId, Step = step, Model = "opus", InputTokens = inputTokens, WebSearches = 1, ReportedCostUsd = cost, DurationMs = 1000,
         Outcome = ClaudeCallOutcome.Ok, At = T0,
     };
+
+    [Fact]
+    public void Vertonte_Abschnitte_zeigen_Zeichen_Dauer_und_Stimme()
+    {
+        var runs = new RunRepository(Database);
+        var steps = new RunStepRepository(Database);
+        var runId = runs.Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0, StartedAt = T0 });
+        var normal = steps.Start(runId, PipelineSteps.Speech, "chunk:1", T0);
+        steps.Finish(normal, RunStepStatus.Done, """{"file":"chunk-1.mp3","voice":"ELEVENLABS","credits":700,"hash":"ab","chars":1843,"seconds":125.4}""", null, T0);
+        var odd = steps.Start(runId, PipelineSteps.Speech, "chunk:2", T0);
+        steps.Finish(odd, RunStepStatus.Done, """{"file":"chunk-2.mp3","voice":"WINDOWS","chars":1000,"seconds":200}""", null, T0);
+        var old = steps.Start(runId, PipelineSteps.Speech, "chunk:3", T0);
+        steps.Finish(old, RunStepStatus.Done, """{"file":"chunk-3.mp3","voice":"ELEVENLABS","credits":1}""", null, T0);
+
+        var detail = new RunDetails(runs, steps, new ClaudeCallRepository(Database), new EpisodeRepository(Database)).Get(runId)!;
+
+        Assert.Equal("1.843 Zeichen · 2:05 · ElevenLabs", detail.Steps[0].Detail);
+        Assert.Equal("1.000 Zeichen · 3:20 · Windows-Stimme · auffällig lang", detail.Steps[1].Detail);
+        Assert.Null(detail.Steps[2].Detail);
+    }
 }

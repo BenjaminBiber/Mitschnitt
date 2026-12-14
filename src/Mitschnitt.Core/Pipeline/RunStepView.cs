@@ -18,6 +18,9 @@ public sealed record RunStepView
     /// <summary>Verständliche Ursache eines Fehlers oder Grund fürs Überspringen.</summary>
     public string? Error { get; init; }
 
+    /// <summary>Messwerte eines Elements, z. B. Zeichen, Dauer und Stimme eines vertonten Abschnitts (<see cref="SpeechChunkDetail"/>).</summary>
+    public string? Detail { get; init; }
+
     /// <summary>Zahl der Versuche.</summary>
     public int Attempts { get; init; }
 

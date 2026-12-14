@@ -194,7 +194,7 @@ function stepsSection(steps) {
       el("thead", {}, el("tr", {}, el("th", {}, "Schritt"), el("th", {}, "Teil"), el("th", {}, "Zustand"), el("th", {}, "Versuche"), el("th", {}, "Hinweis"))),
       el("tbody", {}, steps.map((s) => el("tr", { class: s.status === "FAILED" ? "table__row--error" : null },
         el("td", {}, stepLabel(s.step)), el("td", {}, stepItem(s)), el("td", {}, stepStatusLabel(s.status)),
-        el("td", {}, formatNumber(s.attempts)), el("td", {}, s.error ?? ""))))));
+        el("td", {}, formatNumber(s.attempts)), el("td", {}, s.error ?? s.detail ?? ""))))));
 }
 
 /** Teil eines Schritts: bei Quellen Anbieter-Zeichen und Name, sonst der Schlüssel. */
