@@ -660,14 +660,14 @@ function topic(t, position, ctx) {
       links.length ? el("div", { class: "links" }, links.map((l) => externalLink(l.url, icon(l.icon), " ", l.label))) : null,
       sources.length ? el("div", { class: "sources muted" }, "Quellen: ",
         sources.map((s, i) => [i > 0 ? " · " : null, externalLink(s.url, s.label)])) : null,
-      el("div", { class: "topic__actions" }, ratingButtons(t, ctx), blockButton(t, facts, links, sources, ctx)),
+      el("div", { class: "topic__actions" }, ratingButtons(t, ctx), blockButton(t, [...sources, ...facts, ...background, ...links], ctx)),
       ratingReason(t, ctx)));
 }
 
-// „Quelle sperren“ an einem Thema: bietet Domains und Konten aus Fundstellen, Belegen und Links zur Auswahl an.
-function blockButton(t, facts, links, sources, ctx) {
-  const urls = [...sources.map((s) => s.url), ...facts.map((f) => f.url), ...links.map((l) => l.url)];
-  const options = blockOptionsForUrls(urls);
+// „Quelle sperren“ an einem Thema: bietet Domains und Konten aus allem an, was der Beitrag verwendet – Fundstellen,
+// Belege, Hintergrund und Links –, auch wenn sie nicht unter „Quellen“ eingetragen sind.
+function blockButton(t, used, ctx) {
+  const options = blockOptionsForUrls(used.map((item) => item.url));
   if (options.length === 0 || !ctx.actions.addBlock) return null;
   return el("button", {
     class: "button button--secondary topic__block", type: "button", "data-action": "topic-block", "data-topic": t.id,

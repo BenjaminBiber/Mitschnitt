@@ -299,6 +299,7 @@ test("Folgen-Detail: Quelle sperren bietet Konten und Domains des Themas an", as
       id: 21, position: 1, title: "Neues Modell", summary: "Kurz.", openQuestions: [], rating: null,
       facts: [{ text: "Aussage", sourceUrl: "https://www.reddit.com/r/LocalLLaMA/comments/1/" }],
       links: [{ type: "REPO", url: "https://github.com/octocat/tool", label: "Repo" }],
+      background: [{ question: "Was ist das?", answer: "Ein Werkzeug.", sourceUrl: "https://lexikon.example.org/werkzeug" }],
       sourceUrls: ["https://news.beispiel.de/artikel"],
     }],
   };
@@ -312,7 +313,7 @@ test("Folgen-Detail: Quelle sperren bietet Konten und Domains des Themas an", as
   assert.equal(dialogHost.open, true);
   const options = dialogHost.querySelectorAll("button[data-action=block-option]");
   assert.deepEqual(options.map((b) => b.querySelector("strong").textContent),
-    ["news.beispiel.de", "r/localllama", "reddit.com", "github.com/octocat", "github.com"]);
+    ["news.beispiel.de", "r/localllama", "reddit.com", "lexikon.example.org", "github.com/octocat", "github.com"]);
 
   for (const handler of options[1].listeners.click) await handler();
   assert.match(dialogError().textContent, /schon gesperrt/);
@@ -321,7 +322,7 @@ test("Folgen-Detail: Quelle sperren bietet Konten und Domains des Themas an", as
   dismissDialog();
 
   // Ohne verwertbare Adresse gibt es den Knopf nicht.
-  const plain = { ...detail, topics: [{ ...detail.topics[0], facts: [], links: [], sourceUrls: [] }] };
+  const plain = { ...detail, topics: [{ ...detail.topics[0], facts: [], links: [], background: [], sourceUrls: [] }] };
   assert.equal(episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(plain) }, context)
     .querySelector("button[data-action=topic-block]"), null);
 });
