@@ -292,6 +292,34 @@ public sealed class ClaudeCliRunnerTests : TempDatabase
         Assert.Empty(Booked());
     }
 
+    [Theory]
+    [InlineData("2.1.231")]
+    [InlineData("2.1.258")]
+    public async Task Vorpruefung_lehnt_Version_unter_der_Mindestversion_ohne_Probeaufruf_ab(string version)
+    {
+        var starter = FakeClaudeProcessStarter.Returning($"{version} (Claude Code)");
+
+        var result = await Runner(starter).CheckAsync(WorkingDirectory, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ClaudeOutcomeKind.Error, result.Kind);
+        Assert.Contains("mindestens 2.1.259", result.Message);
+        Assert.Single(starter.Started);
+        Assert.Empty(Booked());
+    }
+
+    [Fact]
+    public async Task Vorpruefung_startet_Probeaufruf_ab_der_Mindestversion()
+    {
+        var starter = new FakeClaudeProcessStarter(info => info.Arguments is ["--version"]
+            ? new FakeClaudeProcess("2.1.259 (Claude Code)\n")
+            : new FakeClaudeProcess(ClaudeFixtures.Response(false, """{"ok":true}""", structuredJson: """{"ok":true}""")));
+
+        var result = await Runner(starter).CheckAsync(WorkingDirectory, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ClaudePreflightResult("2.1.259", ClaudeOutcomeKind.Ok, null), result);
+        Assert.Equal(2, starter.Started.Count);
+    }
+
     [Fact]
     public async Task Vorpruefung_ohne_Programm_ist_NotInstalled()
     {

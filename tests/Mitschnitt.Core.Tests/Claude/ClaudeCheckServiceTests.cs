@@ -160,4 +160,31 @@ public sealed class ClaudeCheckServiceTests : IDisposable
         Assert.Contains("claude update", check.Hint);
         Assert.Equal("error: unknown option '--restricted'", check.Detail);
     }
+
+    [Fact]
+    public async Task Zu_alte_Version_nennt_Mindestversion_und_Aktualisierung_ohne_Probeanfrage()
+    {
+        UseExecutable();
+        var starter = Answering("", version: "2.1.231 (Claude Code)");
+
+        var check = await Service(starter).CheckAsync(null, Token);
+
+        Assert.False(check.Ok);
+        Assert.Equal("Claude Code 2.1.231 ist zu alt, nötig ist mindestens 2.1.259.", check.Message);
+        Assert.Contains("2.1.259", check.Hint);
+        Assert.Contains("claude update", check.Hint);
+        Assert.Contains("brew upgrade --cask claude-code", check.Hint);
+        Assert.Single(starter.Started);
+    }
+
+    [Fact]
+    public void Unbekannte_Option_bleibt_auch_bei_aktueller_Version_als_Rueckfall_erkannt()
+    {
+        var result = new ClaudePreflightResult("2.1.302", ClaudeOutcomeKind.Error, "error: unknown option '--neu'");
+
+        var check = ClaudeCheckService.Describe(result, "standard", null);
+
+        Assert.Equal("Claude Code 2.1.302 kennt nicht alle Optionen, die Mitschnitt braucht.", check.Message);
+        Assert.Contains("2.1.259", check.Hint);
+    }
 }

@@ -3,7 +3,7 @@
 ## Voraussetzungen
 
 - Windows 10 22H2+/11 x64, .NET 10 SDK, Node 22+ (nur für `node --test`), WebView2-Runtime (Evergreen).
-- `claude`-CLI ≥ 2.1, im gewünschten Profil angemeldet: `claude` einmal interaktiv starten
+- `claude`-CLI ≥ 2.1.259, im gewünschten Profil angemeldet: `claude` einmal interaktiv starten
   (für MCACC-Profile mit gesetztem `CLAUDE_CONFIG_DIR`, z. B. über MCACC „Claude Code starten“).
 - Optional: ElevenLabs-Schlüssel, X-API-Bearer-Token, GitHub-Token, Reddit-App-Zugang.
 

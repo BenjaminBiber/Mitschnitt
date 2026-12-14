@@ -26,6 +26,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Läufe erzeugen wieder Folgen: Die App führte nur die Vorprüfung aus und meldete den Lauf danach als erfolgreich, weil
   die übrigen Schritte nicht eingehängt waren. Ebenso fehlten Zeitplan, Fortsetzung offener Läufe beim Start und die
   Aktualisierung der Projekt-Steckbriefe; alle drei laufen jetzt als Hintergrunddienste.
+- Die Kontoprüfung nennt bei zu altem Claude Code die nötige Mindestversion 2.1.259 und den Befehl zum Aktualisieren,
+  statt mit „unknown option '--restricted'“ zu scheitern (#1).
 
 ### Changed
 

@@ -52,7 +52,7 @@ nach `%AppData%\Mitschnitt` um.
 
 - Windows 10 22H2 oder neuer bzw. Windows 11, x64, mit WebView2-Runtime (bei Windows 11 dabei), oder macOS 14
   oder neuer auf Apple Silicon (M1 und neuer; Intel-Macs werden nicht unterstützt).
-- Die **`claude`-CLI** (Claude Code, Version 2.1 oder neuer) mit einem angemeldeten Profil, siehe unten.
+- Die **`claude`-CLI** (Claude Code, Version 2.1.259 oder neuer) mit einem angemeldeten Profil, siehe unten.
 - Optional: ElevenLabs-Schlüssel für die Dialogstimmen, X-API-Token, GitHub-Token.
 
 ## Installation
@@ -84,7 +84,7 @@ und Ausgabeordner. Vorher startet kein Lauf.
 Mitschnitt nutzt dein Claude-Abo über den lokalen `claude`-Prozess – nie die Anthropic-API und keinen
 API-Schlüssel.
 
-1. Claude Code installieren (`claude --version` muss 2.1 oder neuer melden).
+1. Claude Code installieren (`claude --version` muss 2.1.259 oder neuer melden).
 2. `claude` einmal interaktiv starten und anmelden. Für ein weiteres Profil mit eigenem Konfigurationsordner
    vorher `CLAUDE_CONFIG_DIR` setzen (z. B. über MCACC „Claude Code starten“) und dort anmelden.
 3. Im Assistenten (oder später unter Einstellungen) das Konto wählen und „Prüfen“ klicken. Grün heißt: Das
