@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SOURCE_TYPES, fetchPathLabel, groupSources, runSourceName, sourceMark, sourceName, sourceStatus, validateSource, withSource, withoutSource,
-} from "../wwwroot/js/source-format.js";
+  SOURCE_TYPES, fetchPathLabel, groupSources, runSourceName, sourceMark, sourceName, sourceStatus, validateSource, withSource, withoutSource, privateFeedLabel, validatePrivateFeed } from "../wwwroot/js/source-format.js";
 
 const source = (patch) => ({
   id: 1, type: "FEED", value: "https://a.example/feed", label: null, isShowcaseSource: false, enabled: true,
@@ -84,4 +83,15 @@ test("Name in der Lauf-Ansicht unterscheidet Hacker News und Show HN", () => {
   assert.equal(runSourceName(source({ type: "HN_SHOW", value: "30", label: "Show HN klein" })), "Show HN klein");
   assert.equal(runSourceName(source({ type: "REDDIT", value: "LocalLLaMA" })), "r/LocalLLaMA");
   assert.equal(runSourceName(source({ label: "Anthropic News" })), "Anthropic News");
+});
+
+test("Privater Feed: Anzeige ohne Adresse und Prüfung der Eingaben", () => {
+  assert.equal(privateFeedLabel({ isPrivate: true, host: "beispiel.substack.com" }), "Privater Feed · beispiel.substack.com");
+  assert.equal(privateFeedLabel({ isPrivate: true, host: null }), "Privater Feed");
+  assert.equal(validatePrivateFeed("https://a.example/feed?token=x", "Abo"), null);
+  assert.match(validatePrivateFeed("", "Abo"), /Feed-Adresse/);
+  assert.match(validatePrivateFeed("kein link", "Abo"), /http/);
+  assert.match(validatePrivateFeed("https://a.example/feed", " "), /Anzeigenamen/);
+  assert.equal(validatePrivateFeed("https://a.example/feed", "", { requireLabel: false }), null);
+  assert.match(validatePrivateFeed(`https://a.example/${"x".repeat(2100)}`, "Abo"), /höchstens 2048/);
 });

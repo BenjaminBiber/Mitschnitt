@@ -1,3 +1,4 @@
+using Mitschnitt.Core.Abstractions;
 using Mitschnitt.Core.Bridge;
 using Mitschnitt.Core.Storage.Repositories;
 
@@ -5,12 +6,19 @@ namespace Mitschnitt.Core.Sources;
 
 /// <summary>
 /// Quellen für die Oberfläche: Liste mit letztem Abruf, Fehler und Abrufweg, Anlegen und Ändern mit Prüfung je Typ,
-/// Ein-/Ausschalten und Löschen. Fehler sind <see cref="BridgeException"/> (VALIDATION, NOT_FOUND, CONFLICT).
+/// Ein-/Ausschalten und Löschen, private Feeds (<see cref="PrivateFeed"/>) mit Adresse im Schlüsselspeicher. Fehler sind
+/// <see cref="BridgeException"/> (VALIDATION, NOT_FOUND, CONFLICT).
 /// </summary>
-public sealed class SourceCatalog(SourceRepository sources, FindingRepository findings)
+public sealed class SourceCatalog(
+    SourceRepository sources,
+    FindingRepository findings,
+    ISecretStore? secrets = null,
+    ISourceProbe? probe = null)
 {
     private readonly SourceRepository _sources = sources ?? throw new ArgumentNullException(nameof(sources));
     private readonly FindingRepository _findings = findings ?? throw new ArgumentNullException(nameof(findings));
+    private readonly ISecretStore? _secrets = secrets;
+    private readonly ISourceProbe? _probe = probe;
 
     /// <summary>Alle Quellen, nach Typ (Reihenfolge von <see cref="SourceType"/>) und Anzeigename.</summary>
     public IReadOnlyList<SourceView> List()
@@ -43,10 +51,24 @@ public sealed class SourceCatalog(SourceRepository sources, FindingRepository fi
         return ToView(source with { Id = id }, null);
     }
 
-    /// <summary>Ändert Wert, Anzeigename und Showcase; ein neuer Wert setzt Cursor und Fehler zurück.</summary>
+    /// <summary>
+    /// Ändert Wert, Anzeigename und Showcase; ein neuer Wert setzt Cursor und Fehler zurück. Bei einem privaten Feed
+    /// bleibt der Verweis; die Adresse ändert <see cref="ReplacePrivateFeedAsync"/>.
+    /// </summary>
     public SourceView Update(long id, SourceInput input)
     {
         var source = Require(id);
+        if (PrivateFeed.IsReference(source.Value))
+        {
+            var renamed = source with
+            {
+                Label = SourceValidator.NormalizeLabel(input.Label) ?? source.Label,
+                IsShowcaseSource = input.IsShowcaseSource ?? source.IsShowcaseSource,
+            };
+            _sources.Update(renamed);
+            return ToView(renamed, LatestPath(id));
+        }
+
         var value = SourceValidator.NormalizeValue(source.Type, input.Value);
         EnsureUnique(source.Type, value, exceptId: id);
         var changed = value != source.Value;
@@ -70,14 +92,94 @@ public sealed class SourceCatalog(SourceRepository sources, FindingRepository fi
         return ToView(updated, LatestPath(id));
     }
 
-    /// <summary>Löscht eine Quelle; ihre Fundstücke bleiben ohne Quelle erhalten.</summary>
+    /// <summary>Löscht eine Quelle; ihre Fundstücke bleiben ohne Quelle erhalten. Ein privater Feed nimmt seine Adresse mit.</summary>
     public void Delete(long id)
     {
+        var source = _sources.Get(id);
         if (!_sources.Delete(id))
         {
             throw NotFound();
         }
+
+        if (source is not null && PrivateFeed.IsReference(source.Value))
+        {
+            _secrets?.Clear(PrivateFeed.SecretService(source.Value));
+        }
     }
+
+    /// <summary>
+    /// Legt einen privaten Feed an (bezahlter Newsletter): prüft die Adresse und ob der Feed lesbar ist, legt sie im
+    /// Schlüsselspeicher ab und speichert in der Datenbank nur den Verweis. Der Anzeigename ist Pflicht.
+    /// </summary>
+    /// <exception cref="BridgeException"><c>VALIDATION</c> (Adresse, Name, Feed nicht lesbar), <c>CONFLICT</c> (gibt es schon).</exception>
+    public async Task<SourceView> AddPrivateFeedAsync(string? url, string? label, CancellationToken cancellationToken = default)
+    {
+        var secrets = RequireSecrets();
+        var name = SourceValidator.NormalizeLabel(label)
+            ?? throw new BridgeException(BridgeErrorCodes.Validation, "Bitte einen Anzeigenamen eintragen, z. B. den Namen des Newsletters.");
+        var address = await CheckPrivateUrlAsync(url, exceptId: null, cancellationToken).ConfigureAwait(false);
+
+        var reference = PrivateFeed.NewReference();
+        var service = PrivateFeed.SecretService(reference);
+        secrets.Set(service, address);
+        var source = new Source { Type = SourceType.Feed, Value = reference, Label = name, Enabled = true };
+        try
+        {
+            var id = _sources.Add(source);
+            return ToView(source with { Id = id }, null);
+        }
+        catch
+        {
+            secrets.Clear(service);
+            throw;
+        }
+    }
+
+    /// <summary>Ersetzt die Adresse eines privaten Feeds (z. B. nach neuem Abo); Cursor und Fehler beginnen neu.</summary>
+    /// <exception cref="BridgeException"><c>NOT_FOUND</c>, <c>VALIDATION</c>, <c>CONFLICT</c>.</exception>
+    public async Task<SourceView> ReplacePrivateFeedAsync(long id, string? url, CancellationToken cancellationToken = default)
+    {
+        var secrets = RequireSecrets();
+        var source = Require(id);
+        if (!PrivateFeed.IsReference(source.Value))
+        {
+            throw new BridgeException(BridgeErrorCodes.Validation, "Diese Quelle ist kein privater Feed.");
+        }
+
+        var address = await CheckPrivateUrlAsync(url, exceptId: id, cancellationToken).ConfigureAwait(false);
+        secrets.Set(PrivateFeed.SecretService(source.Value), address);
+        var updated = source with { Cursor = null, LastError = null };
+        _sources.Update(updated);
+        return ToView(updated, null);
+    }
+
+    private async Task<string> CheckPrivateUrlAsync(string? url, long? exceptId, CancellationToken cancellationToken)
+    {
+        var address = SourceValidator.NormalizeValue(SourceType.Feed, url);
+        var key = SourceKey.Of(SourceType.Feed, address);
+        foreach (var other in _sources.List().Where(s => s.Type == SourceType.Feed && s.Id != exceptId))
+        {
+            var otherAddress = PrivateFeed.IsReference(other.Value) ? _secrets?.Get(PrivateFeed.SecretService(other.Value)) : other.Value;
+            if (otherAddress is not null && SourceKey.Of(SourceType.Feed, otherAddress) == key)
+            {
+                throw new BridgeException(BridgeErrorCodes.Conflict, $"Diesen Feed gibt es schon: „{other.Label ?? "ohne Namen"}“.");
+            }
+        }
+
+        if (_probe is not null)
+        {
+            var result = await _probe.ProbeAsync(SourceType.Feed, address, cancellationToken).ConfigureAwait(false);
+            if (!result.Ok)
+            {
+                throw new BridgeException(BridgeErrorCodes.Validation, "Feed nicht lesbar: " + PrivateFeed.Redact(result.Message, address));
+            }
+        }
+
+        return address;
+    }
+
+    private ISecretStore RequireSecrets() =>
+        _secrets ?? throw new InvalidOperationException("Private Feeds brauchen den Schlüsselspeicher.");
 
     /// <summary>
     /// Legt mehrere Quellen an (eingeschaltet), z. B. übernommene Vorschläge. Jeder Wert wird erst geprüft und bereinigt;
@@ -144,9 +246,11 @@ public sealed class SourceCatalog(SourceRepository sources, FindingRepository fi
 
     private static BridgeException NotFound() => new(BridgeErrorCodes.NotFound, "Diese Quelle gibt es nicht mehr.");
 
-    private static SourceView ToView(Source source, FetchPath? lastPath) => new()
+    private SourceView ToView(Source source, FetchPath? lastPath) => new()
     {
         Id = source.Id,
+        IsPrivate = PrivateFeed.IsReference(source.Value),
+        Host = PrivateFeed.IsReference(source.Value) ? PrivateFeed.Host(_secrets?.Get(PrivateFeed.SecretService(source.Value))) : null,
         Type = DbValue.FromEnum(source.Type),
         Value = source.Value,
         Label = source.Label,

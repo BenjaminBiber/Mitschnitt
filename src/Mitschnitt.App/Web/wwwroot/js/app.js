@@ -136,6 +136,30 @@ const actions = {
     }
   },
 
+  /** Legt einen privaten Feed an; die Adresse geht nur zum Host. Gibt bei Ablehnung die Meldung zurück, sonst null. */
+  async addPrivateFeed({ url, label }) {
+    try {
+      const source = await bridge.request("sources.addPrivateFeed", { url, label }, { timeoutMs: 60000 });
+      store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      notify("idle", `Privater Feed „${source.label}“ hinzugefügt – die Adresse liegt verschlüsselt und wird nicht mehr angezeigt.`);
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  },
+
+  /** Ersetzt die Adresse eines privaten Feeds; Meldung bei Ablehnung, sonst null. */
+  async replacePrivateFeed(id, url) {
+    try {
+      const source = await bridge.request("sources.replacePrivateFeed", { id, url }, { timeoutMs: 60000 });
+      store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      notify("idle", `Adresse von „${source.label}“ ersetzt.`);
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  },
+
   /** Quellenvorschläge aus dem Themenkatalog für die gewählten Themen. */
   loadSuggestions: () => loadInto(store, "sourceSuggestions", () => bridge.request("sources.suggestions")),
 

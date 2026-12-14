@@ -38,8 +38,8 @@
 .source-tile__sub{display:block;height:17px;font-size:12px;line-height:17px;color:var(--mute)}
 .source-tile__sub.is-error{color:var(--orange-ink);font-weight:600}
 .source-tile__sub .material-icons{font-size:14px;vertical-align:-3px;margin-right:4px}
-.source-tile__delete{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
-.source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible{opacity:1}
+.source-tile__delete,.source-tile__key{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
+.source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible,.source-tile:hover .source-tile__key,.source-tile__key:focus-visible{opacity:1}
 
 /* Fußzeile einzeilig: Abruf bleibt ganz, der Abrufweg kürzt sich, Showcase rechts */
 .source-tile__meta{display:flex;align-items:center;gap:12px;height:20px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}

@@ -61,7 +61,8 @@ public static class PipelineServices
             Time(sp),
             _ => Task.FromResult(sp.GetRequiredService<ISecretStore>().Get(SecretsEditor.GitHubService))));
         services.AddSingleton<ISource>(sp => new YouTubeFeedSource(Http(sp), Time(sp)));
-        services.AddSingleton<ISource>(sp => new FeedSource(Http(sp), Time(sp)));
+        services.AddSingleton<ISource>(sp => new FeedSource(Http(sp), Time(sp), sp.GetRequiredService<ISecretStore>().Get));
+        services.AddSingleton<ISourceProbe>(sp => new SourceProbe(Http(sp)));
         services.AddSingleton<ISource>(sp => new PageWatchSource(Http(sp), Time(sp)));
         services.AddSingleton(sp => new RedditApiSource(Http(sp), sp.GetRequiredService<ISecretStore>(), Time(sp)));
         services.AddSingleton<IPreviewImageResolver>(sp => new PreviewImageResolver(Http(sp)));

@@ -158,6 +158,8 @@ public static class MitschnittServices
         services.AddSingleton<IBridgeHandler, SourcesAddHandler>();
         services.AddSingleton<IBridgeHandler, SourcesAddManyHandler>();
         services.AddSingleton<IBridgeHandler, SourcesSuggestionsHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesAddPrivateFeedHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesReplacePrivateFeedHandler>();
         services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
         services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
         services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();

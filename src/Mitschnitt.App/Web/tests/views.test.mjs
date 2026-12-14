@@ -479,6 +479,44 @@ test("Quellen: Vorschläge für meine Themen im Dialog anhaken und übernehmen",
   dismissDialog();
 });
 
+test("Quellen: privater Feed ohne Adresse in der Kachel, Hinzufügen und Ersetzen im Dialog", async () => {
+  const calls = [];
+  const c = {
+    actions: {
+      loadSources() {},
+      toggleSource() {},
+      deleteSource() {},
+      addPrivateFeed: async (input) => { calls.push(["add", input]); return "Feed nicht lesbar: Zugriff verweigert (403)."; },
+      replacePrivateFeed: async (id, url) => { calls.push(["replace", id, url]); return null; },
+    },
+  };
+  const items = [{ id: 5, type: "FEED", value: "privat:abc", label: "Abo", isPrivate: true, host: "beispiel.substack.com", isShowcaseSource: false,
+    enabled: true, lastFetchedAt: null, lastError: null, fetchPath: "DIRECT", lastFetchPath: null }];
+  const node = sourcesView.render({ sources: ready({ items }) }, c);
+  assert.match(node.textContent, /Privater Feed · beispiel\.substack\.com/);
+  assert.doesNotMatch(node.textContent, /privat:abc/);
+  assert.equal(node.querySelector("strong").attributes.title, "Abo");
+
+  node.querySelector("button[data-action=source-private]").click();
+  assert.match(dialogHost.textContent, /Substack/);
+  dialogHost.querySelector("input[id=private-url]").value = "kein link";
+  await submitDialog();
+  assert.match(dialogError().textContent, /http/);
+  dialogHost.querySelector("input[id=private-url]").value = " https://a.example/feed?token=GEHEIM ";
+  dialogHost.querySelector("input[id=private-label]").value = "Abo";
+  await submitDialog();
+  assert.deepEqual(calls[0], ["add", { url: "https://a.example/feed?token=GEHEIM", label: "Abo" }]);
+  assert.match(dialogError().textContent, /403/);
+  dismissDialog();
+
+  node.querySelector("button[data-action=private-replace]").click();
+  assert.equal(dialogHost.querySelector("input[id=private-label]"), null);
+  dialogHost.querySelector("input[id=private-url]").value = "https://a.example/feed?token=NEU";
+  await submitDialog();
+  assert.deepEqual(calls[1], ["replace", 5, "https://a.example/feed?token=NEU"]);
+  dismissDialog();
+});
+
 test("Quellen: Laden, Fehler und leerer Zustand", () => {
   const c = { actions: { loadSources() {} } };
   assert.match(sourcesView.render({ sources: { status: "loading", data: null, error: null } }, c).textContent, /Lade Quellen/);

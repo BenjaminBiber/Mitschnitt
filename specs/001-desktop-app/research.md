@@ -199,7 +199,8 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   [contracts/settings.schema.json](contracts/settings.schema.json)) für Skalare; Quellen, Themen,
   Projekte, Aussprache-Liste in SQLite. Schlüssel (ElevenLabs, X, Reddit, GitHub) liegen DPAPI-
   verschlüsselt (`CurrentUser`) in `%AppData%\Mitschnitt\secrets.dat`, nie in Logs oder in der Bridge;
-  die Oberfläche sieht nur „hinterlegt ja/nein“.
+  die Oberfläche sieht nur „hinterlegt ja/nein“. Adressen privater Feeds liegen dort ebenfalls, als Dienst
+  `feed:<id>` (R17); sie stehen nicht in `secrets.status`, sondern gehören zu ihrer Quelle.
 - **Alternatives considered**: Windows Credential Manager (mehr Interop, kein Mehrwert).
 
 ## R13 – Oberfläche, Bridge, Medien, Benachrichtigungen
@@ -333,3 +334,22 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
 - **Alternatives considered**: Katalog im Code (`TopicAreas.cs`): schwerer zu pflegen und zu prüfen, mischt Daten und
   Logik. Quellen-Paket je Bereich beibehalten: keine Zuordnung zu Kacheln, Agrar-Themen wie Märkte oder Forst blieben
   ohne Quellen.
+
+## R17 – Bezahlte Newsletter als privater Feed
+
+- **Decision**: Bezahlte Newsletter und Fachdienste kommen zuerst über ihre persönliche Feed-Adresse (Substack, Ghost,
+  Steady u. a. geben zahlenden Abonnenten einen Feed mit geheimem Schlüssel in der Adresse). Kein eigener Quellentyp:
+  Die Quelle ist `FEED`, `sources.value` hält nur den zufälligen Verweis `privat:<id>`, die Adresse liegt im
+  Schlüsselspeicher (R12, DPAPI bzw. Schlüsselbund) als Dienst `feed:<id>` und erscheint nicht in `secrets.status`.
+  `sources.addPrivateFeed` prüft http/https, ruft den Feed einmal ab (`SourceProbe`: RSS/Atom lesbar, Meldungen ohne
+  Adresse) und erkennt Dubletten gegen private und öffentliche Feeds. `FeedSource` löst den Verweis beim Abruf auf; jede
+  Fehlermeldung läuft durch `PrivateFeed.Redact` und wird ohne innere Ausnahme weitergegeben, sodass `last_error`,
+  Laufhinweise und Log die Adresse nicht enthalten. Löschen entfernt das Geheimnis, `sources.replacePrivateFeed` ersetzt
+  es. Die Oberfläche kennt nur Anzeigename und Host. Artikel-Links aus dem Feed werden wie bei jedem Fundstück
+  gespeichert und im Analyse-Schritt gelesen; Inhalte bleiben lokal und gehen nur in die Prompts der privaten Folge.
+- **Rationale**: Der Weg nutzt den vorhandenen Feed-Abruf, braucht keine neue Abhängigkeit und keinen Umbau der Tabelle
+  `sources` (deren CHECK-Constraint ließe sich in SQLite nur über einen Neuaufbau ändern, der mit eingeschalteten
+  Fremdschlüsseln `findings.source_id` leeren würde).
+- **Alternatives considered**: Eigenes Postfach per IMAP (neue Quellenart): deckt alle Newsletter per Mail ab, braucht
+  aber eine Mail-Bibliothek (z. B. MailKit), Zugangsdaten und eigene Oberfläche – als Folge-Issue vorgesehen.
+  Anmeldung an Webseiten (Cookie/Login für Bezahlschranken): aufwendig und rechtlich heikel, ausgeklammert.

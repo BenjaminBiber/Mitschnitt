@@ -12,7 +12,7 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 |---|---|---|
 | id | int | |
 | type | text | `HN_STORIES`, `HN_SHOW`, `GITHUB_SEARCH`, `YOUTUBE_CHANNEL`, `FEED`, `PAGE_WATCH`, `REDDIT`, `X_ACCOUNT`, `X_SEARCH` |
-| value | text | Subreddit-Name, Kanal-ID, Feed-URL, Account ohne `@`, Suchanfrage, Mindestpunkte |
+| value | text | Subreddit-Name, Kanal-ID, Feed-URL, Account ohne `@`, Suchanfrage, Mindestpunkte; beim privaten Feed (`FEED`, bezahlter Newsletter) nur der Verweis `privat:<id>`, die Adresse liegt im Schlüsselspeicher unter `feed:<id>` (research.md › R17) |
 | label | text? | Anzeigename |
 | is_showcase_source | bool | GitHub-Suche, Show HN, X-Suche „built with“ – Fundstücke vorab als Showcase-Kandidat markiert |
 | enabled | bool | |
