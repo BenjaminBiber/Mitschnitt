@@ -188,18 +188,20 @@ test("Folgen-Detail mit Thema, Belegen, Links, Skript und ohne unsichere Links",
     topics: [{
       id: 21, position: 1, title: "Neues Modell", summary: "Kurz gesagt.", isMain: true, isTip: true, imageUrl: "javascript:alert(1)",
       facts: [{ text: "Belegt", sourceUrl: "https://a.example/x" }], openQuestions: ["Preis?"],
+      background: [{ question: "Wie funktioniert das?", answer: "Grundsätzlich so.", sourceUrl: "https://wiki.example/x" }, { question: "Böse", answer: "x", sourceUrl: "javascript:alert(1)" }],
       links: [{ type: "REPO", url: "https://github.com/x/y", label: "Repo" }, { type: "DEMO", url: "javascript:alert(1)", label: "Böse" }],
       sourceUrls: ["https://a.example/x"], suggestion: { projectName: "Mitschnitt", idea: "Ausprobieren" }, rating: null,
     }],
   };
   const node = episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(detail) }, ctx());
   const text = node.textContent;
-  for (const expected of ["KI-Woche", "Hauptthema", "Tipp", "Belegt", "Preis?", "Einsatzidee", "für Mitschnitt", "Ausprobieren", "Repo", "Willkommen zurück", "Ersatzstimme genutzt"]) {
+  for (const expected of ["KI-Woche", "Hauptthema", "Tipp", "Belegt", "Wie funktioniert das?", "Grundsätzlich so.", "Preis?", "Einsatzidee", "für Mitschnitt", "Ausprobieren", "Repo", "Willkommen zurück", "Ersatzstimme genutzt"]) {
     assert.ok(text.includes(expected), expected);
   }
-  // Belege und offene Fragen sind eingeklappt und lassen sich aufklappen.
+  // Belege, Hintergrund und offene Fragen sind eingeklappt und lassen sich aufklappen.
   const toggles = node.querySelectorAll("button").filter((b) => b.attributes["aria-expanded"] !== undefined);
-  assert.deepEqual(toggles.map((b) => [b.textContent.replace(/[a-z_]+(?=[A-Z])/, ""), b.attributes["aria-expanded"]]), [["Belege1add", "false"], ["Offene Fragen1add", "false"]]);
+  assert.deepEqual(toggles.map((b) => [b.textContent.replace(/[a-z_]+(?=[A-Z])/, ""), b.attributes["aria-expanded"]]), [["Belege1add", "false"], ["Hintergrund1add", "false"], ["Offene Fragen1add", "false"]]);
+  assert.ok(!text.includes("Böse"));
   toggles[0].click();
   assert.equal(toggles[0].attributes["aria-expanded"], "true");
   assert.equal(node.querySelector("img"), null);

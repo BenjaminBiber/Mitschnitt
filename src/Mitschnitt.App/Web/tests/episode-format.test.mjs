@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  episodeBadges, hostLabel, nextRating, withTopicRating, safeHttpUrl, safeMediaUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions,
+  episodeBadges, hostLabel, nextRating, withTopicRating, safeHttpUrl, safeMediaUrl, scriptLines, topicBackground, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions,
   topicSources, topicSuggestion, withoutEpisode,
 } from "../wwwroot/js/episode-format.js";
 
@@ -68,6 +68,17 @@ test("Ressourcenlinks mit Typ, Ersatzbeschriftung und ohne ungültige", () => {
 test("Quellen ohne Dubletten, offene Fragen ohne Leeres", () => {
   assert.deepEqual(topicSources({ sourceUrls: ["https://a.example/1", "https://a.example/1", "nix"] }), [{ url: "https://a.example/1", label: "a.example" }]);
   assert.deepEqual(topicQuestions({ openQuestions: ["Wann?", "", 3] }), ["Wann?"]);
+});
+
+test("Hintergrund nur mit Frage, Antwort und gültigem Beleg; ältere Folgen ohne Feld", () => {
+  assert.deepEqual(topicBackground({}), []);
+  assert.deepEqual(topicBackground({ background: null }), []);
+  assert.deepEqual(topicBackground({ background: [
+    { question: "Wie?", answer: "So.", sourceUrl: "https://wiki.example/x" },
+    { question: "Ohne Beleg", answer: "Nein" },
+    { question: "Böse", answer: "x", sourceUrl: "javascript:alert(1)" },
+    { question: "", answer: "Leer", sourceUrl: "https://wiki.example/y" },
+  ] }), [{ question: "Wie?", answer: "So.", url: "https://wiki.example/x" }]);
 });
 
 test("Einsatzvorschlag nur mit Idee", () => {

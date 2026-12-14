@@ -81,6 +81,16 @@ export function topicFacts(topic) {
     .map((fact) => ({ text: fact.text, url: safeHttpUrl(fact.sourceUrl) }));
 }
 
+/** Hintergrund [{ question, answer, url }] aus allgemeinen Quellen; nur mit Frage, Antwort und gültigem Beleg. */
+export function topicBackground(topic) {
+  const text = (value) => typeof value === "string" && value.trim() !== "";
+  return (Array.isArray(topic?.background) ? topic.background : []).flatMap((item) => {
+    const url = safeHttpUrl(item?.sourceUrl);
+    if (!url || !text(item.question) || !text(item.answer)) return [];
+    return [{ question: item.question, answer: item.answer, url }];
+  });
+}
+
 /** Ressourcenlinks [{ url, label, typeLabel, icon }]; ungültige fallen weg. */
 export function topicLinks(topic) {
   return (Array.isArray(topic?.links) ? topic.links : []).flatMap((link) => {

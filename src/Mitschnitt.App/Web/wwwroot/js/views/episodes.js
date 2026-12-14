@@ -7,7 +7,7 @@ import { openLightbox } from "../lightbox.js";
 import { disclosure } from "../controls.js";
 import { formatDuration } from "../format.js";
 import {
-  episodeBadges, nextRating, safeHttpUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions, topicSources, topicSuggestion,
+  episodeBadges, nextRating, safeHttpUrl, scriptLines, topicBadges, topicBackground, topicCountLabel, topicFacts, topicLinks, topicQuestions, topicSources, topicSuggestion,
 } from "../episode-format.js";
 import { barcodeBars, buildCassette, cassetteInfo, setTape } from "../cassette.js";
 import { canAnimate, createMotion, rectOf } from "../archive-motion.js";
@@ -610,6 +610,7 @@ function idea(s) {
 function topic(t, position, ctx) {
   const image = safeHttpUrl(t.imageUrl);
   const facts = topicFacts(t);
+  const background = topicBackground(t);
   const questions = topicQuestions(t);
   const links = topicLinks(t);
   const sources = topicSources(t);
@@ -621,10 +622,14 @@ function topic(t, position, ctx) {
     el("div", { class: "topic__body" },
       el("p", {}, t.summary),
       suggestion ? idea(suggestion) : null,
-      // Belege und offene Fragen braucht man selten beim ersten Lesen: eingeklappt, mit Anzahl.
-      facts.length || questions.length ? el("div", { class: "topic__more" },
+      // Belege, Hintergrund und offene Fragen braucht man selten beim ersten Lesen: eingeklappt, mit Anzahl.
+      // Hintergrund ist Einordnung aus allgemeinen Quellen, nicht die Meldung: eigener Abschnitt.
+      facts.length || background.length || questions.length ? el("div", { class: "topic__more" },
         facts.length ? disclosure(more("fact_check", "Belege", facts.length),
           el("ul", { class: "facts" }, facts.map((f) => el("li", {}, f.text, f.url ? [" ", externalLink(f.url, icon("open_in_new"))] : null)))) : null,
+        background.length ? disclosure(more("menu_book", "Hintergrund", background.length),
+          el("ul", { class: "facts background" }, background.map((b) => el("li", {},
+            el("b", {}, b.question), " ", b.answer, " ", externalLink(b.url, icon("open_in_new")))))) : null,
         questions.length ? disclosure(more("help_outline", "Offene Fragen", questions.length),
           el("ul", {}, questions.map((q) => el("li", {}, q)))) : null) : null,
       links.length ? el("div", { class: "links" }, links.map((l) => externalLink(l.url, icon(l.icon), " ", l.label))) : null,
