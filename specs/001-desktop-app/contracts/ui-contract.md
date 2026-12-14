@@ -119,7 +119,7 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   Sonne von vorn links oben mit Schatten der Teile aufeinander, einer berechneten Umgebung, die sich in glänzenden
   Flächen spiegelt, klaren Scheiben in Kassetten- und Klappenfenster und einem weichen Schatten unter dem Spieler.
   Gehäuse, Platten, Tasten und Tonkopf haben gerundete Kanten, Rundungen sind glatt. Die Vorderplatte der Kassette ist
-  dort dicker und breit gerundet, das Fenster liegt vertieft, die Scheibe trägt einen Lichtreflex, das Etikett wird
+  dort dicker und breit gerundet, das Fenster liegt vertieft, Schrauben und Umlenkrollen sitzen in Senkungen statt obenauf, die Scheibe trägt einen Lichtreflex, das Etikett wird
   nach rechts unten etwas dunkler. Beide Gegenstände tragen Gebrauchsspuren: feine und lange Kratzer,
   Fingerabdrücke, Wischer und Staub auf Kunststoff, Metall und Scheiben, Schmutz auf dem hellen Gehäuse, Papierfasern,
   vergilbter Rand, ein Fleck und Schrammen auf dem Etikett. Die Spuren entstehen zur Laufzeit als Bilder (keine

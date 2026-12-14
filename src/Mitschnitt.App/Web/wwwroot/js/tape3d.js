@@ -369,6 +369,24 @@ class Kit {
     return this;
   }
 
+  /** Körper, den es nur in der Material-Ansicht gibt (versenkte Schraube statt aufgesetzter Scheibe). */
+  real(geometry, matrix) {
+    const r = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    if (matrix) r.applyMatrix4(matrix);
+    const q = r.attributes.position.array, part = (this.parts[this.kind] ??= { pos: [], col: [] });
+    for (let i = 0; i < q.length; i += 3) {
+      part.pos.push(q[i], q[i + 1], q[i + 2]);
+      part.col.push(this.cur[0], this.cur[1], this.cur[2]);
+    }
+    return this;
+  }
+
+  /** Linien, die nur zur Zeichnung gehören: In der Material-Ansicht steht dort die Form selbst. */
+  outline(flat, w = "fine") {
+    for (const v of flat) this.edge[w].push(v);
+    return this;
+  }
+
   segs(flat, w = "fine") {
     const s = this.seg[w];
     for (let i = 0; i < flat.length; i++) s.push(flat[i]);
@@ -541,23 +559,32 @@ function makeCassette(lm = LM) {
   const k = new Kit(lm).tone(TONE.shell, "gloss"), zt = 6.37;
   // Schale: Vorder- und Rückplatte, Rand dazwischen, Etikett, Kopfsteg auf beiden Seiten
   const front = () => holed(body(), [win(), ...ports()]), back = () => holed(body(), [circ(194, 176, 30), circ(446, 176, 30)]);
+  const SCREWS = [[26, 26], [614, 26], [26, 374], [614, 374]], ROLLS = [72, 568];
   // Material-Ansicht: Die Vorderplatte ist dicker und hat eine breite Rundung; so liegt das Fenster tiefer und die Kante fängt Licht.
-  k.add(ext(front(), 1.2), T(0, 0, 4.8), "mid", 28, extR(front(), 2.3, 1.1).translate(0, 0, -1.1));
+  // Schrauben und Umlenkrollen sitzen dort in Senkungen der Platte statt obenauf.
+  const sunk = () => holed(body(), [win(), ...ports(), ...SCREWS.map(([x, y]) => circ(x, y, 8)), ...ROLLS.map((x) => circ(x, 350, 17))]);
+  k.add(ext(front(), 1.2), T(0, 0, 4.8), "mid", 28, extR(sunk(), 2.3, 1.1).translate(0, 0, -1.1));
   k.add(ext(back(), 1.2), T(0, 0, -6), "mid", 28, extR(back(), 1.2, 0.55));
   k.add(ext(holed(body(), [rr(new THREE.Path(), 11, 11, 618, 378, 14)]), 9.6), T(0, 0, -4.8), "fine");
   k.loop(outline, 6, "heavy").loop(outline, -6, "heavy").loop(outline, 0, "fine");
   k.tone(TONE.label, "matte").add(ext(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 0.35), T(0, 0, 6)).tone(TONE.shell, "gloss");
-  for (const z of [6, -7.3]) k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, z), "mid", 28, extR(holed(trap(), ports()), 1.3, 0.5));
+  for (const z of [6, -7.3]) k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, z), "mid", 28, extR(holed(trap(), z > 0 ? [...ports(), circ(320, 338, 8)] : ports()), 1.3, 0.5));
   k.tone(TONE.metal, "metal");
-  for (const x of [72, 568]) k.add(cyl(16 * S, 0.5), T(X(x), Y(350), 6.25)).add(cyl(8.5 * S, 0.9), T(X(x), Y(350), 6.45)).add(cyl(16 * S, 7), T(X(x), Y(350), 0), "fine");
-  for (const [x, y, z] of [[26, 26, 6], [614, 26, 6], [26, 374, 6], [614, 374, 6], [320, 338, 7.3]]) {
-    const r = 6 * S, cx = X(x), cy = Y(y);
-    k.add(cyl(10 * S, 0.3, 20), T(cx, cy, z + 0.15), "fine").segs([cx - r, cy, z + 0.32, cx + r, cy, z + 0.32, cx, cy - r, z + 0.32, cx, cy + r, z + 0.32]);
+  for (const x of ROLLS) {
+    k.add(cyl(16 * S, 0.5), T(X(x), Y(350), 6.25), "mid", 28, null).add(cyl(8.5 * S, 0.9), T(X(x), Y(350), 6.45), "mid", 28, null).add(cyl(16 * S, 7), T(X(x), Y(350), 0), "fine");
+    k.real(cyl(15.5 * S, 1.4), T(X(x), Y(350), 4.7)).real(cyl(8.5 * S, 0.5), T(X(x), Y(350), 5.55));                 // Kappe der Rolle, unter der Oberfläche
+    k.tone(ORANGE, "matte").real(new THREE.RingGeometry(11 * S, 13 * S, 32), T(X(x), Y(350), 5.42)).tone(TONE.metal, "metal");
+  }
+  for (const [x, y, z] of [...SCREWS.map(([sx, sy]) => [sx, sy, 6]), [320, 338, 7.3]]) {
+    const r = 6 * S, cx = X(x), cy = Y(y), top = z - 0.55, tall = z > 6 ? 0.7 : 1;
+    k.add(cyl(10 * S, 0.3, 20), T(cx, cy, z + 0.15), "fine", 28, null).outline([cx - r, cy, z + 0.32, cx + r, cy, z + 0.32, cx, cy - r, z + 0.32, cx, cy + r, z + 0.32]);
+    k.real(cyl(1.15, tall, 20), T(cx, cy, top - tall / 2));                                                         // Schraubenkopf in der Senkung, mit Kreuzschlitz
+    k.tone(TONE.dark, "matte").real(box(1.7, 0.28, 0.12), T(cx, cy, top + 0.04)).real(box(0.28, 1.7, 0.12), T(cx, cy, top + 0.04)).tone(TONE.metal, "metal");
   }
   k.tone(TONE.label, "matte").add(box(96 * S, 22 * S, 0.15), T(X(544), Y(45), 6.425), "fine", 28, null).tone(TONE.tape, "tape");   // Schildchen: in der Material-Ansicht aufgedruckt
   // Orange: Streifen auf dem Etikett, Ringe um die Umlenkrollen, Marken unter dem Fenster
   k.segs([X(48), Y(97), zt, X(592), Y(97), zt, X(48), Y(102), zt, X(592), Y(102), zt, X(40), Y(300), zt, X(600), Y(300), zt], "accent");
-  for (const x of [72, 568]) k.segs(circleSegs(X(x), Y(350), 12 * S, 6.52, 28), "accent");
+  for (const x of ROLLS) k.outline(circleSegs(X(x), Y(350), 12 * S, 6.52, 28), "accent");
   for (const x of [132, 508]) k.segs([X(x), Y(250), zt, X(x), Y(258), zt, X(x) - 1.2, Y(254), zt, X(x) + 1.2, Y(254), zt], "accent");
   for (const x of [-42, 42]) { // Löschschutz auf der Oberkante
     const y = Y(3) + 0.02;
