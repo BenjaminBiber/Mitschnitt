@@ -152,11 +152,16 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
 - Bandsalat (Folge ohne Audio, Deck mit Hinweis „keine Audio“): Nach dem Einlegen läuft die Kassette mit gedrückter
   Play-Taste an, dann stimmt etwas nicht: Die rechte Spule stottert, die linke rast, der Spieler wackelt, hüpft und bläht
   sich auf, die Tasten klappern, die Klappe wird von innen aufgedrückt. Nach einer Schrecksekunde platzt er auf: Die Klappe
-  fliegt weit auf und federt zurück, das Gerät hüpft und federt aus. Das Band quillt oben aus dem Spalt über der Klappe und
-  wölbt sich dort zu Schlaufen, fällt vorn an der Klappe herunter und legt sich von oben auf einen breiten, lockeren
-  Haufen, der mit dem Band wächst. Das Band biegt sich wie echtes nur um seine Breite: Schlaufen, Bögen, Knicke, langsam
-  verdreht; es durchdringt sich nirgends selbst und liegt auf dem schon gefallenen Band (je Folge anders geformt). So bleibt es stehen; die Kamera rückt dafür etwas zurück. Beim
-  Auswerfen schnurrt das Band zurück in den Spalt, bevor die Kassette heraussteigt.
+  fliegt weit auf und federt zurück, das Gerät hüpft und federt aus. Das Band quillt oben aus der Kassette in der Klappe,
+  nicht gleichmäßig, sondern stoßweise wie Band, das sich staut und dann durchschlägt: Schübe verschiedener Größe mit
+  zögernden Pausen dazwischen, die Spitze zuerst. Jedes Stück schnellt aus dem Spalt in seine Schlaufe, schießt darüber
+  hinaus und sackt zurück; eine abklingende Welle läuft das Band entlang. Dann schiebt sich die Spitze zögernd über die
+  Oberkante der Klappe, kippt und fällt immer schneller vorn hinunter, pendelt aus und legt sich von oben auf einen
+  breiten, lockeren Haufen, der im selben stoßweisen Takt wächst; die linke Spule dreht im Takt mit, der Spieler ruckt bei
+  jedem Schub, und die Schlaufen oben zittern, wenn Band über die Kante gezogen wird. Das Band biegt sich wie echtes nur um
+  seine Breite: Schlaufen, Bögen, Knicke, langsam verdreht; es durchdringt sich nirgends selbst und liegt auf dem schon
+  gefallenen Band (Form und Takt je Folge anders). So bleibt es stehen; die Kamera rückt dafür etwas zurück. Beim
+  Auswerfen schnurrt das Band zurück in die Kassette, bevor sie heraussteigt.
 - Kein Körper geht durch einen anderen: Beim Auswerfen ist die Klappe offen, bevor die Kassette den Rand des Schachts
   erreicht; sie steigt gerade aus der Klappe und geht erst zur Seite, wenn ihre Unterkante über der Klappe ist. Beim
   Einlegen kommt sie im hohen Bogen von oben über der Klappe an. Beim Wechsel fliegt die neue Kassette näher an der
