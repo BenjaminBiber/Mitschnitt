@@ -34,6 +34,12 @@ public static class DesktopServices
     /// <summary>Ordner der gebündelten Oberfläche neben der Programmdatei.</summary>
     public static string WwwRoot => Path.Combine(AppContext.BaseDirectory, "Web", "wwwroot");
 
+    /// <summary>
+    /// Ob die Hülle den Autostart-Eintrag der echten Installation pflegt: nicht im Entwicklungsbuild und nicht mit
+    /// eigenem Datenordner (wie <c>MacLoginItem.ExecutableFor</c> auf dem Mac).
+    /// </summary>
+    public static bool ManagesLoginItem(bool isDebugBuild, bool customDataFolder) => !isDebugBuild && !customDataFolder;
+
     /// <summary>Meldet Hülle und Plattformdienste an.</summary>
     /// <param name="services">Dienste.</param>
     /// <param name="paths">Datenordner.</param>
@@ -75,11 +81,19 @@ public static class DesktopServices
         services.AddSingleton<IAudioEncoder, MediaFoundationAudioEncoder>();
         services.AddSingleton<ISystemVoice, WindowsSystemVoice>();
         services.AddSingleton<IFileRevealer, ExplorerFileRevealer>();
-        services.AddSingleton<IRunKeyStore, RegistryRunKeyStore>();
-        services.AddSingleton(sp => new AutostartService(
-            sp.GetRequiredService<IRunKeyStore>(),
-            Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Mitschnitt.exe")));
-        services.AddSingleton<ILoginItem, RunKeyLoginItem>();
+        if (ManagesLoginItem(IsDebugBuild, customDataFolder))
+        {
+            services.AddSingleton<IRunKeyStore, RegistryRunKeyStore>();
+            services.AddSingleton(sp => new AutostartService(
+                sp.GetRequiredService<IRunKeyStore>(),
+                Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Mitschnitt.exe")));
+            services.AddSingleton<ILoginItem, RunKeyLoginItem>();
+        }
+        else
+        {
+            services.AddSingleton<ILoginItem, NoLoginItem>();
+        }
+
         services.AddSingleton<IPowerEvents, PowerEvents>();
         services.AddSingleton<IDockIcon, NoDockIcon>();
 

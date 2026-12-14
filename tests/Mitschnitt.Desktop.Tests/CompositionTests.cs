@@ -6,6 +6,7 @@ using Mitschnitt.Desktop.Composition;
 using Mitschnitt.Host.Abstractions;
 using Mitschnitt.Host.Composition;
 using Mitschnitt.Host.Content;
+using Mitschnitt.Platform.Common;
 
 namespace Mitschnitt.Desktop.Tests;
 
@@ -32,6 +33,34 @@ public sealed class CompositionTests : IDisposable
         Assert.NotNull(provider.GetRequiredService<IUiEvents>());
         Assert.NotNull(provider.GetRequiredService<IFolderPicker>());
         Assert.Equal("/media/", provider.GetRequiredService<IContentSource>().MediaBase);
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    public void Autostart_nur_in_der_echten_Installation(bool isDebugBuild, bool customDataFolder, bool expected)
+    {
+        Assert.Equal(expected, DesktopServices.ManagesLoginItem(isDebugBuild, customDataFolder));
+    }
+
+    [Fact]
+    public async Task Eigener_Datenordner_fasst_den_Run_Schluessel_nicht_an()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Run-Schlüssel gibt es nur unter Windows.");
+        var paths = new AppPaths(_root);
+        paths.EnsureCreated();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMitschnittHost(paths, CommandLineOptions.Parse([]));
+        services.AddMitschnittDesktop(paths, customDataFolder: true);
+        services.AddSingleton<IUpdateClient, NoUpdates>();
+
+        await using var provider = services.BuildServiceProvider();
+
+        Assert.IsType<NoLoginItem>(provider.GetRequiredService<ILoginItem>());
+        Assert.Null(provider.GetService<IRunKeyStore>());
     }
 
     public void Dispose()
