@@ -91,6 +91,19 @@ public sealed class AppPaths
         return adopted;
     }
 
+    /// <summary>
+    /// Start-Reihenfolge für den Datenordner: erst den Vorgänger aus <paramref name="legacyRoot"/> übernehmen (falls
+    /// angegeben), dann die Ordner anlegen. Umgekehrt fände <see cref="AdoptLegacy"/> schon einen Datenordner vor und
+    /// übernähme nichts. Liefert true, wenn etwas übernommen wurde.
+    /// </summary>
+    /// <exception cref="IOException">Der Vorgänger hält seine Dateien noch offen.</exception>
+    public bool Prepare(string? legacyRoot)
+    {
+        var adopted = legacyRoot is not null && AdoptLegacy(legacyRoot);
+        EnsureCreated();
+        return adopted;
+    }
+
     /// <summary>Legt alle Ordner an, die beim Start vorhanden sein müssen.</summary>
     public void EnsureCreated()
     {

@@ -654,7 +654,10 @@ nicht. Der Abgleich mit Bildern aus der WPF-App steht aus.
    `window.__mitschnittReceive` antwortet (siehe 4.3); (b) Debug-Build und eigener Datenordner schrieben den
    Run-Eintrag „Mitschnitt“ der echten Installation um und löschten den alten Eintrag „NewsPlug“. Unter Windows
    pflegt die Hülle den Autostart jetzt wie auf dem Mac nur in der echten Installation
-   (`DesktopServices.ManagesLoginItem`, sonst `NoLoginItem`).
+   (`DesktopServices.ManagesLoginItem`, sonst `NoLoginItem`). (c) Die Hülle legte `%AppData%\Mitschnitt` an, bevor
+   sie `%AppData%\NewsPlug` übernehmen wollte; `AdoptLegacy` fand dann ein Ziel vor und übernahm nichts, die Folgen
+   blieben unsichtbar. Jetzt übernimmt `AppPaths.Prepare` erst und legt dann an, wie die WPF-App. Eine Kopie der
+   echten Daten (eine Folge, Datenbank vom 11.12.2026) öffnete die Hülle vollständig, Audio inklusive.
 
 ### 12.4 Noch offen
 

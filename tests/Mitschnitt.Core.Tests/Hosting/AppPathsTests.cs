@@ -87,6 +87,56 @@ public sealed class AppPathsTests
     }
 
     [Fact]
+    public void Prepare_uebernimmt_den_Vorgaenger_vor_dem_Anlegen_der_Ordner()
+    {
+        var parent = Path.Combine(Path.GetTempPath(), "mitschnitt-adopt-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var legacy = Path.Combine(parent, "NewsPlug");
+            Directory.CreateDirectory(Path.Combine(legacy, "media", "episodes"));
+            File.WriteAllText(Path.Combine(legacy, "newsplug.db"), "db");
+            File.WriteAllText(Path.Combine(legacy, "media", "episodes", "1.mp3"), "mp3");
+            var paths = new AppPaths(Path.Combine(parent, "Mitschnitt"));
+
+            Assert.True(paths.Prepare(legacy));
+
+            Assert.False(Directory.Exists(legacy));
+            Assert.Equal("db", File.ReadAllText(paths.Database));
+            Assert.Equal("mp3", File.ReadAllText(Path.Combine(paths.Media, "episodes", "1.mp3")));
+            Assert.True(Directory.Exists(paths.Logs));
+            Assert.True(Directory.Exists(paths.WebView));
+        }
+        finally
+        {
+            if (Directory.Exists(parent))
+            {
+                Directory.Delete(parent, true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Prepare_ohne_Vorgaenger_legt_nur_die_Ordner_an()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mitschnitt-paths-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var paths = new AppPaths(root);
+
+            Assert.False(paths.Prepare(null));
+
+            Assert.True(Directory.Exists(paths.Media));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Fact]
     public void EnsureCreated_legt_die_Ordner_an()
     {
         var root = Path.Combine(Path.GetTempPath(), "mitschnitt-paths-" + Guid.NewGuid().ToString("N"));
