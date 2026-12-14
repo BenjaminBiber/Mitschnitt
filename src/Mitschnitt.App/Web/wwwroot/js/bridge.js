@@ -55,9 +55,24 @@ export function hostTransport(win = globalThis.window) {
   };
 }
 
-/** Wählt den Transport beim Start: WebView2 der WPF-App, wenn vorhanden, sonst die Avalonia-Hülle. */
+/**
+ * Wählt den Transport beim Start: WebView2, wenn vorhanden, sonst die Avalonia-Hülle. Unter Windows nutzt auch die
+ * Avalonia-Hülle WebView2, stellt Antworten aber über window.__mitschnittReceive zu; mit WebView2 wird deshalb auf
+ * beiden Wegen empfangen.
+ */
 export function selectTransport(win = globalThis.window) {
-  return webviewTransport(win) ?? hostTransport(win);
+  const webview = webviewTransport(win);
+  if (!webview) {
+    return hostTransport(win);
+  }
+  const host = hostTransport(win);
+  return {
+    post: webview.post,
+    subscribe: (handler) => {
+      webview.subscribe(handler);
+      host.subscribe(handler);
+    },
+  };
 }
 
 /**

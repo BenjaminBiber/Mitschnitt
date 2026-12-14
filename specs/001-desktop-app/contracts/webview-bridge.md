@@ -4,10 +4,13 @@ Transport (`js/bridge.js` wählt beim Start):
 
 - **WPF-App (WebView2):** `window.chrome.webview.postMessage` (Web → Host) und `CoreWebView2.PostWebMessageAsJson`
   (Host → Web). Herkunft wird geprüft: nur `https://app.mitschnitt.invalid`.
-- **Avalonia-Hülle** (ohne `window.chrome.webview`): `invokeCSharpAction(JSON-Text)` (Web → Host); der Host ruft
+- **Avalonia-Hülle:** `invokeCSharpAction(JSON-Text)` (Web → Host); der Host ruft
   `window.__mitschnittReceive(JSON-Text)` über `InvokeScript` auf und übergibt die Nachricht als JSON-kodiertes
   Zeichenkettenliteral, nie als zusammengesetztes Skript. Eine Nachricht bringt hier keine Herkunft mit; stattdessen
   darf der Hauptrahmen nur die Adresse des lokalen Servers laden (docs/plan-mac-windows.md › 3.3).
+- **Avalonia-Hülle unter Windows** nutzt ebenfalls WebView2; `window.chrome.webview` ist also da. Gibt es
+  `window.chrome.webview`, sendet `bridge.js` darüber und empfängt auf beiden Wegen (WebView2-Ereignis und
+  `window.__mitschnittReceive`), sodass dieselbe Oberfläche in WPF-App und Avalonia-Hülle verbindet.
 
 Unbekannte Nachrichten werden geloggt und ignoriert. Geheimnisse gehen nie über die Bridge.
 
