@@ -11,7 +11,7 @@ import {
 } from "../episode-format.js";
 import { barcodeBars, buildCassette, cassetteInfo, setTape } from "../cassette.js";
 import { canAnimate, createMotion, rectOf } from "../archive-motion.js";
-import { hasHandedTape, loadTape3d, takeTape } from "../tape-art.js";
+import { hasHandedTape, loadTape3d, takeTape, onMaterialMode } from "../tape-art.js";
 
 const episodeId = (route) => (route?.params?.length > 0 ? Number(route.params[0]) : null);
 const instances = new WeakMap();
@@ -111,6 +111,12 @@ function load3d(view) {
       }
     }, { root: view.index, rootMargin: "400px" });
     watchRows(view);
+    onMaterialMode(() => { // Material-Ansicht gewechselt: die Standbilder der Reihen neu holen
+      for (const [id, row] of view.rows) {
+        row.shot = undefined;
+        dress(view, row, id);
+      }
+    });
     view.pane.addEventListener("scroll", () => tape3d.stage.refresh(), { passive: true });   // das Deck klappt beim Lesen zusammen
     if (view.deck && view.openInfo && view.root.isConnected) { // eine Folge liegt schon im Deck
       tape3d.stage.attach(view.deck, view.openInfo);

@@ -114,9 +114,12 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   (Streifen und Marken auf dem Etikett, Ringe an Spulen und Umlenkrollen, Vorspannband, Zierstreifen am Spieler, das
   Pause-Zeichen im Lauf). Beschriftung als Strichschrift (`js/stroke-font.js`). Keine Texturen, kein Licht.
 - Material-Ansicht (Einstellung `materialMode`, Schalter unter Einstellungen › Allgemein, Standard aus): Dieselben Körper
-  bekommen Farbe und Licht (dunkle Schale, helles Etikett, braunes Band, heller Spieler, orange Play-Taste); Linien,
-  Beschriftung und Abläufe bleiben. Gilt für Standbilder, Deck und Schaustück, nach dem Speichern ohne Neustart; die
-  Seite bleibt Papier. Ohne WebGL 2 ändert der Schalter nichts.
+  bekommen Farbe und Werkstoff (glänzende dunkle Schale, mattes helles Etikett, braunes Band, Metall an Tonkopf, Rollen,
+  Schrauben und Buchse, heller Spieler, orange Play-Taste), eine Sonne von vorn links oben mit Schatten der Teile
+  aufeinander, eine berechnete Umgebung, die sich in glänzenden Flächen spiegelt, klare Scheiben in Kassetten- und
+  Klappenfenster und einen weichen Schatten unter dem Spieler. Linien, Beschriftung und Abläufe bleiben. Gilt für
+  Standbilder, Deck und Schaustück, nach dem Speichern ohne Neustart; die Seite bleibt Papier. Ohne WebGL 2 ändert der
+  Schalter nichts.
 - Liste und Übersicht: Über jeder SVG-Kassette liegt ein Standbild des Modells mit Bandnummer, Datum und Bandstand; es
   entsteht erst, wenn die Reihe in Sicht kommt. Kein Anheben und keine orange Fläche beim Hover.
 - Deck: ein kleiner Kassettenspieler (Klappe mit Fenster, vier Tasten oben, Lautstärkerad, Kopfhörerbuchse), eine Bühne

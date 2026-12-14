@@ -20,8 +20,18 @@ export function loadTape3d() {
  * Wirkt auf das geladene Modell sofort, sonst beim Laden; Standbilder entstehen beim nächsten Zeichnen neu.
  */
 export function setMaterialMode(on) {
+  if (material === (on === true)) return;
   material = on === true;
-  loading?.then((tape3d) => tape3d?.setMaterial(material));
+  loading?.then((tape3d) => {
+    tape3d?.setMaterial(material);
+    for (const redraw of watchers) redraw();
+  });
+}
+
+const watchers = new Set();
+/** Meldet, wenn die Material-Ansicht gewechselt hat: Wer Standbilder behält, holt sie dann neu. */
+export function onMaterialMode(redraw) {
+  watchers.add(redraw);
 }
 
 /* Übergabe zwischen Ansichten: Wer eine Folge von außerhalb des Archivs öffnet, meldet, wo ihre Kassette gerade im Fenster

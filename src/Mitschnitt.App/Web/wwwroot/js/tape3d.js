@@ -16,26 +16,85 @@ THREE.ColorManagement.enabled = false;       // flache Farben, genau wie im CSS
 /* Flächen sind reines Papier und dienen nur dazu, verdeckte Linien zu verdecken. */
 const fillMat = (color) => new THREE.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const M = { paper: fillMat(PAPER), orange: fillMat(ORANGE) };
-/* Material-Ansicht (Einstellung materialMode): dieselben Körper, aber mit Licht und der Farbe, die jeder Körper beim Bauen
-   mitbekommt. Die Linien bleiben. FILLS sind alle Flächen, die zwischen Papier und Material wechseln. */
-const LIT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-const FILLS = [];
+/* Material-Ansicht (Einstellung materialMode): Jeder Körper gibt es zweimal, als Papierfläche (PAPERS) und als beleuchteten
+   Körper mit Farbe und Werkstoff (LITS); gezeigt wird je nach Schalter das eine oder das andere. Die Farbverwaltung von
+   three.js bleibt für die flache Zeichnung aus; die beleuchteten Werkstoffe rechnen deshalb selbst linear (Farben werden beim
+   Bauen umgerechnet) und wandeln ihr Ergebnis am Ende nach sRGB. So sehen Bühne und Standbild (Zwischenbild) gleich aus. */
+const SRGB_OUT = "gl_FragColor.rgb = mix(gl_FragColor.rgb * 12.92, 1.055 * pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), gl_FragColor.rgb));";
+function encoded(material) {
+  material.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", SRGB_OUT); };
+  return material;
+}
+const linear = (hex) => new THREE.Color(hex).convertSRGBToLinear();
+const solid = (options) => encoded(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0, envMapIntensity: 0.75, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options }));
+/* Werkstoffe: wie rau und wie metallisch ein Körper ist; seine Farbe bringt er selbst mit (tone). */
+const MAT = {
+  plastic: solid({ roughness: 0.5 }),                    // Gehäuse des Spielers
+  gloss: solid({ roughness: 0.24 }),                     // Kassettenschale, Tasten, Spulenkern
+  matte: solid({ roughness: 0.92 }),                     // Papier des Etiketts, Gummi, Filz
+  metal: solid({ roughness: 0.3, metalness: 1 }),
+  tape: solid({ roughness: 0.36, metalness: 0.2 }),
+};
+const LEADER = solid({ vertexColors: false, color: linear(ORANGE), roughness: 0.5 });   // Vorspannband
+/* Klare Scheibe: lässt alles durch und legt nur ihre Spiegelung darüber (ohne Wandlung nach sRGB, sonst läge ein Schleier auf dem Bild). */
+const GLASS = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+/** Weicher Fleck unter dem Spieler: der Schatten, mit dem er auf dem Papier steht. */
+function contactShadow(width, depth) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d"), fade = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  fade.addColorStop(0, "rgba(0,0,0,.5)"); fade.addColorStop(0.55, "rgba(0,0,0,.22)"); fade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 128, 128);
+  return litOnly(new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })));
+}
+const PAPERS = [], LITS = [], LAMPS = [];
 let lit = false;
-const fillNow = () => (lit ? LIT : M.paper);
-const register = (mesh) => { FILLS.push(mesh); return mesh; };
+const flatOnly = (node) => { node.visible = !lit; PAPERS.push(node); return node; };
+const litOnly = (node) => { node.visible = lit; LITS.push(node); return node; };
 function tinted(geometry, hex) {
-  const c = new THREE.Color(hex), n = geometry.attributes.position.count, a = new Float32Array(n * 3);
+  const c = linear(hex), n = geometry.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
   geometry.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return geometry;
 }
-/** Licht für die Material-Ansicht; Papierflächen und Linien beachten es nicht. */
-function lamps() {
-  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-  sun.position.set(-250, 420, 620);
-  return [new THREE.HemisphereLight(0xffffff, 0x8a7f70, 1.5), sun];
+/** Beleuchteter Körper: wirft und empfängt Schatten. */
+function litMesh(geometry, material) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return litOnly(mesh);
 }
-const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#9c9992", tape: "#4a3324", hub: "#f4f2ec", dark: "#3a3734", player: "#ece8dd", door: "#ddd6c6", spindle: "#e4e1d8", head: "#b9b6ae" };
+/** Licht für die Material-Ansicht um den Punkt (x, y, z): eine Sonne von vorn links oben mit Schatten über span Millimeter, dazu wenig Streulicht. */
+function lamps(x, y, z, span) {
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7), sky = new THREE.HemisphereLight(0xffffff, 0x8a7f70, 0.12), eye = sun.shadow.camera;
+  sun.position.set(x - 250, y + 420, z + 620);
+  sun.target.position.set(x, y, z);
+  eye.left = -span; eye.right = span; eye.top = span; eye.bottom = -span; eye.near = 500; eye.far = 1150;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.12;
+  sun.shadow.radius = 3;
+  sun.castShadow = true;
+  sun.visible = sky.visible = lit;
+  LAMPS.push(sun, sky);
+  return [sun, sun.target, sky];
+}
+/** Umgebung, die sich in glänzenden Flächen spiegelt: ein grauer Raum mit ein paar hellen Feldern, je Renderer einmal berechnet. */
+function surroundings(renderer) {
+  const room = new THREE.Scene(), grey = (v) => new THREE.Color(v, v, v);
+  room.add(new THREE.Mesh(new THREE.BoxGeometry(40, 40, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 0.29, 0.27), side: THREE.BackSide })));
+  for (const [w, h, v, x, y, z] of [[16, 16, 6, -6, 16, 8], [6, 20, 3, 18, 2, 6], [10, 3, 4, -4, 3, 19], [24, 10, 0.9, 0, -4, 19]]) { // Oberlicht, Streifen rechts, Streifen und Aufhellung hinter der Kamera
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: grey(v), side: THREE.DoubleSide }));
+    panel.position.set(x, y, z);
+    panel.lookAt(0, 0, 0);
+    room.add(panel);
+  }
+  const maker = new THREE.PMREMGenerator(renderer), texture = maker.fromScene(room, 0.03).texture;
+  maker.dispose();
+  return texture;
+}
+const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#b4b1aa", tape: "#4a3324", hub: "#f4f2ec", dark: "#3a3734", player: "#ece8dd", door: "#ddd6c6", spindle: "#e4e1d8", head: "#b9b6ae" };
 
 /* Linien: je Strecke ein Rechteck, im Bildraum quer zur Strecke aufgezogen. Die Breite ist in Millimetern am Modell angegeben,
    der Strich wird also mit der Kassette größer und kleiner; ein Standbild und der fliegende Körper sehen dadurch gleich aus. */
@@ -77,20 +136,22 @@ function fatLines(segments, material) {
   return mesh;
 }
 
-/** Baukasten: sammelt Körper und Linien eines starren Teils und macht daraus eine Fläche und je Strichstärke ein Linienbündel. */
+/** Baukasten: sammelt Körper und Linien eines starren Teils und macht daraus eine Papierfläche, einen beleuchteten Körper und je Strichstärke ein Linienbündel. */
 class Kit {
   constructor(lm = LM) {
     this.lm = lm;
     this.pos = [];
-    this.col = [];
+    this.parts = {};
     this.cur = [1, 1, 1];
+    this.kind = "plastic";
     this.seg = Object.fromEntries(WEIGHTS.map((w) => [w, []]));
   }
 
-  /** Farbe der folgenden Körper in der Material-Ansicht. */
-  tone(hex) {
-    const c = new THREE.Color(hex);
+  /** Farbe und Werkstoff (Schlüssel aus MAT) der folgenden Körper in der Material-Ansicht. */
+  tone(hex, kind = "plastic") {
+    const c = linear(hex);
     this.cur = [c.r, c.g, c.b];
+    this.kind = kind;
     return this;
   }
 
@@ -98,10 +159,11 @@ class Kit {
   add(geometry, matrix, w = "mid", angle = 28) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     if (matrix) g.applyMatrix4(matrix);
-    const p = g.attributes.position.array;
+    const p = g.attributes.position.array, part = (this.parts[this.kind] ??= { pos: [], col: [] });
     for (let i = 0; i < p.length; i += 3) {
       this.pos.push(p[i], p[i + 1], p[i + 2]);
-      this.col.push(this.cur[0], this.cur[1], this.cur[2]);
+      part.pos.push(p[i], p[i + 1], p[i + 2]);
+      part.col.push(this.cur[0], this.cur[1], this.cur[2]);
     }
     const e = new THREE.EdgesGeometry(g, angle).attributes.position.array, s = this.seg[w];
     for (let i = 0; i < e.length; i++) s.push(e[i]);
@@ -135,10 +197,20 @@ class Kit {
     if (this.pos.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-      geo.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
-      geo.computeVertexNormals();
-      g.userData.fill = register(new THREE.Mesh(geo, fillNow()));
-      g.add(g.userData.fill);
+      g.userData.fill = flatOnly(new THREE.Mesh(geo, M.paper));
+      // Beleuchteter Körper: je Werkstoff ein Abschnitt derselben Geometrie
+      const kinds = Object.keys(this.parts), solidGeo = new THREE.BufferGeometry(), pos = [], col = [];
+      for (const kind of kinds) {
+        solidGeo.addGroup(pos.length / 3, this.parts[kind].pos.length / 3, solidGeo.groups.length);
+        for (const v of this.parts[kind].pos) pos.push(v);
+        for (const v of this.parts[kind].col) col.push(v);
+      }
+      solidGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      solidGeo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      solidGeo.computeVertexNormals();
+      g.userData.solid = litMesh(solidGeo, kinds.map((kind) => MAT[kind]));
+      g.userData.solid.userData.mats = g.userData.solid.material;
+      g.add(g.userData.fill, g.userData.solid);
     }
     for (const w of WEIGHTS) {
       if (!this.seg[w].length) continue;
@@ -183,7 +255,7 @@ function trap() {
 const RINGS = 6, RING_N = 56, RING_STEP = 1.35;
 
 function makeHub(lm) {
-  const k = new Kit(lm).tone(TONE.hub), ring = new THREE.Shape().absarc(0, 0, 60 * S, 0, TAU);
+  const k = new Kit(lm).tone(TONE.hub, "gloss"), ring = new THREE.Shape().absarc(0, 0, 60 * S, 0, TAU);
   ring.holes.push(new THREE.Path().absarc(0, 0, 27 * S, 0, TAU, true));
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6;
@@ -207,21 +279,21 @@ function makeCassette(lm = LM) {
   const group = new THREE.Group(), outline = body().getPoints(24);
   const win = () => rr(new THREE.Path(), 132, 112, 376, 128, 14);
   const ports = () => [circ(176, 372, 11), circ(464, 372, 11), rr(new THREE.Path(), 225, 351, 22, 22, 5), rr(new THREE.Path(), 393, 351, 22, 22, 5)];
-  const k = new Kit(lm).tone(TONE.shell), zt = 6.37;
+  const k = new Kit(lm).tone(TONE.shell, "gloss"), zt = 6.37;
   // Schale: Vorder- und Rückplatte, Rand dazwischen, Etikett, Kopfsteg auf beiden Seiten
   k.add(ext(holed(body(), [win(), ...ports()]), 1.2), T(0, 0, 4.8));
   k.add(ext(holed(body(), [circ(194, 176, 30), circ(446, 176, 30)]), 1.2), T(0, 0, -6));
   k.add(ext(holed(body(), [rr(new THREE.Path(), 11, 11, 618, 378, 14)]), 9.6), T(0, 0, -4.8), "fine");
   k.loop(outline, 6, "heavy").loop(outline, -6, "heavy").loop(outline, 0, "fine");
-  k.tone(TONE.label).add(ext(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 0.35), T(0, 0, 6)).tone(TONE.shell);
+  k.tone(TONE.label, "matte").add(ext(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 0.35), T(0, 0, 6)).tone(TONE.shell, "gloss");
   k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, 6)).add(ext(holed(trap(), ports()), 1.3), T(0, 0, -7.3));
-  k.tone(TONE.metal);
+  k.tone(TONE.metal, "metal");
   for (const x of [72, 568]) k.add(cyl(16 * S, 0.5), T(X(x), Y(350), 6.25)).add(cyl(8.5 * S, 0.9), T(X(x), Y(350), 6.45)).add(cyl(16 * S, 7), T(X(x), Y(350), 0), "fine");
   for (const [x, y, z] of [[26, 26, 6], [614, 26, 6], [26, 374, 6], [614, 374, 6], [320, 338, 7.3]]) {
     const r = 6 * S, cx = X(x), cy = Y(y);
     k.add(cyl(10 * S, 0.3, 20), T(cx, cy, z + 0.15), "fine").segs([cx - r, cy, z + 0.32, cx + r, cy, z + 0.32, cx, cy - r, z + 0.32, cx, cy + r, z + 0.32]);
   }
-  k.tone(TONE.label).add(box(96 * S, 22 * S, 0.15), T(X(544), Y(45), 6.425), "fine").tone(TONE.tape);
+  k.tone(TONE.label, "matte").add(box(96 * S, 22 * S, 0.15), T(X(544), Y(45), 6.425), "fine").tone(TONE.tape, "tape");
   // Orange: Streifen auf dem Etikett, Ringe um die Umlenkrollen, Marken unter dem Fenster
   k.segs([X(48), Y(97), zt, X(592), Y(97), zt, X(48), Y(102), zt, X(592), Y(102), zt, X(40), Y(300), zt, X(600), Y(300), zt], "accent");
   for (const x of [72, 568]) k.segs(circleSegs(X(x), Y(350), 12 * S, 6.52, 28), "accent");
@@ -230,22 +302,24 @@ function makeCassette(lm = LM) {
     const y = Y(3) + 0.02;
     k.segs([x - 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, 2.5, x + 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, -2.5]);
   }
-  k.add(box((568 - 72) * S, 0.14, 3.8), T(0, Y(366), 0), "fine").add(box(34 * S, 8 * S, 3), T(0, Y(380), 0), "fine");   // Bandlauf unten, Andruckfilz
+  k.add(box((568 - 72) * S, 0.14, 3.8), T(0, Y(366), 0), "fine").tone("#7a5a3c", "matte").add(box(34 * S, 8 * S, 3), T(0, Y(380), 0), "fine");   // Bandlauf unten, Andruckfilz
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(10 * S, 10 * S), M.orange);
   tag.position.set(X(508), Y(45), 6.53);
-  group.add(k.build(), tag);
+  const pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(rr(new THREE.Shape(), 132, 112, 376, 128, 14), 12), GLASS));   // Scheibe im Fenster
+  pane.position.z = 5.4;
+  group.add(k.build(), tag, pane);
 
   const reels = {};
   for (const side of ["L", "R"]) {
     const [cx, cy] = GEO[side], reel = new THREE.Group();
     reel.position.set(X(cx), Y(cy), 0);
     const pack = new THREE.Group();
-    pack.add(register(new THREE.Mesh(tinted(cyl(1, 7, 72), TONE.tape), fillNow())), fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.mid));
+    pack.add(flatOnly(new THREE.Mesh(cyl(1, 7, 72), M.paper)), litMesh(tinted(cyl(1, 7, 72), TONE.tape), MAT.tape), fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.mid));
     const ringSegs = [];
     for (let i = 0; i < RINGS; i++) ringSegs.push(...circleSegs(0, 0, GEO.hub * S + (i + 1) * RING_STEP, 3.52, RING_N));
     const rings = fatLines(ringSegs, lm.fine), hub = makeHub(lm);
     reel.add(pack, rings, hub);
-    const tape = new Kit(lm).tone(TONE.tape).add(box(1, 0.14, 3.8), null, "fine").build();
+    const tape = new Kit(lm).tone(TONE.tape, "tape").add(box(1, 0.14, 3.8), null, "fine").build();
     group.add(reel, tape);
     reels[side] = { pack, rings, hub, tape };
   }
@@ -280,7 +354,8 @@ function makeCassette(lm = LM) {
         tape.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0);
         tape.rotation.z = Math.atan2(y2 - y1, x2 - x1);
         tape.scale.x = Math.hypot(x2 - x1, y2 - y1);
-        tape.userData.fill.material = leader ? M.orange : fillNow();       // Vorspannband
+        tape.userData.fill.material = leader ? M.orange : M.paper;       // Vorspannband
+        tape.userData.solid.material = leader ? LEADER : tape.userData.solid.userData.mats;
         tape.userData.lines.fine.material = leader ? lm.orange : lm.fine;
       }
     },
@@ -347,7 +422,7 @@ function makePlayer() {
     const a = (i * Math.PI) / 11, x = PW / 2 - 3.5 + 7.02 * Math.cos(a), y = 58 + 7.02 * Math.sin(a);
     k.segs([x, y, -25.9, x, y, -21.1]);
   }
-  k.tone(TONE.metal).add(new THREE.CylinderGeometry(2.6, 2.6, 1.6, 20), T(52, PH + 0.8, -24), "fine");                      // Kopfhörerbuchse, hinter den Tasten
+  k.tone(TONE.metal, "metal").add(new THREE.CylinderGeometry(2.6, 2.6, 1.6, 20), T(52, PH + 0.8, -24), "fine");                      // Kopfhörerbuchse, hinter den Tasten
   for (const s of [-1, 1]) { // Führungsstifte, Tonwelle, Lager der Mitnehmer
     k.add(cyl(1, CAV - 2.5, 16), T(s * 13.1, CY + Y(362), -CAV / 2 - 1.25), "fine").add(cyl(0.7, CAV - 2, 12), T(s * 22.5, CY + Y(372), -CAV / 2 - 1), "fine")
       .add(cyl(4.2, 1, 28), T(s * X(GEO.R[0]), CY + Y(176), -CAV + 0.5), "fine");
@@ -364,33 +439,40 @@ function makePlayer() {
   });
 
   const head = new Kit()
-    .tone(TONE.head).add(box(9, 7, 7), T(0, 0, 0)).add(box(6, 5, 6), T(-13, -1, 0), "fine")
-    .tone(TONE.shell).add(cyl(3.2, 8, 28), T(14, 0.3, 0)).tone(TONE.metal).add(cyl(1.1, 9, 12), T(14, 0.3, 0), "fine")
+    .tone(TONE.head, "metal").add(box(9, 7, 7), T(0, 0, 0)).add(box(6, 5, 6), T(-13, -1, 0), "fine")
+    .tone(TONE.shell, "matte").add(cyl(3.2, 8, 28), T(14, 0.3, 0)).tone(TONE.metal, "metal").add(cyl(1.1, 9, 12), T(14, 0.3, 0), "fine")
     .segs([0, 0.8, 3.55, 0, 3.5, 3.55], "orange").build();
   head.position.set(0, HEAD0, REST_Z);
   group.add(head);
 
   // Klappe: Drehpunkt unten vorn; z < 0 liegt im Schacht
-  const dk = new Kit().tone(TONE.door), frame = rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3), w = new THREE.Path();
-  w.moveTo(-45.5, 64); w.lineTo(45.5, 64); w.quadraticCurveTo(47.5, 64, 47.5, 62); w.lineTo(47.5, 7.5); w.lineTo(21, 7.5); w.lineTo(21, 1.4); w.lineTo(-21, 1.4);
-  w.lineTo(-21, 7.5); w.lineTo(-47.5, 7.5); w.lineTo(-47.5, 62); w.quadraticCurveTo(-47.5, 64, -45.5, 64);            // Fenster mit Ausschnitt für den Tonkopf
-  frame.holes.push(w);
+  const dk = new Kit().tone(TONE.door), frame = rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3);
+  const opening = (w) => { // Fenster mit Ausschnitt für den Tonkopf
+    w.moveTo(-45.5, 64); w.lineTo(45.5, 64); w.quadraticCurveTo(47.5, 64, 47.5, 62); w.lineTo(47.5, 7.5); w.lineTo(21, 7.5); w.lineTo(21, 1.4); w.lineTo(-21, 1.4);
+    w.lineTo(-21, 7.5); w.lineTo(-47.5, 7.5); w.lineTo(-47.5, 62); w.quadraticCurveTo(-47.5, 64, -45.5, 64);
+    return w;
+  };
+  frame.holes.push(opening(new THREE.Path()));
   dk.add(ext(frame, 1.5), T(0, 0, -1.5)).loop(rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3).getPoints(8), 0, "heavy");
   for (const s of [-1, 1]) dk.add(box(35, 4, 13), T(s * 39.5, 2, REST_Z), "fine").add(box(3, 66, 13), T(s * 52.5, 33, REST_Z), "fine")
-    .tone(TONE.metal).add(cylX(1.3, 12, 14), T(s * 42, 0.2, 0.5), "fine").tone(TONE.door);
+    .tone(TONE.metal, "metal").add(cylX(1.3, 12, 14), T(s * 42, 0.2, 0.5), "fine").tone(TONE.door);
   dk.add(box(26, 2.2, 1.4), T(34, 70.3, 0.7));                                                                        // Griffleiste
   for (let x = 23; x <= 45; x += 2.2) dk.segs([x, 69.4, 1.42, x, 71.2, 1.42]);
   dk.segs([-49.2, 6, 0.02, -22.6, 6, 0.02, 22.6, 6, 0.02, 49.2, 6, 0.02, -49.2, 6, 0.02, -49.2, 65.6, 0.02, 49.2, 6, 0.02, 49.2, 65.6, 0.02, -49.2, 65.6, 0.02, 49.2, 65.6, 0.02]);
   for (const s of [-1, 1]) dk.segs(circleSegs(s * 54.2, 3.8, 0.9, 0.02, 12));
   dk.text("MITSCHNITT", -52, 68.2, 3.6, { w: "mid", z: 0.02 });
-  const door = dk.build();
+  const door = dk.build(), pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(opening(new THREE.Shape()), 6), GLASS));
+  pane.position.z = -0.75;
+  door.add(pane);
   door.position.set(0, DOOR_Y, 0);
-  group.add(door);
+  const ground = contactShadow(176, 78);
+  ground.position.set(4, -1.22, -17);
+  group.add(door, ground);
 
   // Fünf Tasten oben auf dem Gehäuse; ihr Zeichen steht darunter auf der Front. Jede hat eine unsichtbare Klickfläche über Taste und Zeichen.
   const keys = {}, hits = [];
   KEY_NAMES.forEach((name, i) => {
-    const x = -43.2 + i * 21.6, y0 = PH + 2, kit = new Kit().tone(name === "play" ? ORANGE : TONE.dark).add(box(18, 7, 10), null, "mid");
+    const x = -43.2 + i * 21.6, y0 = PH + 2, kit = new Kit().tone(name === "play" ? ORANGE : TONE.dark, "gloss").add(box(18, 7, 10), null, "mid");
     for (const zz of [-2.5, 0, 2.5]) kit.segs([-6, 3.53, zz, 6, 3.53, zz]);
     const g = kit.build(), up = ICONS[name] ? fatLines(iconSegs(ICONS[name], x, 91.3), LM.mid) : new THREE.Group();
     const down = name === "play" ? fatLines(iconSegs(ICONS.pause, x, 91.3), LM.orange) : null;
@@ -446,12 +528,17 @@ export function createTape3d() {
   }
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setClearColor(0xffffff, 0);
+  renderer.shadowMap.enabled = true;            // wirkt nur in der Material-Ansicht; sonst wirft kein Licht Schatten
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const rooms = [];                             // [Renderer, Szene] aller Bilder, für die Spiegelung
+  const envs = new Map();
 
   /* Standbilder: eine eigene Kassette, gerade von vorn, in ein Zwischenbild gezeichnet und ausgelesen */
   const snapScene = new THREE.Scene(), snapTape = makeCassette();
   const snapCamera = new THREE.OrthographicCamera(-SNAP_MM / 2, SNAP_MM / 2, (SNAP_MM / 2) * (SNAP_H / SNAP_W), (-SNAP_MM / 2) * (SNAP_H / SNAP_W), 1, 400);
   snapCamera.position.set(0, 0, 200);
-  snapScene.add(snapTape.group, ...lamps());
+  snapScene.add(snapTape.group, ...lamps(0, 0, 0, 70));
+  rooms.push([renderer, snapScene]);
   const target = new THREE.WebGLRenderTarget(SNAP_W, SNAP_H, { samples: 4 });
   const pixels = new Uint8Array(SNAP_W * SNAP_H * 4), flat = document.createElement("canvas");
   flat.width = SNAP_W; flat.height = SNAP_H;
@@ -488,7 +575,8 @@ export function createTape3d() {
   /* Bühne: der Spieler, die eingelegte Kassette und eine zweite Kassette für den Flug zurück ins Fach */
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(10, 1.6, 100, 4000);   // lange Brennweite: wenig Verzerrung abseits der Bildmitte
   const player = makePlayer(), tape = makeCassette(lineSet()), ghost = makeCassette(lineSet()), probe = new THREE.Object3D();
-  scene.add(player.group, ghost.group, ...lamps());
+  scene.add(player.group, ghost.group, ...lamps(0, 48, -8, 105));
+  rooms.push([renderer, scene]);
   player.door.add(tape.group, probe);
   tape.group.position.set(0, REST_Y, REST_Z);
   tape.group.visible = false;
@@ -894,9 +982,13 @@ export function createTape3d() {
     }
     gl.outputColorSpace = THREE.LinearSRGBColorSpace;
     gl.setClearColor(0xffffff, 0);
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFSoftShadowMap;
     const model = makeCassette(lineSet()), room = new THREE.Scene(), eye = new THREE.PerspectiveCamera(SHOW_FOV, SNAP_W / SNAP_H, 50, 2000);
     eye.position.set(0, 0, (SNAP_MM * SHOW_PAD * (SNAP_H / SNAP_W)) / 2 / Math.tan((SHOW_FOV * Math.PI) / 360));
-    room.add(model.group, ...lamps());
+    room.add(model.group, ...lamps(0, 0, 0, 70));
+    rooms.push([gl, room]);
+    relight();
     const at = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
     let loop = 0, then = 0;
 
@@ -960,11 +1052,23 @@ export function createTape3d() {
     return show;
   }
 
-  /** Material-Ansicht an oder aus: Flächen mit Farbe und Licht statt Papier. Gilt für Standbilder, Deck und Schaustück. */
+  /** Zieht Flächen, Licht und Spiegelung dem Schalter nach; die Umgebung entsteht erst, wenn sie gebraucht wird. */
+  function relight() {
+    for (const node of PAPERS) node.visible = !lit;
+    for (const node of LITS) node.visible = lit;
+    for (const lamp of LAMPS) lamp.visible = lit;
+    if (!lit) return;
+    for (const [gl, room] of rooms) {
+      if (!envs.has(gl)) envs.set(gl, surroundings(gl));
+      room.environment = envs.get(gl);
+    }
+  }
+
+  /** Material-Ansicht an oder aus: Körper mit Farbe, Licht, Schatten und Spiegelung statt Papier. Gilt für Standbilder, Deck und Schaustück. */
   function setMaterial(on) {
     if (Boolean(on) === lit) return;
     lit = Boolean(on);
-    for (const mesh of FILLS) mesh.material = fillNow();   // ein Vorspannband färbt setTape() beim nächsten Bild wieder orange
+    relight();
     shots.clear();
     show?.redraw();
     wake();
