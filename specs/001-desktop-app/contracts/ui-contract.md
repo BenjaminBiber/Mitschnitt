@@ -61,6 +61,8 @@ Dialoge: Hinzufügen und Bearbeiten (Tipp, Quelle, eigenes Thema, Projekt, Proje
 Dialog. Er hebt sich beim Erscheinen aus der Seite (der harte Versatz wächst) und drückt sich beim Schließen wieder
 hinein. Eine Ablehnung – der Vorprüfung oder der App – steht im Dialog, er rüttelt kurz, die Eingaben bleiben. Esc, das
 Kreuz, „Abbrechen“ und ein Klick neben den Dialog schließen ihn; ein Wechsel des Bereichs auch.
+Rückfragen vor Löschen, Sperren und Entfernen laufen über denselben Dialog (`confirmDialog`, Bestätigen-Knopf in
+Warnfarbe), nie über `window.confirm()`: Das WebView der Avalonia-Hülle auf dem Mac zeigt keine JavaScript-Dialoge.
 
 Ersteinrichtung (beim ersten Start, vor jedem Lauf): 1. Claude-Konto wählen + Prüfen · 2. Themen
 (mind. 3) + eigene · 3. Quellen wählen (Vorschläge zu den gewählten Themen zum Anhaken wie im Dialog „Vorschläge“; „Weiter“ trägt die angehakten ein, vorher wird nichts angelegt; darüber die schon eingetragenen) · 4. Projekte (optional) · 5. Stimmen/ElevenLabs (optional,

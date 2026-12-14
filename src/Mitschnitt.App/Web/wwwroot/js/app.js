@@ -7,7 +7,7 @@ import { applyFinished, applyProgress } from "./run-status.js";
 import { withoutEpisode, withTopicRating } from "./episode-format.js";
 import { withInterest, withoutInterest } from "./interest-format.js";
 import { createPlayerCache } from "./player.js";
-import { dismissDialog } from "./dialog.js";
+import { confirmDialog, dismissDialog } from "./dialog.js";
 import { closeLightbox } from "./lightbox.js";
 import { enhance } from "./motion.js";
 import { setMaterialMode } from "./tape-art.js";
@@ -108,7 +108,10 @@ const actions = {
   },
 
   async deleteEpisode(id, title) {
-    if (!window.confirm(`Folge „${title}“ aus dem Archiv löschen? Die Kopie im Ausgabeordner bleibt erhalten.`)) return;
+    if (!(await confirmDialog({
+      title: "Folge löschen", message: `„${title}“ aus dem Archiv löschen? Die Kopie im Ausgabeordner bleibt erhalten.`,
+      confirmLabel: "Löschen", confirmIcon: "delete", danger: true,
+    }))) return;
     try {
       await bridge.request("episodes.delete", { id });
       players.forget(id);
@@ -144,7 +147,10 @@ const actions = {
       try {
         source = await bridge.request("sources.add", input);
       } catch (error) {
-        if (error.code !== "BLOCKED" || !window.confirm(`${error.message} Sperre aufheben und Quelle anlegen?`)) throw error;
+        if (error.code !== "BLOCKED" || !(await confirmDialog({
+          title: "Quelle ist gesperrt", message: `${error.message} Sperre aufheben und Quelle anlegen?`,
+          confirmLabel: "Sperre aufheben und anlegen", confirmIcon: "add",
+        }))) throw error;
         source = await bridge.request("sources.add", { ...input, unblock: true });
         if (store.get().blocks?.data) actions.loadBlocks();
       }
@@ -171,7 +177,10 @@ const actions = {
 
   /** „Quelle sperren“ an einer Quelle: sperrt ihr Konto bzw. ihre Domain. */
   async blockSource(id, name) {
-    if (!window.confirm(`Quelle „${name}“ sperren? Läufe überspringen sie und alles, was auf sie verweist.`)) return;
+    if (!(await confirmDialog({
+      title: "Quelle sperren", message: `„${name}“ sperren? Läufe überspringen sie und alles, was auf sie verweist.`,
+      confirmLabel: "Sperren", confirmIcon: "block", danger: true,
+    }))) return;
     try {
       afterBlock(await bridge.request("blocks.addForSource", { id }));
     } catch (error) {
@@ -274,7 +283,10 @@ const actions = {
   },
 
   async deleteSource(id, name) {
-    if (!window.confirm(`Quelle „${name}“ löschen? Bisherige Fundstücke bleiben erhalten.`)) return;
+    if (!(await confirmDialog({
+      title: "Quelle löschen", message: `„${name}“ löschen? Bisherige Fundstücke bleiben erhalten.`,
+      confirmLabel: "Löschen", confirmIcon: "delete", danger: true,
+    }))) return;
     try {
       await bridge.request("sources.delete", { id });
       store.set((s) => ({ sources: { ...s.sources, data: withoutSource(s.sources.data, id) } }));
@@ -340,7 +352,10 @@ const actions = {
   },
 
   async removeProject(id, name) {
-    if (!window.confirm(`Projekt „${name}“ entfernen? Steckbrief und Notizen werden gelöscht, bestehende Folgen bleiben.`)) return;
+    if (!(await confirmDialog({
+      title: "Projekt entfernen", message: `„${name}“ entfernen? Steckbrief und Notizen werden gelöscht, bestehende Folgen bleiben.`,
+      confirmLabel: "Entfernen", confirmIcon: "delete", danger: true,
+    }))) return;
     try {
       await bridge.request("projects.remove", { id });
       store.set((s) => ({ projects: { ...s.projects, data: withoutProject(s.projects.data, id) } }));
@@ -505,7 +520,7 @@ const actions = {
   },
 
   async deleteTip(item) {
-    if (!window.confirm(`Tipp „${item.url}“ löschen?`)) return;
+    if (!(await confirmDialog({ title: "Tipp löschen", message: `„${item.url}“ löschen?`, confirmLabel: "Löschen", confirmIcon: "delete", danger: true }))) return;
     try {
       await bridge.request("tips.delete", { id: item.id });
       store.set((s) => ({ tips: { ...s.tips, data: withoutTip(s.tips.data, item.id) } }));
@@ -517,7 +532,7 @@ const actions = {
   },
 
   async deleteInterest(item) {
-    if (!window.confirm(`Thema „${item.name}“ löschen?`)) return;
+    if (!(await confirmDialog({ title: "Thema löschen", message: `„${item.name}“ löschen?`, confirmLabel: "Löschen", confirmIcon: "delete", danger: true }))) return;
     try {
       await bridge.request("interests.delete", { id: item.id });
       store.set((s) => ({ interests: { ...s.interests, data: withoutInterest(s.interests.data, item.id) } }));

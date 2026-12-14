@@ -25,15 +25,16 @@ export function dialogField(id, label, control, hint) {
  * Dialog-Element in der Seite null.
  * Für Anleitungen: footer ersetzt „Abbrechen“ und den Absende-Knopf durch eigene Knöpfe, variant hängt eine Klasse
  * dialog__box--<variant> an; ohne onSubmit bewirkt Absenden (z. B. Enter in einem Feld) nichts.
+ * danger färbt den Absende-Knopf als Warnung; onClose läuft einmal, sobald dieser Dialog weg ist (auch wenn ein neuer ihn ersetzt).
  */
-export function openDialog({ title, intro, body, submitIcon, submitLabel, onSubmit, focus, returnFocus, footer, variant }) {
+export function openDialog({ title, intro, body, submitIcon, submitLabel, onSubmit, focus, returnFocus, footer, variant, danger, onClose }) {
   const host = hostNode();
   if (!host) return null;
   finish(); // ein Dialog, der sich noch schließt, weicht sofort
   wire(host);
 
   const error = el("p", { class: "form-error", role: "alert", hidden: true });
-  const submit = el("button", { class: "button", type: "submit" }, submitIcon ? icon(submitIcon) : null, submitLabel);
+  const submit = el("button", { class: `button${danger ? " button--danger" : ""}`, type: "submit" }, submitIcon ? icon(submitIcon) : null, submitLabel);
   let busy = false;
   const form = el("form", {
     class: `dialog__box${variant ? ` dialog__box--${variant}` : ""}`, novalidate: true,
@@ -64,13 +65,36 @@ export function openDialog({ title, intro, body, submitIcon, submitLabel, onSubm
     el("button", { class: "button button--secondary", type: "button", onclick: closeDialog }, "Abbrechen"),
     submit]));
 
-  current = { host, form, opener: globalThis.document?.activeElement ?? null, returnFocus: returnFocus ?? null, timer: null, onEnd: null, closing: false };
+  current = { host, form, opener: globalThis.document?.activeElement ?? null, returnFocus: returnFocus ?? null, timer: null, onEnd: null, closing: false, onClose };
   host.replaceChildren(form);
   if (!host.open) host.showModal?.();
   enhance(host);
   focus?.focus?.();
   focus?.select?.();
   return { form, close: closeDialog };
+}
+
+/**
+ * Rückfrage im eigenen Dialog statt window.confirm(): Das WebView der Avalonia-Hülle auf dem Mac zeigt keine
+ * JavaScript-Dialoge (kein WKUIDelegate), dort liefert confirm() sofort false und die Aktion fiele stumm aus.
+ * Löst mit true auf, wenn der Nutzer bestätigt, sonst (Abbrechen, Esc, Kreuz, Hintergrund, ersetzt) mit false;
+ * ohne Dialog-Element in der Seite sofort mit false.
+ */
+export function confirmDialog({ title, message, confirmLabel, confirmIcon, danger = false, returnFocus }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const answer = (value) => {
+      if (answered) return;
+      answered = true;
+      resolve(value);
+    };
+    const opened = openDialog({
+      title, intro: message, submitIcon: confirmIcon, submitLabel: confirmLabel, danger, returnFocus,
+      onSubmit: () => { answer(true); },
+      onClose: () => answer(false),
+    });
+    if (!opened) answer(false);
+  });
 }
 
 /** Schließt den Dialog mit Bewegung; ohne Bewegung (reduziert oder Fenster verdeckt) nach kurzer Frist. */
@@ -94,8 +118,9 @@ export const dialogOpen = () => current !== null;
 
 function finish() {
   if (!current) return;
-  const { host, timer, onEnd, opener, returnFocus } = current;
+  const { host, timer, onEnd, opener, returnFocus, onClose } = current;
   current = null;
+  onClose?.();
   clearTimeout(timer);
   if (onEnd) host.removeEventListener?.("animationend", onEnd);
   host.classList?.remove("is-closing");

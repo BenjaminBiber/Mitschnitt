@@ -18,7 +18,7 @@ class FakeDialog extends FakeElement {
 let host = new FakeDialog();
 globalThis.document.getElementById = (id) => (id === "dialog" ? host : null);
 
-const { closeDialog, dialogField, dialogOpen, dismissDialog, openDialog } = await import("../wwwroot/js/dialog.js");
+const { closeDialog, confirmDialog, dialogField, dialogOpen, dismissDialog, openDialog } = await import("../wwwroot/js/dialog.js");
 const { el } = await import("../wwwroot/js/ui.js");
 
 const spec = (extra = {}) => ({ title: "Tipp einreichen", intro: "Hinweis", body: [dialogField("x", "Adresse", el("input", { id: "x" }), "klein")],
@@ -110,8 +110,36 @@ test("Ein neuer Dialog ersetzt einen, der sich noch schließt; das „animatione
   assert.equal(host.open, false);
 });
 
+test("Rückfrage: Bestätigen gibt true, Abbrechen, Esc und ein neuer Dialog geben false", async () => {
+  const asked = confirmDialog({ title: "Quelle sperren", message: "„r/x“ sperren?", confirmLabel: "Sperren", confirmIcon: "block", danger: true });
+  assert.equal(host.open, true);
+  assert.match(host.textContent, /„r\/x“ sperren\?/);
+  const confirm = host.querySelectorAll("button").find((b) => b.attributes.type === "submit");
+  assert.match(confirm.attributes.class, /button--danger/);
+  assert.match(confirm.textContent, /Sperren/);
+  await submit();
+  assert.equal(await asked, true);
+  dismissDialog();
+
+  const cancelled = confirmDialog({ title: "Löschen", message: "Weg?", confirmLabel: "Löschen" });
+  host.querySelectorAll("button")[1].click(); // Abbrechen
+  dismissDialog();
+  assert.equal(await cancelled, false);
+
+  const escaped = confirmDialog({ title: "Löschen", message: "Weg?", confirmLabel: "Löschen" });
+  host.dispatch("cancel", { preventDefault() {} });
+  dismissDialog();
+  assert.equal(await escaped, false);
+
+  const replaced = confirmDialog({ title: "Löschen", message: "Weg?", confirmLabel: "Löschen" });
+  openDialog(spec());
+  assert.equal(await replaced, false);
+  dismissDialog();
+});
+
 test("Ohne Dialog-Element in der Seite passiert nichts", () => {
   host = null;
   assert.equal(openDialog(spec()), null);
   assert.equal(dialogOpen(), false);
+  return confirmDialog({ title: "t", message: "m", confirmLabel: "ok" }).then((answer) => assert.equal(answer, false));
 });

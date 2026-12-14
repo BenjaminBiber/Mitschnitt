@@ -658,6 +658,11 @@ nicht. Der Abgleich mit Bildern aus der WPF-App steht aus.
    sie `%AppData%\NewsPlug` übernehmen wollte; `AdoptLegacy` fand dann ein Ziel vor und übernahm nichts, die Folgen
    blieben unsichtbar. Jetzt übernimmt `AppPaths.Prepare` erst und legt dann an, wie die WPF-App. Eine Kopie der
    echten Daten (eine Folge, Datenbank vom 11.12.2026) öffnete die Hülle vollständig, Audio inklusive.
+- **JavaScript-Dialoge (14.12.2026):** `Avalonia.Controls.WebView` setzt auf dem Mac nur einen `WKNavigationDelegate`,
+  keinen `WKUIDelegate`. `window.confirm()` liefert dort sofort `false`, ohne etwas zu zeigen, `alert()` und
+  `prompt()` ebenso. Löschen und Sperren von Quellen (und alle anderen Rückfragen) fielen deshalb stumm aus. Die
+  Oberfläche fragt jetzt über ihren eigenen Dialog (`confirmDialog` in `js/dialog.js`) und benutzt keine
+  JavaScript-Dialoge mehr.
 
 ### 12.4 Noch offen
 
