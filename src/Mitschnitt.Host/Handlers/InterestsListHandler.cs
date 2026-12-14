@@ -7,9 +7,9 @@ namespace Mitschnitt.Host.Handlers;
 
 /// <summary>
 /// Bridge-Anfrage <c>interests.list</c>: alle Themen (Kacheln zuerst) mit Auswahl, Gewicht und Bereich, dazu die
-/// Themenbereiche mit dem Stand ihres Quellen-Pakets (<c>packTotal</c>, <c>packMissing</c>).
+/// Themenbereiche mit dem Stand ihrer Quellenvorschläge für die gewählten Themen (<c>suggestTotal</c>, <c>suggestMissing</c>).
 /// </summary>
-public sealed class InterestsListHandler(InterestCatalog catalog, SourceCatalog sources) : IBridgeHandler
+public sealed class InterestsListHandler(InterestCatalog catalog, SourceSuggestions sources) : IBridgeHandler
 {
     public string Type => "interests.list";
 
@@ -17,8 +17,8 @@ public sealed class InterestsListHandler(InterestCatalog catalog, SourceCatalog 
     {
         var areas = TopicAreas.All.Select(area =>
         {
-            var (total, missing) = sources.PackState(area);
-            return new { area.Key, area.Name, area.Description, PackTotal = total, PackMissing = missing };
+            var (total, missing) = sources.AreaState(area);
+            return new { area.Key, area.Name, area.Description, SuggestTotal = total, SuggestMissing = missing };
         });
         return Task.FromResult<object?>(new { Items = catalog.List(), Areas = areas.ToList() });
     }

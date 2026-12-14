@@ -87,7 +87,7 @@ public sealed class DatabaseSeederTests : TempDatabase
     }
 
     [Fact]
-    public void Erster_Start_legt_Kacheln_Quellen_und_Aussprache_an()
+    public void Erster_Start_legt_Kacheln_und_Aussprache_aber_keine_Quellen_an()
     {
         Assert.True(new DatabaseSeeder(Database).Apply());
 
@@ -99,38 +99,33 @@ public sealed class DatabaseSeederTests : TempDatabase
         Assert.All(interests, i => Assert.False(i.Selected));
         Assert.All(interests, i => Assert.Equal(1.0, i.Weight));
 
-        var sources = new SourceRepository(Database).List();
-        Assert.Equal(SeedData.Sources.Count, sources.Count);
-        Assert.All(sources, s => Assert.True(s.Enabled));
-        Assert.DoesNotContain(sources, s => s.Type == SourceType.YoutubeChannel);
+        // Keine festen Startquellen mehr (Issue #3): kein Hacker News, Reddit, GitHub oder X ohne Auswahl des Nutzers.
+        Assert.Empty(new SourceRepository(Database).List());
 
         var terms = new PronunciationRepository(Database).List().Select(p => p.Term).ToList();
         Assert.Equal(["Anthropic", "Claude", "GitHub", "MCP"], terms.Where(t => t is "Anthropic" or "Claude" or "GitHub" or "MCP"));
     }
 
     [Fact]
-    public void Quellen_entsprechen_der_Startliste_aus_R14()
+    public void Bestehende_Installation_behaelt_ihre_Quellen_unveraendert()
     {
-        new DatabaseSeeder(Database).Apply();
-        var sources = new SourceRepository(Database).List();
+        // Stand vor Issue #3: Startwerte vermerkt, Quellen aus dem früheren KI-Paket, eine davon vom Nutzer geändert.
+        using (var connection = Database.Open())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE seed_state (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+                INSERT INTO seed_state (name, applied_at) VALUES ('start-values', '2026-01-01T00:00:00Z'), ('area-tiles', '2026-01-01T00:00:00Z'), ('later-pronunciations-1', '2026-01-01T00:00:00Z');
+                INSERT INTO sources (type, value, label, is_showcase_source, enabled) VALUES ('HN_STORIES', '100', 'Hacker News', 0, 1);
+                INSERT INTO sources (type, value, label, is_showcase_source, enabled) VALUES ('REDDIT', 'ClaudeAI', 'Mein Reddit', 0, 0);
+                """;
+            command.ExecuteNonQuery();
+        }
 
-        Assert.Equal(["ClaudeAI", "LocalLLaMA", "AI_Agents"], Values(sources, SourceType.Reddit));
-        Assert.Equal(["100"], Values(sources, SourceType.HnStories));
-        Assert.Equal(["30"], Values(sources, SourceType.HnShow));
-        Assert.Equal(4, Values(sources, SourceType.Feed).Count);
-        Assert.Equal(["https://www.anthropic.com/news"], Values(sources, SourceType.PageWatch));
-        Assert.Equal(5, Values(sources, SourceType.GithubSearch).Count);
-        Assert.Equal(["AnthropicAI", "claudeai", "OpenAI", "GoogleDeepMind", "simonw"], Values(sources, SourceType.XAccount));
-        Assert.Single(Values(sources, SourceType.XSearch));
-    }
+        var before = new SourceRepository(Database).List();
+        Assert.False(new DatabaseSeeder(Database).Apply());
 
-    [Fact]
-    public void Showcase_Quellen_sind_GitHub_Show_HN_und_X_Suche()
-    {
-        new DatabaseSeeder(Database).Apply();
-        var showcase = new SourceRepository(Database).List().Where(s => s.IsShowcaseSource).Select(s => s.Type).Distinct().Order();
-
-        Assert.Equal(new[] { SourceType.HnShow, SourceType.GithubSearch, SourceType.XSearch }.Order(), showcase);
+        Assert.Equal(before, new SourceRepository(Database).List());
     }
 
     [Fact]
@@ -140,7 +135,7 @@ public sealed class DatabaseSeederTests : TempDatabase
         Assert.False(new DatabaseSeeder(Database).Apply());
 
         Assert.Equal(Tiles, new InterestRepository(Database).List().Count);
-        Assert.Equal(SeedData.Sources.Count, new SourceRepository(Database).List().Count);
+        Assert.Empty(new SourceRepository(Database).List());
         Assert.Equal(SeedData.Pronunciations.Count, new PronunciationRepository(Database).List().Count);
     }
 
@@ -149,19 +144,16 @@ public sealed class DatabaseSeederTests : TempDatabase
     {
         new DatabaseSeeder(Database).Apply();
         var interests = new InterestRepository(Database);
-        var sources = new SourceRepository(Database);
         var pronunciations = new PronunciationRepository(Database);
 
         var first = interests.List()[0];
         interests.Update(first with { Selected = true, Weight = 1.5 });
         interests.Delete(interests.List()[1].Id);
-        sources.Delete(sources.List()[0].Id);
         pronunciations.Delete(pronunciations.List()[0].Id);
 
         Assert.False(new DatabaseSeeder(Database).Apply());
 
         Assert.Equal(Tiles - 1, interests.List().Count);
-        Assert.Equal(SeedData.Sources.Count - 1, sources.List().Count);
         Assert.Equal(SeedData.Pronunciations.Count - 1, pronunciations.List().Count);
         Assert.True(interests.Get(first.Id)!.Selected);
         Assert.Equal(1.5, interests.Get(first.Id)!.Weight);
@@ -188,10 +180,6 @@ public sealed class DatabaseSeederTests : TempDatabase
     public void Startwerte_sind_in_sich_eindeutig()
     {
         Assert.Equal(Tiles, SeedData.Interests.Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(SeedData.Sources.Count, SeedData.Sources.Select(s => (s.Type, s.Value)).Distinct().Count());
         Assert.Equal(SeedData.Pronunciations.Count, SeedData.Pronunciations.Select(p => p.Term).Distinct().Count());
     }
-
-    private static List<string> Values(IEnumerable<Source> sources, SourceType type) =>
-        sources.Where(s => s.Type == type).Select(s => s.Value).ToList();
 }

@@ -205,7 +205,8 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   [contracts/settings.schema.json](contracts/settings.schema.json)) für Skalare; Quellen, Themen,
   Projekte, Aussprache-Liste in SQLite. Schlüssel (ElevenLabs, X, Reddit, GitHub) liegen DPAPI-
   verschlüsselt (`CurrentUser`) in `%AppData%\Mitschnitt\secrets.dat`, nie in Logs oder in der Bridge;
-  die Oberfläche sieht nur „hinterlegt ja/nein“.
+  die Oberfläche sieht nur „hinterlegt ja/nein“. Adressen privater Feeds liegen dort ebenfalls, als Dienst
+  `feed:<id>` (R17); sie stehen nicht in `secrets.status`, sondern gehören zu ihrer Quelle.
 - **Alternatives considered**: Windows Credential Manager (mehr Interop, kein Mehrwert).
 
 ## R13 – Oberfläche, Bridge, Medien, Benachrichtigungen
@@ -276,7 +277,8 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
     `"built with claude" in:description,readme`, `"made with claude" in:description,readme`,
     X-Accounts AnthropicAI, claudeai, OpenAI, GoogleDeepMind, simonw, X-Suche
     `("built with Claude" OR "made with Claude" OR "built with Claude Code") has:links -is:retweet -is:reply`;
-    keine YouTube-Kanäle voreingestellt.
+    keine YouTube-Kanäle voreingestellt. *Seit Issue #3 nicht mehr angelegt*: Diese Quellen stehen jetzt im
+    Themenkatalog (R16) bei ihren Kacheln; neue Installationen beginnen ohne Quellen.
 - **Rationale**: Die Logik ist in Biber-News erprobt und getestet; die Portierung nach C# ist
   mechanisch, die Tests werden mitportiert.
 
@@ -316,3 +318,44 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   Quelle.
 - Abo-Kontingent wird durch Läufe mit dem interaktiven Arbeiten geteilt → Verbrauch sichtbar machen,
   keine Grenze (Nutzerentscheidung).
+
+## R16 – Themenkatalog statt fester Startquellen
+
+- **Decision**: Keine Startquellen mehr. Vorgeschlagene Quellen stehen in einer eingebetteten, versionierten Datendatei
+  `src/Mitschnitt.Core/Interests/source-catalog.json` (`{version, entries[]}`, data-model.md › Katalogeintrag), geladen
+  und geprüft von `SourceCatalogData`. Ein Eintrag gehört zu einem Bereich und zu Kacheln oder, ohne Kacheln, allgemein
+  zum Bereich. `TopicAreas.cs` behält Bereiche, Kacheln und Blickwinkel. `SourceSuggestions` wählt die Einträge der
+  gewählten Kacheln und die allgemeinen Einträge jedes Bereichs mit mindestens einem gewählten Thema (auch eigene Themen
+  mit Bereich), führt dieselbe Quelle aus zwei Bereichen zusammen, sortiert Kachel-Treffer vor allgemeinen und frei vor
+  kostenpflichtig und markiert vorhandene Quellen. Dubletten erkennt `SourceKey` (Typ + bereinigter Wert ohne
+  Groß-/Kleinschreibung), auch in `sources.add` und `sources.addMany`. Vor dem Anzeigen läuft jeder Vorschlag durch
+  `ISourceSuggestionFilter` (Standard: alles erlaubt); dort hängt sich die Sperrliste aus Issue #4 ein.
+  Landwirtschaft: nur Startseiten als `PAGE_WATCH`, deren Adresse sicher ist, keine geratenen Feed-Adressen;
+  US-geprägte Subreddits (r/farming, r/agriculture) entfallen, weil der Blickwinkel Betriebe in Deutschland sind.
+  Einträge, deren Adresse vor der Aufnahme nicht abgerufen wurde, tragen `checked: false` und erscheinen als „ungeprüft“.
+- **Rationale**: Wer nur Landwirtschaft oder Tech wählt, bekam bisher Hacker News, Reddit, GitHub und X. Eine Datendatei
+  lässt sich ohne Codeänderung pflegen, die Prüfung beim Laden und die Tests fangen Tippfehler bei Bereich, Kachel und
+  Wert ab. Der bestehende Seeder legt Quellen nur beim allerersten Start an; ihn zu leeren, lässt bestehende
+  Installationen unberührt.
+- **Alternatives considered**: Katalog im Code (`TopicAreas.cs`): schwerer zu pflegen und zu prüfen, mischt Daten und
+  Logik. Quellen-Paket je Bereich beibehalten: keine Zuordnung zu Kacheln, Agrar-Themen wie Märkte oder Forst blieben
+  ohne Quellen.
+
+## R17 – Bezahlte Newsletter als privater Feed
+
+- **Decision**: Bezahlte Newsletter und Fachdienste kommen zuerst über ihre persönliche Feed-Adresse (Substack, Ghost,
+  Steady u. a. geben zahlenden Abonnenten einen Feed mit geheimem Schlüssel in der Adresse). Kein eigener Quellentyp:
+  Die Quelle ist `FEED`, `sources.value` hält nur den zufälligen Verweis `privat:<id>`, die Adresse liegt im
+  Schlüsselspeicher (R12, DPAPI bzw. Schlüsselbund) als Dienst `feed:<id>` und erscheint nicht in `secrets.status`.
+  `sources.addPrivateFeed` prüft http/https, ruft den Feed einmal ab (`SourceProbe`: RSS/Atom lesbar, Meldungen ohne
+  Adresse) und erkennt Dubletten gegen private und öffentliche Feeds. `FeedSource` löst den Verweis beim Abruf auf; jede
+  Fehlermeldung läuft durch `PrivateFeed.Redact` und wird ohne innere Ausnahme weitergegeben, sodass `last_error`,
+  Laufhinweise und Log die Adresse nicht enthalten. Löschen entfernt das Geheimnis, `sources.replacePrivateFeed` ersetzt
+  es. Die Oberfläche kennt nur Anzeigename und Host. Artikel-Links aus dem Feed werden wie bei jedem Fundstück
+  gespeichert und im Analyse-Schritt gelesen; Inhalte bleiben lokal und gehen nur in die Prompts der privaten Folge.
+- **Rationale**: Der Weg nutzt den vorhandenen Feed-Abruf, braucht keine neue Abhängigkeit und keinen Umbau der Tabelle
+  `sources` (deren CHECK-Constraint ließe sich in SQLite nur über einen Neuaufbau ändern, der mit eingeschalteten
+  Fremdschlüsseln `findings.source_id` leeren würde).
+- **Alternatives considered**: Eigenes Postfach per IMAP (neue Quellenart): deckt alle Newsletter per Mail ab, braucht
+  aber eine Mail-Bibliothek (z. B. MailKit), Zugangsdaten und eigene Oberfläche – als Folge-Issue vorgesehen.
+  Anmeldung an Webseiten (Cookie/Login für Bezahlschranken): aufwendig und rechtlich heikel, ausgeklammert.

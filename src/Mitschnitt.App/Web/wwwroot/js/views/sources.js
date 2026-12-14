@@ -1,10 +1,15 @@
 // Quellen unter #/sources: je Typ ein Abschnitt (untereinander) unter einem Trennstrich mit Anbieter-Zeichen, darin die Quellen als
-// Kacheln (an/aus, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ.
+// Kacheln (an/aus, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ; Vorschläge zu den
+// gewählten Themen (Themenkatalog) im Dialog „Vorschläge für deine Themen“ zum Anhaken.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { switchControl } from "../controls.js";
 import { dialogField, openDialog } from "../dialog.js";
 import { formatShortDateTime } from "../format.js";
-import { SOURCE_TYPES, fetchPathLabel, groupSources, sourceMark, sourceName, typeInfo, validateSource } from "../source-format.js";
+import {
+  MAX_PRIVATE_URL, SOURCE_TYPES, fetchPathLabel, groupSources, privateFeedLabel, sourceMark, sourceName, typeInfo, validatePrivateFeed, validateSource,
+} from "../source-format.js";
+import { addManyPayload, initialPicks, suggestionKey, suggestionSummary, togglePick } from "../suggestion-format.js";
+import { suggestionList } from "./suggestion-list.js";
 
 
 export const sourcesView = {
@@ -27,14 +32,19 @@ export const sourcesView = {
 
     const groups = groupSources(items);
     const open = () => openSourceDialog(ctx);
+    const suggest = () => openSuggestionDialog(ctx);
+    const paid = () => openPrivateFeedDialog(ctx, null);
     const on = items.filter((source) => source.enabled).length;
     const failed = items.filter((source) => source.enabled && source.lastError).length;
     return el("div", { class: "source-view" },
       pageBar("Aus diesen Quellen sammelt jeder Lauf. Ausgeschaltete Quellen bleiben in der Liste und werden übersprungen.",
         [`${items.length} ${items.length === 1 ? "Quelle" : "Quellen"}`, `${on} an`, failed > 0 ? `${failed} mit Fehler` : "ohne Fehler"],
-        el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen")),
+        el("div", { class: "source-view__actions" },
+          el("button", { class: "button button--secondary", type: "button", "data-action": "source-suggest", onclick: suggest }, icon("playlist_add"), "Vorschläge für meine Themen"),
+          el("button", { class: "button button--secondary", type: "button", "data-action": "source-private", onclick: paid }, icon("lock"), "Privater Feed"),
+          el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen"))),
       groups.length === 0
-        ? emptyState("Noch keine Quelle eingetragen.", { label: "Quelle hinzufügen", run: open })
+        ? emptyState("Noch keine Quelle eingetragen. Passende Quellen zu deinen Themen findest du unter „Vorschläge für meine Themen“.", { label: "Vorschläge ansehen", run: suggest })
         : el("div", { class: "source-groups" }, groups.map((group) => groupSection(group, ctx))));
   },
 };
@@ -58,16 +68,20 @@ function groupSection(group, ctx) {
 function tile(source, ctx) {
   const name = sourceName(source);
   const error = source.enabled && source.lastError ? source.lastError : null;
-  const sub = error ?? (source.label ? source.value : "");
+  const sub = error ?? (source.isPrivate ? privateFeedLabel(source) : source.label ? source.value : "");
   const route = fetchPathLabel(source);
   return el("li", { class: `source-tile${source.enabled ? "" : " is-off"}${error ? " has-error" : ""}`, "data-id": source.id },
     el("div", { class: "source-tile__head" },
       switchControl({ id: `source-on-${source.id}`, checked: source.enabled, label: `${name} abrufen`,
         onChange: (on) => ctx.actions.toggleSource(source.id, on) }),
       el("div", { class: "source-tile__name" },
-        el("strong", { title: source.label ? `${name} · ${source.value}` : name }, name),
+        el("strong", { title: source.label && !source.isPrivate ? `${name} · ${source.value}` : name }, name),
         el("span", { class: `source-tile__sub${error ? " is-error" : ""}`, title: sub || null, role: error ? "note" : null },
-          error ? icon("error_outline") : null, sub)),
+          error ? icon("error_outline") : source.isPrivate ? icon("lock") : null, sub)),
+      source.isPrivate ? el("button", {
+        class: "button button--icon source-tile__key", type: "button", "data-action": "private-replace", "aria-label": `Adresse von ${name} ersetzen`, title: "Adresse ersetzen",
+        onclick: () => openPrivateFeedDialog(ctx, source),
+      }, icon("key")) : null,
       el("button", {
         class: "button button--danger button--icon source-tile__delete", type: "button", "data-action": "delete", "aria-label": `${name} löschen`, title: "Löschen",
         onclick: () => ctx.actions.deleteSource(source.id, name),
@@ -104,6 +118,66 @@ function openSourceDialog(ctx) {
     onSubmit: () => {
       const chosen = type.value ?? first.type, text = value.value ?? "";
       return validateSource(chosen, text) ?? ctx.actions.addSource({ type: chosen, value: text.trim(), label: (label.value ?? "").trim() || null });
+    },
+  });
+}
+
+/**
+ * Dialog „Vorschläge für deine Themen“: Quellen aus dem Themenkatalog zu den gewählten Themen zum Anhaken. Vorgewählt sind
+ * alle fehlenden außer kostenpflichtigen; „Auswahl übernehmen“ trägt die angehakten ein.
+ */
+export async function openSuggestionDialog(ctx) {
+  let items;
+  try {
+    items = await ctx.actions.fetchSuggestions();
+  } catch (error) {
+    ctx.actions.notify?.("error", `Vorschläge nicht geladen: ${error.message}`);
+    return null;
+  }
+  let picks = initialPicks(items);
+  const count = el("p", { class: "muted", "data-role": "suggestion-count" });
+  const refresh = () => { count.textContent = `${suggestionSummary(items)} · ${picks.length} angehakt`; };
+  refresh();
+  const missing = items.filter((item) => !item.exists);
+  const body = items.length === 0
+    ? el("p", { class: "muted" }, "Zu deinen gewählten Themen kennt der Katalog keine Quellen. Wähle unter „Themen“ weitere Kacheln oder trage eine Quelle selbst ein.")
+    : [count, suggestionList(items, picks, (key, on) => { picks = togglePick(picks, key, on); refresh(); }, "dialog-suggestion")];
+  return openDialog({
+    title: "Vorschläge für deine Themen",
+    intro: "Quellen aus dem Themenkatalog zu deinen gewählten Themen. Schon eingetragene sind markiert; „ungeprüft“ heißt, die Adresse wurde vor der Aufnahme in den Katalog nicht abgerufen.",
+    body,
+    submitIcon: "playlist_add", submitLabel: missing.length === 0 ? "Schließen" : "Auswahl übernehmen",
+    returnFocus: "[data-action=source-suggest]",
+    onSubmit: () => {
+      const payload = addManyPayload(items, picks.filter((key) => missing.some((item) => suggestionKey(item) === key)));
+      return payload.items.length === 0 ? null : ctx.actions.adoptSources(payload);
+    },
+  });
+}
+
+/**
+ * Dialog „Privater Feed“ für bezahlte Newsletter: persönliche Feed-Adresse und Anzeigename. Mit source ersetzt er nur
+ * die Adresse. Die Adresse geht einmal zum Host, wird dort verschlüsselt abgelegt und nie wieder angezeigt.
+ */
+export function openPrivateFeedDialog(ctx, source) {
+  const replacing = Boolean(source);
+  const url = el("input", { id: "private-url", class: "field__input", name: "url", type: "url", autocomplete: "off", spellcheck: "false",
+    maxlength: String(MAX_PRIVATE_URL), placeholder: "https://…/feed?token=…" });
+  const label = el("input", { id: "private-label", class: "field__input", name: "label", type: "text", autocomplete: "off" });
+  return openDialog({
+    title: replacing ? `Adresse von „${source.label ?? "Privater Feed"}“ ersetzen` : "Privater Feed",
+    intro: "Viele Newsletter-Dienste (z. B. Substack, Ghost, Steady) geben zahlenden Abonnenten eine persönliche Feed-Adresse. Sie enthält einen geheimen Schlüssel: Mitschnitt prüft den Feed einmal, legt die Adresse verschlüsselt ab und zeigt sie nie wieder an. Die Inhalte bleiben auf diesem Rechner und dienen nur deiner privaten Folge.",
+    body: [
+      dialogField("private-url", "Persönliche Feed-Adresse", url, "Steht meist in den Konto- oder Abo-Einstellungen des Newsletters („RSS“, „Podcast-/Feed-Link“)."),
+      replacing ? null : dialogField("private-label", "Anzeigename", label, "Zum Beispiel der Name des Newsletters."),
+    ],
+    submitIcon: replacing ? "key" : "add", submitLabel: replacing ? "Ersetzen" : "Prüfen und hinzufügen", focus: url,
+    returnFocus: replacing ? `[data-id="${source.id}"] [data-action=private-replace]` : "[data-action=source-private]",
+    onSubmit: () => {
+      const text = (url.value ?? "").trim(), name = (label.value ?? "").trim();
+      const invalid = validatePrivateFeed(text, name, { requireLabel: !replacing });
+      if (invalid) return invalid;
+      return replacing ? ctx.actions.replacePrivateFeed(source.id, text) : ctx.actions.addPrivateFeed({ url: text, label: name });
     },
   });
 }

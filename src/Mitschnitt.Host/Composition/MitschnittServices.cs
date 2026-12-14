@@ -95,6 +95,11 @@ public static class MitschnittServices
         services.AddSingleton<SourceRepository>();
         services.AddSingleton<FindingRepository>();
         services.AddSingleton<SourceCatalog>();
+        services.TryAddSingleton<ISourceSuggestionFilter>(AllowAllSourceSuggestions.Instance);
+        services.AddSingleton(sp => new SourceSuggestions(
+            sp.GetRequiredService<SourceRepository>(),
+            sp.GetRequiredService<InterestRepository>(),
+            sp.GetRequiredService<ISourceSuggestionFilter>()));
         services.AddSingleton<EpisodeArchive>();
         services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
         services.AddSingleton<TipRepository>();
@@ -151,7 +156,10 @@ public static class MitschnittServices
         services.AddSingleton<IBridgeHandler, UsageMonthHandler>();
         services.AddSingleton<IBridgeHandler, SourcesListHandler>();
         services.AddSingleton<IBridgeHandler, SourcesAddHandler>();
-        services.AddSingleton<IBridgeHandler, SourcesAddPackHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesAddManyHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesSuggestionsHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesAddPrivateFeedHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesReplacePrivateFeedHandler>();
         services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
         services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
         services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();

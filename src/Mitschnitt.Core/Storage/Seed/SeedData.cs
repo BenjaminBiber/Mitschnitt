@@ -3,14 +3,14 @@ using Mitschnitt.Core.Storage.Repositories;
 
 namespace Mitschnitt.Core.Storage.Seed;
 
-/// <summary>Startwerte: Themenkacheln und Quellen aus <see cref="TopicAreas"/>, Aussprache aus research.md › R8.</summary>
+/// <summary>
+/// Startwerte: Themenkacheln aus <see cref="TopicAreas"/> und Aussprache aus research.md › R8. Quellen gibt es keine
+/// voreingestellten; sie entstehen aus den gewählten Themen (Themenkatalog, research.md › R16).
+/// </summary>
 public static class SeedData
 {
     /// <summary>Die Themenkacheln aller Bereiche; beim ersten Start ist keine ausgewählt (Ersteinrichtung: mindestens 3).</summary>
     public static IReadOnlyList<Interest> Interests { get; } = TopicAreas.Tiles();
-
-    /// <summary>Die Startquellen: das Quellen-Paket des Bereichs KI. YouTube-Kanäle sind nicht voreingestellt.</summary>
-    public static IReadOnlyList<Source> Sources { get; } = TopicAreas.Find(TopicAreas.Ki)!.Sources;
 
     /// <summary>
     /// Aussprache, die nach der ersten Version dazukam. Bestehende Installationen bekommen sie einmalig nachgetragen

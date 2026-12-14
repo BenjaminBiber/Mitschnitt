@@ -126,22 +126,47 @@ public sealed class SourceCatalogTests : TempDatabase
     };
 
     [Fact]
-    public void Quellen_Paket_legt_nur_Fehlendes_an_und_meldet_den_Stand()
+    public void AddMany_legt_nur_Fehlendes_an_und_erkennt_Dubletten_in_anderer_Schreibweise()
     {
-        var area = TopicAreas.Find(TopicAreas.Agrar)!;
-        _catalog.Add("REDDIT", new SourceInput("Farming", "Mein Name"));
-        Assert.Equal((area.Sources.Count, area.Sources.Count - 1), _catalog.PackState(area));
+        _catalog.Add("REDDIT", new SourceInput("LocalLLaMA", "Mein Name"));
 
-        Assert.Equal(area.Sources.Count - 1, _catalog.AddPack("agrar"));
+        var result = _catalog.AddMany(
+        [
+            new SourceCandidate("REDDIT", "r/localllama", "r/LocalLLaMA"),
+            new SourceCandidate("FEED", "https://a.example/feed", "A"),
+            new SourceCandidate("FEED", "HTTPS://A.EXAMPLE/feed", "A doppelt"),
+            new SourceCandidate("GITHUB_SEARCH", "topic:mcp-server", "GitHub: mcp-server"),
+        ]);
 
-        Assert.Equal((area.Sources.Count, 0), _catalog.PackState(area));
-        Assert.Equal(0, _catalog.AddPack("agrar"));
+        Assert.Equal(new AddManyResult(2, 2), result);
         var all = _sources.List();
-        Assert.Equal(area.Sources.Count, all.Count);
+        Assert.Equal(3, all.Count);
         Assert.All(all, s => Assert.True(s.Enabled));
-        Assert.Equal("Mein Name", all.Single(s => s.Type == SourceType.Reddit && s.Value == "Farming").Label);
+        Assert.Equal("Mein Name", all.Single(s => s.Type == SourceType.Reddit).Label);
+        Assert.True(all.Single(s => s.Type == SourceType.GithubSearch).IsShowcaseSource);
+        Assert.Equal(new AddManyResult(0, 2), _catalog.AddMany([new("FEED", "https://a.example/feed"), new("REDDIT", "LocalLLaMA")]));
+    }
 
-        var error = Assert.Throws<BridgeException>(() => _catalog.AddPack("sport"));
+    [Fact]
+    public void AddMany_mit_ungueltigem_Eintrag_legt_nichts_an()
+    {
+        var error = Assert.Throws<BridgeException>(() => _catalog.AddMany(
+        [
+            new SourceCandidate("FEED", "https://a.example/feed", "A"),
+            new SourceCandidate("FEED", "kein link", "Kaputt"),
+        ]));
+
         Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+        Assert.Contains("Kaputt", error.Message, StringComparison.Ordinal);
+        Assert.Empty(_sources.List());
+    }
+
+    [Fact]
+    public void Anlegen_erkennt_Dublette_auch_bei_anderer_Schreibweise_der_Adresse()
+    {
+        _catalog.Add("FEED", new SourceInput("https://A.example/feed"));
+
+        Assert.Equal(BridgeErrorCodes.Conflict,
+            Assert.Throws<BridgeException>(() => _catalog.Add("FEED", new SourceInput("https://a.example/feed"))).Code);
     }
 }

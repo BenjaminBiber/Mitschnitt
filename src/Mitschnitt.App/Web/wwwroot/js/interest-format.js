@@ -7,7 +7,7 @@ export function splitInterests(list) {
 }
 
 /**
- * Kacheln je Themenbereich: [{ key, name, description, packTotal, packMissing, tiles, selected }] in der Reihenfolge der
+ * Kacheln je Themenbereich: [{ key, name, description, suggestTotal, suggestMissing, tiles, selected }] in der Reihenfolge der
  * Bereiche. Kacheln ohne bekannten Bereich landen in einer Gruppe „Weitere“ (key null) am Ende. Ohne Bereiche: [].
  */
 export function groupByArea(list) {
@@ -21,7 +21,7 @@ export function groupByArea(list) {
   });
   const rest = tiles.filter((item) => !known.has(item.area));
   if (rest.length > 0) {
-    groups.push({ key: null, name: "Weitere", description: null, packTotal: 0, packMissing: 0, tiles: rest, selected: rest.filter((item) => item.selected).length });
+    groups.push({ key: null, name: "Weitere", description: null, suggestTotal: 0, suggestMissing: 0, tiles: rest, selected: rest.filter((item) => item.selected).length });
   }
   return groups;
 }
@@ -32,12 +32,15 @@ export function areaName(list, key) {
   return areas.find((area) => area.key === key)?.name ?? null;
 }
 
-/** Beschriftung des Knopfs für das Quellen-Paket eines Bereichs; null, wenn der Bereich kein Paket hat. */
-export function packLabel(area) {
-  const total = Number(area?.packTotal ?? 0), missing = Number(area?.packMissing ?? 0);
+/**
+ * Beschriftung des Knopfs „Alle Vorschläge für meine Themen übernehmen“ eines Bereichs; null, wenn es für die gewählten
+ * Themen des Bereichs keine Quellenvorschläge gibt (z. B. nichts gewählt).
+ */
+export function suggestLabel(area) {
+  const total = Number(area?.suggestTotal ?? 0), missing = Number(area?.suggestMissing ?? 0);
   if (total <= 0) return null;
-  if (missing <= 0) return "Quellen-Paket vollständig";
-  return missing === total ? `Quellen-Paket hinzufügen (${total})` : `Quellen-Paket ergänzen (${missing} neu)`;
+  if (missing <= 0) return "Vorschläge übernommen";
+  return missing === total ? `Alle Vorschläge für meine Themen übernehmen (${total})` : `Fehlende Vorschläge übernehmen (${missing} neu)`;
 }
 
 /** „n von m ausgewählt“. */

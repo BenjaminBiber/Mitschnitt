@@ -13,6 +13,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Prompts\**\*.md;Prompts\**\*.json" />
     <EmbeddedResource Include="Storage\Migrations\*.sql" />
+    <EmbeddedResource Include="Interests\source-catalog.json" LogicalName="Mitschnitt.Core.Interests.source-catalog.json" />
     <EmbeddedResource Include="Telegram\bot-photo.jpg" LogicalName="Mitschnitt.Core.Telegram.bot-photo.jpg" />
   </ItemGroup>
 </Project>

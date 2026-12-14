@@ -9,8 +9,14 @@ public sealed record SourceView
     /// <summary>Typ, z. B. <c>REDDIT</c>.</summary>
     public required string Type { get; init; }
 
-    /// <summary>Bereinigter Wert je Typ.</summary>
+    /// <summary>Bereinigter Wert je Typ; bei einem privaten Feed nur der Verweis <c>privat:…</c>.</summary>
     public required string Value { get; init; }
+
+    /// <summary>Privater Feed: die Adresse liegt im Schlüsselspeicher und wird nie angezeigt.</summary>
+    public bool IsPrivate { get; init; }
+
+    /// <summary>Nur bei privaten Feeds: Host der Adresse (z. B. <c>beispiel.substack.com</c>) oder null.</summary>
+    public string? Host { get; init; }
 
     /// <summary>Anzeigename oder null.</summary>
     public string? Label { get; init; }

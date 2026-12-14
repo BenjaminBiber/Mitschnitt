@@ -38,8 +38,8 @@
 .source-tile__sub{display:block;height:17px;font-size:12px;line-height:17px;color:var(--mute)}
 .source-tile__sub.is-error{color:var(--orange-ink);font-weight:600}
 .source-tile__sub .material-icons{font-size:14px;vertical-align:-3px;margin-right:4px}
-.source-tile__delete{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
-.source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible{opacity:1}
+.source-tile__delete,.source-tile__key{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
+.source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible,.source-tile:hover .source-tile__key,.source-tile__key:focus-visible{opacity:1}
 
 /* Fußzeile einzeilig: Abruf bleibt ganz, der Abrufweg kürzt sich, Showcase rechts */
 .source-tile__meta{display:flex;align-items:center;gap:12px;height:20px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
@@ -49,3 +49,18 @@
 .source-tile__meta .badge{flex:none}
 .source-tile__meta .material-icons{font-size:14px}
 .source-tile__meta .badge{margin-left:auto}
+
+/* Quellenvorschläge (Ersteinrichtung, Dialog „Vorschläge“, Vorschläge von Claude): je Kachel eine Gruppe, darin Zeilen
+   mit Kästchen, Name, Art/Zugang/Begründung und Kennzeichen rechts. Schon eingetragene Quellen sind blass. */
+.suggestions{display:grid;gap:16px;max-height:min(56vh,520px);overflow:auto;padding-right:4px}
+.wizard .suggestions{max-height:none;overflow:visible}
+.suggestions__group{display:grid;gap:6px}
+.suggestions__title{margin:0;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-bottom:var(--line) solid var(--ink);padding-bottom:4px}
+.suggestions__list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.suggestions__item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 10px;padding:4px 0}
+.suggestions__item.is-there{opacity:.6}
+.suggestions__badges{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.suggestions__probe{grid-column:1 / -1;color:var(--ink)}
+.suggestions__probe.is-error::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;background:var(--orange)}
+.cb.is-static{cursor:default}
+.source-view__actions{display:flex;flex-wrap:wrap;gap:8px}

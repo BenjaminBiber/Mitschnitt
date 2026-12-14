@@ -1,7 +1,7 @@
-// Themen: Kacheln je Themenbereich an/aus, Quellen-Paket je Bereich, Gewicht als Anzeige; eigene Themen anlegen und bearbeiten im Dialog, löschen in der Liste.
+// Themen: Kacheln je Themenbereich an/aus, Quellenvorschläge je Bereich übernehmen, Gewicht als Anzeige; eigene Themen anlegen und bearbeiten im Dialog, löschen in der Liste.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { dialogField, openDialog } from "../dialog.js";
-import { areaName, groupByArea, packLabel, selectionLabel, splitInterests, weightLabel } from "../interest-format.js";
+import { areaName, groupByArea, selectionLabel, splitInterests, suggestLabel, weightLabel } from "../interest-format.js";
 
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 300;
@@ -42,19 +42,20 @@ export const interestsView = {
   },
 };
 
-/** Ein Themenbereich: Kopf mit Beschreibung, Auswahlstand und Quellen-Paket, darunter seine Kacheln. */
+/** Ein Themenbereich: Kopf mit Beschreibung, Auswahlstand und Übernahme der Quellenvorschläge, darunter seine Kacheln. */
 function areaSection(group, ctx) {
-  const label = packLabel(group);
-  const complete = Number(group.packMissing ?? 0) <= 0;
+  const label = suggestLabel(group);
+  const complete = Number(group.suggestMissing ?? 0) <= 0;
   return el("section", { class: "section interest-area", "data-area": group.key ?? "" },
     el("div", { class: "interest-area__head" },
       el("div", { class: "interest-area__text" },
         el("h3", {}, group.name, el("span", { class: "muted" }, ` · ${group.selected} von ${group.tiles.length}`)),
         group.description ? el("p", { class: "muted" }, group.description) : null),
       label === null ? null : el("button", {
-        class: "button button--secondary", type: "button", disabled: complete, "data-area-pack": group.key,
-        title: complete ? "Alle empfohlenen Quellen dieses Bereichs sind eingetragen." : "Trägt die empfohlenen Quellen dieses Bereichs unter Quellen ein.",
-        onclick: () => ctx.actions.addSourcePack(group),
+        class: "button button--secondary", type: "button", disabled: complete, "data-area-suggest": group.key,
+        title: complete ? "Alle vorgeschlagenen Quellen zu deinen Themen in diesem Bereich sind eingetragen."
+          : "Trägt die vorgeschlagenen Quellen zu deinen gewählten Themen in diesem Bereich unter Quellen ein. Einzeln auswählen kannst du sie unter Quellen › Vorschläge.",
+        onclick: () => ctx.actions.adoptAreaSuggestions(group),
       }, icon(complete ? "check" : "playlist_add"), label)),
     group.tiles.length > 0
       ? el("div", { class: "interest-tiles" }, group.tiles.map((item) => tile(item, ctx)))

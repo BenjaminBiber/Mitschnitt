@@ -446,6 +446,77 @@ test("Quellen als Kacheln je Typ mit Abruf, Fehler, Abrufweg; Schalten, Löschen
   assert.equal(dialogHost.open, false);
 });
 
+test("Quellen: Vorschläge für meine Themen im Dialog anhaken und übernehmen", async () => {
+  const calls = [];
+  const items = [
+    { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", area: "ki", tiles: ["Lokale Modelle"], access: "free", reason: "lokal", checked: true, isShowcaseSource: false, exists: false },
+    { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", area: "ki", tiles: ["Lokale Modelle"], access: "paid", reason: "teuer", checked: false, isShowcaseSource: false, exists: false },
+    { type: "HN_STORIES", value: "100", label: "Hacker News", area: "ki", tiles: [], access: "free", reason: "allgemein", checked: true, isShowcaseSource: false, exists: true },
+  ];
+  const c = {
+    actions: {
+      loadSources() {},
+      fetchSuggestions: async () => items,
+      adoptSources: async (payload) => { calls.push(payload); return null; },
+    },
+  };
+  const node = sourcesView.render({ sources: ready({ items: [] }) }, c);
+  assert.match(node.textContent, /Vorschläge für meine Themen/);
+  node.querySelector("button[data-action=source-suggest]").click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(dialogHost.open, true);
+  assert.match(dialogHost.textContent, /Vorschläge für deine Themen/);
+  assert.match(dialogHost.textContent, /3 Vorschläge, davon 1 schon eingetragen · 1 angehakt/);
+  const boxes = dialogHost.querySelectorAll("input[type=checkbox]");
+  assert.equal(boxes.length, 2);
+  boxes[1].listeners.change[0]({ target: { checked: true } });
+  assert.match(dialogHost.textContent, /2 angehakt/);
+  await submitDialog();
+  assert.deepEqual(calls, [{ items: [
+    { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", isShowcaseSource: false },
+    { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", isShowcaseSource: false },
+  ] }]);
+  dismissDialog();
+});
+
+test("Quellen: privater Feed ohne Adresse in der Kachel, Hinzufügen und Ersetzen im Dialog", async () => {
+  const calls = [];
+  const c = {
+    actions: {
+      loadSources() {},
+      toggleSource() {},
+      deleteSource() {},
+      addPrivateFeed: async (input) => { calls.push(["add", input]); return "Feed nicht lesbar: Zugriff verweigert (403)."; },
+      replacePrivateFeed: async (id, url) => { calls.push(["replace", id, url]); return null; },
+    },
+  };
+  const items = [{ id: 5, type: "FEED", value: "privat:abc", label: "Abo", isPrivate: true, host: "beispiel.substack.com", isShowcaseSource: false,
+    enabled: true, lastFetchedAt: null, lastError: null, fetchPath: "DIRECT", lastFetchPath: null }];
+  const node = sourcesView.render({ sources: ready({ items }) }, c);
+  assert.match(node.textContent, /Privater Feed · beispiel\.substack\.com/);
+  assert.doesNotMatch(node.textContent, /privat:abc/);
+  assert.equal(node.querySelector("strong").attributes.title, "Abo");
+
+  node.querySelector("button[data-action=source-private]").click();
+  assert.match(dialogHost.textContent, /Substack/);
+  dialogHost.querySelector("input[id=private-url]").value = "kein link";
+  await submitDialog();
+  assert.match(dialogError().textContent, /http/);
+  dialogHost.querySelector("input[id=private-url]").value = " https://a.example/feed?token=GEHEIM ";
+  dialogHost.querySelector("input[id=private-label]").value = "Abo";
+  await submitDialog();
+  assert.deepEqual(calls[0], ["add", { url: "https://a.example/feed?token=GEHEIM", label: "Abo" }]);
+  assert.match(dialogError().textContent, /403/);
+  dismissDialog();
+
+  node.querySelector("button[data-action=private-replace]").click();
+  assert.equal(dialogHost.querySelector("input[id=private-label]"), null);
+  dialogHost.querySelector("input[id=private-url]").value = "https://a.example/feed?token=NEU";
+  await submitDialog();
+  assert.deepEqual(calls[1], ["replace", 5, "https://a.example/feed?token=NEU"]);
+  dismissDialog();
+});
+
 test("Quellen: Laden, Fehler und leerer Zustand", () => {
   const c = { actions: { loadSources() {} } };
   assert.match(sourcesView.render({ sources: { status: "loading", data: null, error: null } }, c).textContent, /Lade Quellen/);
@@ -543,12 +614,12 @@ test("Themen: Kacheln mit Zustand, Gewicht und Umschalten", () => {
   assert.deepEqual(calls, [["toggle", 2, true], ["toggle", 1, false]]);
 });
 
-test("Themen: Bereiche mit Kacheln, Quellen-Paket und Bereichswahl im Dialog", async () => {
+test("Themen: Bereiche mit Kacheln, Quellenvorschlägen und Bereichswahl im Dialog", async () => {
   const { calls, ctx: c } = interestCtx();
-  c.actions.addSourcePack = (area) => calls.push(["pack", area.key]);
+  c.actions.adoptAreaSuggestions = (area) => calls.push(["suggest", area.key]);
   const areas = [
-    { key: "ki", name: "KI", description: "Modelle und Agenten", packTotal: 21, packMissing: 0 },
-    { key: "agrar", name: "Landwirtschaft", description: "Hof und Feld", packTotal: 6, packMissing: 6 },
+    { key: "ki", name: "KI", description: "Modelle und Agenten", suggestTotal: 21, suggestMissing: 0 },
+    { key: "agrar", name: "Landwirtschaft", description: "Hof und Feld", suggestTotal: 6, suggestMissing: 6 },
   ];
   const items = [
     { ...interestItems[0], area: "ki" }, { ...interestItems[1], area: "ki" },
@@ -562,13 +633,13 @@ test("Themen: Bereiche mit Kacheln, Quellen-Paket und Bereichswahl im Dialog", a
   assert.match(sections[1].textContent, /Landwirtschaft · 1 von 1/);
   assert.match(sections[1].textContent, /Hof und Feld/);
   assert.equal(sections[0].querySelectorAll("button[role=switch]").length, 2);
-  const [kiPack, agrarPack] = node.querySelectorAll("button").filter((b) => "data-area-pack" in b.attributes);
-  assert.match(kiPack.textContent, /Quellen-Paket vollständig/);
+  const [kiPack, agrarPack] = node.querySelectorAll("button").filter((b) => "data-area-suggest" in b.attributes);
+  assert.match(kiPack.textContent, /Vorschläge übernommen/);
   assert.ok("disabled" in kiPack.attributes);
   assert.ok(!("disabled" in agrarPack.attributes));
-  assert.match(agrarPack.textContent, /Quellen-Paket hinzufügen \(6\)/);
+  assert.match(agrarPack.textContent, /Alle Vorschläge für meine Themen übernehmen \(6\)/);
   agrarPack.click();
-  assert.deepEqual(calls, [["pack", "agrar"]]);
+  assert.deepEqual(calls, [["suggest", "agrar"]]);
   assert.match(node.querySelector("li").textContent, /Landwirtschaft/);
 
   node.querySelector("button[data-action=interest-add]").click();
@@ -668,7 +739,8 @@ const onboardingCtx = () => {
   const record = (name) => (...args) => { calls.push([name, ...args]); };
   const actions = {
     ...interestCtx().ctx.actions, loadOnboarding: record("load"), setWizard: record("set"), checkClaude: record("check"),
-    pickOutputFolder: record("pick"), completeOnboarding: record("complete"),
+    pickOutputFolder: record("pick"), completeOnboarding: record("complete"), goToStep: record("goto"),
+    adoptOnboardingSources: record("adopt"), loadSuggestions: record("suggestions"),
   };
   return { calls, ctx: { actions, drafts: { elevenLabsKey: "" } } };
 };
@@ -702,7 +774,7 @@ test("Ersteinrichtung: Claude-Konto wählen, prüfen und Fehler mit Anleitung", 
   assert.ok(node.querySelector("div[data-check=ok]"));
   assert.equal(button(node, "onboarding-next").attributes.disabled, undefined);
   button(node, "onboarding-next").click();
-  assert.deepEqual(calls.at(-1), ["set", { step: 1, error: null }]);
+  assert.deepEqual(calls.at(-1), ["goto", 1]);
 });
 
 test("Ersteinrichtung: Themen erst ab drei ausgewählten weiter", () => {
@@ -719,16 +791,50 @@ test("Ersteinrichtung: Themen erst ab drei ausgewählten weiter", () => {
   assert.equal(button(node, "onboarding-next").attributes.disabled, undefined);
 });
 
-test("Ersteinrichtung: Quellen, Projekte und Stimmen", () => {
+const suggestionItems = [
+  { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", area: "ki", tiles: ["Lokale Modelle"], access: "free", reason: "lokal", checked: true, isShowcaseSource: false, exists: false },
+  { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", area: "ki", tiles: ["Lokale Modelle"], access: "paid", reason: "teuer", checked: false, isShowcaseSource: false, exists: false },
+  { type: "HN_STORIES", value: "100", label: "Hacker News", area: "ki", tiles: [], access: "free", reason: "allgemein", checked: true, isShowcaseSource: false, exists: true },
+];
+
+test("Ersteinrichtung: Quellen wählen aus den Vorschlägen zu den Themen", () => {
   const { calls, ctx: c } = onboardingCtx();
-  const sources = onboardingView.render(onboardingState(wizardOf({ step: 2 })), c);
-  assert.match(sources.textContent, /Hacker News1 aktivHacker News/);
+  let node = onboardingView.render(onboardingState(wizardOf({ step: 2 }), { sourceSuggestions: { status: "loading", data: null } }), c);
+  assert.match(node.textContent, /Quellen wählen/);
+  assert.match(node.textContent, /Lade Vorschläge/);
+  assert.equal(button(node, "onboarding-next").attributes.disabled, "");
+
+  node = onboardingView.render(onboardingState(wizardOf({ step: 2 }), { sourceSuggestions: ready({ items: suggestionItems }) }), c);
+  assert.match(node.textContent, /Schon eingetragen/);
+  assert.match(node.textContent, /3 Vorschläge, davon 1 schon eingetragen · 1 angehakt/);
+  assert.match(node.textContent, /Lokale Modelle/);
+  assert.match(node.textContent, /Allgemein/);
+  assert.match(node.textContent, /kostenpflichtig/);
+  assert.match(node.textContent, /ungeprüft/);
+  assert.match(node.textContent, /schon da/);
+  const boxes = node.querySelectorAll("input[type=checkbox]");
+  assert.equal(boxes.length, 2); // die vorhandene Quelle ist nicht anwählbar
+  assert.equal(boxes[0].attributes.checked, "");
+  assert.equal(boxes[1].attributes.checked, undefined);
+  boxes[1].listeners.change[0]({ target: { checked: true } });
+  assert.equal(calls.at(-1)[0], "set");
+  assert.equal(calls.at(-1)[1].picks.length, 2);
+  button(node, "onboarding-next").click();
+  assert.deepEqual(calls.at(-1), ["adopt", 2]);
+
+  node = onboardingView.render(onboardingState(wizardOf({ step: 2 }), { sourceSuggestions: ready({ items: [] }) }), c);
+  assert.match(node.textContent, /kennt der Katalog keine Quellen/);
+});
+
+test("Ersteinrichtung: Projekte und Stimmen", () => {
+  const { calls, ctx: c } = onboardingCtx();
+  const sources = onboardingView.render(onboardingState(wizardOf({ step: 2 }), { sourceSuggestions: ready({ items: [] }) }), c);
   // Erledigte Schritte tragen einen Haken und führen zurück.
   const done = sources.querySelectorAll("button[data-action=onboarding-goto]");
   assert.equal(done.length, 2);
   assert.equal(done[0].querySelectorAll("use")[0].attributes.href, "#i-check");
   done[0].click();
-  assert.deepEqual(calls, [["set", { step: 0, error: null }]]);
+  assert.deepEqual(calls, [["goto", 0]]);
   const projects = onboardingView.render(onboardingState(wizardOf({ step: 3 })), c);
   assert.match(projects.textContent, /04Projekteoptional/);
   assert.match(projects.textContent, /Noch keine Projekte/);

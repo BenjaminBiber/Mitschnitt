@@ -121,6 +121,24 @@ export function validateSource(type, value) {
   }
 }
 
+/** Höchste Länge einer privaten Feed-Adresse (wie SourcesAddPrivateFeedHandler.MaxUrlLength). */
+export const MAX_PRIVATE_URL = 2048;
+
+/** Zeile unter dem Namen eines privaten Feeds; die Adresse selbst kennt die Oberfläche nicht. */
+export function privateFeedLabel(source) {
+  return source?.host ? `Privater Feed · ${source.host}` : "Privater Feed";
+}
+
+/** Prüft die Eingaben für einen privaten Feed: Adresse (wenn verlangt) und Anzeigename; Meldung oder null. */
+export function validatePrivateFeed(url, label, { requireLabel = true } = {}) {
+  const text = String(url ?? "").trim();
+  if (text.length === 0) return "Bitte die persönliche Feed-Adresse eintragen.";
+  if (text.length > MAX_PRIVATE_URL) return `Die Adresse darf höchstens ${MAX_PRIVATE_URL} Zeichen lang sein.`;
+  if (!isHttpUrl(text)) return "Vollständige Adresse mit http:// oder https:// angeben.";
+  if (requireLabel && String(label ?? "").trim().length === 0) return "Bitte einen Anzeigenamen eintragen, z. B. den Namen des Newsletters.";
+  return null;
+}
+
 /** Liste nach Änderung einer Quelle: ersetzt sie oder hängt sie an. */
 export function withSource(data, source) {
   const items = data?.items ?? [];

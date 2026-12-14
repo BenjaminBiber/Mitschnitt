@@ -190,6 +190,11 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 - [x] T055 Bridge-Handler `telegram.*`, Reiter „Telegram“ in den Einstellungen und „An Telegram senden“ in der Folge
 - [x] T056 Anleitung „Telegram einrichten“ (Dialog mit fünf bebilderten Schritten) und Profil des Bots (`telegram.profile`: Name, Beschreibungen, Profilbild aus `bot-photo.jpg`) mit Tests
 
+## Phase 11: Themenkatalog und Quellenvorschläge (Issue #3)
+
+- [x] T057 Keine Startquellen; Themenkatalog `Interests/source-catalog.json` mit `SourceCatalogData` (Prüfung beim Laden), `SourceSuggestions`, `SourceKey`, `ISourceSuggestionFilter`, `SourceCatalog.AddMany`; Bridge `sources.suggestions`/`sources.addMany` statt `sources.addPack`; Ersteinrichtung „Quellen wählen“, Dialog „Vorschläge für meine Themen“, Themen-Knopf „Alle Vorschläge übernehmen“; FR-056, R16, V21; mit Tests
+- [x] T058 Private Feeds für bezahlte Newsletter: `PrivateFeed` (Verweis `privat:<id>`, Geheimnis `feed:<id>`, `Redact`), `SourceProbe`, `SourceCatalog.AddPrivateFeedAsync`/`ReplacePrivateFeedAsync`, `FeedSource` löst den Verweis auf; Bridge `sources.addPrivateFeed`/`sources.replacePrivateFeed`; Dialog „Privater Feed“; FR-057, R17, V22; mit Tests
+
 ---
 
 ## Dependencies & Execution Order

@@ -1,0 +1,35 @@
+namespace Mitschnitt.Core.Sources;
+
+/// <summary>Ein Quellenvorschlag für die Oberfläche (<c>sources.suggestions</c>); Typ und Zugang als Text.</summary>
+public sealed record SourceSuggestion
+{
+    /// <summary>Typ, z. B. <c>FEED</c>.</summary>
+    public required string Type { get; init; }
+
+    /// <summary>Bereinigter Wert.</summary>
+    public required string Value { get; init; }
+
+    /// <summary>Anzeigename.</summary>
+    public required string Label { get; init; }
+
+    /// <summary>Themenbereich des Vorschlags.</summary>
+    public required string Area { get; init; }
+
+    /// <summary>Gewählte Kacheln, zu denen der Vorschlag passt; leer bei allgemeinen Quellen des Bereichs.</summary>
+    public required IReadOnlyList<string> Tiles { get; init; }
+
+    /// <summary><c>free</c>, <c>partial</c> oder <c>paid</c>.</summary>
+    public required string Access { get; init; }
+
+    /// <summary>Kurze Begründung.</summary>
+    public required string Reason { get; init; }
+
+    /// <summary>Adresse wurde vor der Aufnahme in den Katalog abgerufen.</summary>
+    public required bool Checked { get; init; }
+
+    /// <summary>Showcase-Voreinstellung.</summary>
+    public required bool IsShowcaseSource { get; init; }
+
+    /// <summary>Die Quelle ist schon eingetragen.</summary>
+    public required bool Exists { get; init; }
+}

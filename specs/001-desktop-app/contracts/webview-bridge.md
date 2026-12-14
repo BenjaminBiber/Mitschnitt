@@ -37,8 +37,8 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.mitschnitt.invalid/…` in der WPF-App, `/media/…` auf dem Ursprung des lokalen Servers in der Avalonia-Hülle), `episodes.delete`, `episodes.openFolder` |
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` (`value` muss vorhanden sein, `null` nimmt die Bewertung zurück; Antwort `{episodeTopicId, rating}`; unbekanntes Thema → `NOT_FOUND`, ungültiger Wert → `VALIDATION`) |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |
-| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}` |
-| Themen | `interests.list` (mit Themenbereichen), `interests.add`, `interests.update`, `interests.delete`, `interests.toggle`, `sources.addPack` `{area}` (Quellen-Paket eines Bereichs) |
+| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks, `isPrivate` und `host` bei privaten Feeds), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}`, `sources.suggestions` `{area?}` (Vorschläge aus dem Themenkatalog), `sources.addMany` `{items}` (mehrere übernehmen, ohne Dubletten), `sources.addPrivateFeed` `{url, label}` und `sources.replacePrivateFeed` `{id, url}` (privater Feed eines bezahlten Newsletters; die Adresse geht nur in diese Richtung) |
+| Themen | `interests.list` (mit Themenbereichen), `interests.add`, `interests.update`, `interests.delete`, `interests.toggle` |
 | Projekte | `projects.list`, `projects.pickFolder` (nativer Ordnerdialog), `projects.add`, `projects.remove`, `projects.refreshBrief`, `projects.saveNotes` |
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
 | Einstellungen | `settings.get`, `settings.save` (Validierung wie data-model), `secrets.status`, `secrets.set` `{service, value}` (Wert geht nur in diese Richtung), `secrets.clear`, `claude.profiles` (Standard + MCACC-Profile), `claude.check`, `speech.voices`, `speech.preview` `{text}`, `pronunciations.*`, `outputFolder.pick` |
@@ -96,12 +96,21 @@ Projekt: `{id, name, path, enabled, brief?: {purpose, stack, structure, openIssu
 
 | Typ | Anfrage | Antwort |
 |---|---|---|
-| `interests.list` | – | `{items: Thema[], areas: [{key, name, description, packTotal, packMissing}]}`; vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID. `Thema.area` ist der Schlüssel eines Bereichs (`ki`, `tech`, `agrar`) oder null |
+| `interests.list` | – | `{items: Thema[], areas: [{key, name, description, suggestTotal, suggestMissing}]}`; `suggestTotal`/`suggestMissing` = Quellenvorschläge des Bereichs für die gewählten Themen bzw. davon noch nicht eingetragene (wie `sources.suggestions {area}`); vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID. `Thema.area` ist der Schlüssel eines Bereichs (`ki`, `tech`, `agrar`) oder null |
 | `interests.add` | `{name, description?, area?}` | `{item: Thema}`; das neue Thema ist ausgewählt |
 | `interests.update` | `{id, name, description?, area?}` | `{item: Thema}`; nur eigene Themen, vorgegebene → `CONFLICT` |
 | `interests.delete` | `{id}` | `{id}`; nur eigene Themen, vorgegebene → `CONFLICT` |
 | `interests.toggle` | `{id, selected}` | `{item: Thema}`; gilt für Kacheln und eigene Themen |
-| `sources.addPack` | `{area}` | `{added}`; legt die noch fehlenden Quellen aus dem Paket des Bereichs an (eingeschaltet), unbekannter Bereich → `VALIDATION` |
+| `sources.suggestions` | `{area?}` | `{items: Vorschlag[]}` aus dem Themenkatalog (research.md › R16): Einträge der gewählten Kacheln und die allgemeinen Einträge jedes Bereichs mit mindestens einem gewählten Thema; mit `area` nur dieser Bereich, unbekannter Bereich → `[]`. Kachel-Treffer zuerst, dann `free` vor `partial` vor `paid`. Gesperrte Quellen fehlen (`ISourceSuggestionFilter`) |
+| `sources.addMany` | `{items: [{type, value, label?, isShowcaseSource?}]}` (höchstens 200) | `{added, skipped}`; prüft und bereinigt jeden Wert wie `sources.add` (ein ungültiger Eintrag → `VALIDATION`, dann wird nichts angelegt); schon vorhandene Quellen und Dubletten in der Anfrage (Typ + bereinigter Wert, ohne Groß-/Kleinschreibung) werden übersprungen. Neue Quellen sind eingeschaltet |
+
+| `sources.addPrivateFeed` | `{url, label}` (Adresse höchstens 2048 Zeichen, Anzeigename Pflicht) | Quelle wie in `sources.list`, `type` `FEED`, `value` nur der Verweis `privat:<id>`, `isPrivate: true`, `host` (nur der Host der Adresse). Die App prüft http/https und ruft den Feed einmal ab (lesbares RSS/Atom, sonst `VALIDATION` „Feed nicht lesbar: …“ ohne Adresse); derselbe Feed als privater oder öffentlicher Feed → `CONFLICT`. Die Adresse liegt danach im Schlüsselspeicher unter `feed:<id>` (research.md › R17), nie in Datenbank, Antwort, Log oder Laufhinweis |
+| `sources.replacePrivateFeed` | `{id, url}` | Quelle; ersetzt die Adresse eines privaten Feeds (gleiche Prüfung), Cursor und Fehler beginnen neu; kein privater Feed → `VALIDATION`, unbekannte `id` → `NOT_FOUND`. `sources.update` ändert bei privaten Feeds nur Anzeigename und Showcase, `sources.delete` entfernt auch die Adresse |
+
+Vorschlag: `{type, value, label, area, tiles[], access: free|partial|paid, reason, checked, isShowcaseSource, exists}`.
+`tiles` nennt die gewählten Kacheln, zu denen der Vorschlag passt (leer = allgemeine Quelle des Bereichs); `checked` false
+heißt, die Adresse wurde vor der Aufnahme in den Katalog nicht abgerufen (Oberfläche: „ungeprüft“); `exists` = schon
+eingetragen. Vorschläge sind Daten: angelegt wird nur, was die Oberfläche nach Bestätigung mit `sources.addMany` schickt.
 
 Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zeichen, Beschreibung höchstens 300; der
 Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
