@@ -7,9 +7,25 @@ namespace Mitschnitt.Core.Sources;
 /// <summary>
 /// Beobachtet eine Seite wie <c>anthropic.com/news</c> (Research R7): neue Links desselben Hosts werden Fundstücke.
 /// Der erste Abruf legt nur die Grundlinie fest. Cursor <c>{"seen":[…]}</c> = alle Links der zuletzt gelesenen Seite.
+/// Links, die nach Navigation aussehen (<see cref="IsArticleLink"/>), werden gemerkt, aber nie Fundstücke.
 /// </summary>
 public sealed partial class PageWatchSource : ISource
 {
+    /// <summary>Mindestzahl Wörter im Linktext eines Artikels; Menüpunkte wie „Milchpreis“ oder „Seite 2“ haben weniger.</summary>
+    public const int MinTitleWords = 3;
+
+    // Pfadteile von Übersichts-, Such- und Schlagwortseiten; zählen nur als einer der letzten beiden Pfadteile
+    // (/thema/milchkrise, /suche), damit Artikel unter /topics/ki/artikel-x erhalten bleiben.
+    private static readonly HashSet<string> NavigationSegments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "suche", "search", "tag", "tags", "thema", "themen", "topic", "topics", "kategorie", "kategorien", "category",
+        "categories", "rubrik", "schlagwort", "schlagworte", "autor", "autoren", "author", "authors", "seite", "page",
+        "login", "anmelden", "registrieren", "abo", "newsletter", "impressum", "datenschutz", "kontakt",
+    };
+
+    // Abfrageparameter einer Suche.
+    private static readonly HashSet<string> SearchParameters = new(StringComparer.OrdinalIgnoreCase) { "q", "query", "s", "search", "suche", "keyword", "keywords" };
+
     private readonly HttpClient _http;
     private readonly TimeProvider _time;
 
@@ -35,7 +51,7 @@ public sealed partial class PageWatchSource : ISource
         var findings = cursor is null
             ? []
             : links
-                .Where(l => !cursor.Seen.Contains(l.Url, StringComparer.Ordinal))
+                .Where(l => !cursor.Seen.Contains(l.Url, StringComparer.Ordinal) && IsArticleLink(new Uri(l.Url), l.Title))
                 .Select(l => DirectFinding.Create(source, l.Url, l.Url, l.Title, string.Empty, null, null, null, now))
                 .ToList();
 
@@ -44,10 +60,36 @@ public sealed partial class PageWatchSource : ISource
         return new SourceFetchResult(findings, next.ToJson());
     }
 
-    /// <summary>Links desselben Hosts ohne Fragment, ohne die Seite selbst, in Seitenreihenfolge und ohne Dubletten.</summary>
+    /// <summary>
+    /// true, wenn der Link wie ein Artikel aussieht: kein Such-, Schlagwort-, Kategorie- oder Menülink (Pfadteil wie
+    /// <c>/thema/</c> oder <c>/suche</c>, Suchparameter wie <c>?query=</c>) und mindestens <see cref="MinTitleWords"/>
+    /// Wörter im Linktext.
+    /// </summary>
+    public static bool IsArticleLink(Uri url, string title)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        if (url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Any(NavigationSegments.Contains))
+        {
+            return false;
+        }
+
+        var query = url.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+        if (query.Any(p => SearchParameters.Contains(p.Split('=', 2)[0])))
+        {
+            return false;
+        }
+
+        return (title ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length >= MinTitleWords;
+    }
+
+    /// <summary>
+    /// Links desselben Hosts ohne Fragment, ohne die Seite selbst, in Seitenreihenfolge und ohne Dubletten. Steht derselbe
+    /// Link mehrmals da (Bild und Überschrift eines Anrisses), gilt der erste nicht leere Linktext.
+    /// </summary>
     public static IReadOnlyList<(string Url, string Title)> ExtractLinks(string html, Uri page)
     {
-        var result = new List<(string, string)>();
+        var result = new List<(string Url, string Title)>();
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal) { Normalize(page) };
         foreach (Match match in AnchorRegex().Matches(html))
         {
@@ -60,10 +102,15 @@ public sealed partial class PageWatchSource : ISource
             }
 
             var normalized = Normalize(url);
+            var title = SourceText.Clean(match.Groups["body"].Value);
             if (seen.Add(normalized))
             {
-                var title = SourceText.Clean(match.Groups["body"].Value);
+                index[normalized] = result.Count;
                 result.Add((normalized, title.Length > 0 ? title : normalized));
+            }
+            else if (title.Length > 0 && index.TryGetValue(normalized, out var at) && result[at].Title == normalized)
+            {
+                result[at] = (normalized, title);
             }
         }
 

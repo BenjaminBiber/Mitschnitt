@@ -43,4 +43,51 @@ public class PageWatchSourceTests
         Assert.Null(finding.PublishedAt);
         Assert.Contains("https://www.example.com/news/post-c", SeenCursor.Parse(result.Cursor)!.Seen);
     }
+    [Theory]
+    [InlineData("https://www.proplanta.de/thema/milchkrise", "Milchkrise")]
+    [InlineData("https://www.proplanta.de/thema/milchpreisentwicklung", "Entwicklung der Milchpreise im Überblick")]
+    [InlineData("https://www.profi.de/suche?query=Wer+hat+mehr+kW&sort=score", "Wer hat mehr kW? Der Fendt 724 Vario")]
+    [InlineData("https://www.example.com/tag/landtechnik", "Alles zur Landtechnik hier")]
+    [InlineData("https://www.example.com/news/seite/2", "Weitere Meldungen auf Seite 2")]
+    [InlineData("https://www.example.com/news/kontakt", "Kontakt")]
+    [InlineData("https://www.example.com/news/2026/horsch", "Horsch")]
+    public void Navigation_ist_kein_Artikel(string url, string title) => Assert.False(PageWatchSource.IsArticleLink(new Uri(url), title));
+
+    [Theory]
+    [InlineData("https://www.topagrar.com/management-und-politik/news/ukrainischer-milchwirtschaft-droht-harter-winter-20032190.html", "Ukrainischer Milchwirtschaft droht harter Winter")]
+    [InlineData("https://www.example.com/topics/ki/neues-modell", "Neues Modell schlägt alle Tests")]
+    [InlineData("https://www.example.com/news/horsch?utm_source=start", "Horsch zeigt neuen Grubber")]
+    public void Artikel_bleiben(string url, string title) => Assert.True(PageWatchSource.IsArticleLink(new Uri(url), title));
+
+    [Fact]
+    public void Doppelter_Link_bekommt_den_Text_der_Ueberschrift()
+    {
+        const string html = """
+            <a href="/news/horsch"><img src="horsch.jpg"></a>
+            <a href="/news/horsch">Horsch setzt auf 18 Meter Arbeitsbreite</a>
+            <a href="/news/horsch">Weiterlesen</a>
+            """;
+
+        var link = Assert.Single(PageWatchSource.ExtractLinks(html, new Uri("https://www.example.com/news")));
+
+        Assert.Equal(("https://www.example.com/news/horsch", "Horsch setzt auf 18 Meter Arbeitsbreite"), link);
+    }
+
+    [Fact]
+    public async Task Navigationslinks_werden_gemerkt_aber_keine_Fundstuecke()
+    {
+        const string html = """
+            <a href="/thema/milchpreis">Milchpreis</a>
+            <a href="/news/milchpreis-steigt">Milchpreis steigt im Dezember deutlich</a>
+            """;
+        var handler = new FakeHttpHandler(_ => FakeHttpHandler.Ok(html));
+        var source = new PageWatchSource(handler.Client(), new FakeTimeProvider(Now));
+        var cursor = new SeenCursor { Seen = [] }.ToJson();
+
+        var result = await source.FetchAsync(Page(cursor), TestContext.Current.CancellationToken);
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal("https://www.example.com/news/milchpreis-steigt", finding.Url);
+        Assert.Contains("https://www.example.com/thema/milchpreis", SeenCursor.Parse(result.Cursor)!.Seen);
+    }
 }

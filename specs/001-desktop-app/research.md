@@ -128,7 +128,10 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   - Feeds: RSS 2.0/Atom über einen eigenen `XDocument`-Leser (`FeedReader`, ohne zusätzliches Paket; liest auch
     den YouTube-Feed); Cursor `{since, seen[200]}`.
   - Seitenbeobachtung (z. B. `anthropic.com/news`): Links desselben Hosts, erster Abruf = Grundlinie;
-    Cursor `{seen:[…]}` = alle Links der zuletzt gelesenen Seite.
+    Cursor `{seen:[…]}` = alle Links der zuletzt gelesenen Seite. Fundstücke werden nur Artikel-Links: keine Such-,
+    Schlagwort-, Kategorie- oder Menülinks (`/thema/…`, `/tag/…`, `/suche`, `?query=` in den letzten beiden
+    Pfadteilen bzw. als Parameter) und mindestens drei Wörter Linktext; bei mehrfachem Link gilt der erste nicht leere
+    Text. Feeds werden als Bytes gelesen, der Zeichensatz kommt aus der XML-Deklaration.
   - Cursor HN `{since:<created_at_i>}`, GitHub `{since:"yyyy-MM-dd"}` (Tag des letzten Abrufs); ohne Cursor
     7 Tage zurück.
   - Vorschaubild: `og:image`/`twitter:image` aus dem HTML-Kopf der Hauptquelle; gespeichert wird
