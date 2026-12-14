@@ -31,12 +31,7 @@ public static class PipelineServices
     {
         ArgumentNullException.ThrowIfNull(paths);
 
-        services.AddSingleton(_ =>
-        {
-            var http = new HttpClient { Timeout = _httpTimeout };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd($"Mitschnitt/{AppVersion.Current}");
-            return http;
-        });
+        services.AddSingleton(_ => SourceHttp.Create(_httpTimeout, $"Mitschnitt/{AppVersion.Current}"));
         services.AddSingleton(_ => new PromptLibrary());
         services.AddSingleton<ClaudeCallGate>();
         services.AddSingleton<IClaudeRunner>(sp => new SettingsClaudeRunner(
