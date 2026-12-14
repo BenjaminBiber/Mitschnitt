@@ -186,6 +186,16 @@ public static class PipelineServices
             () => Settings(sp).Load().Models.Brief,
             Time(sp),
             sp.GetRequiredService<ILogger<BriefService>>()));
+        services.AddSingleton(sp => new SourceSuggestionService(
+            Claude(sp),
+            Prompts(sp),
+            sp.GetRequiredService<SourceRepository>(),
+            sp.GetRequiredService<InterestRepository>(),
+            sp.GetRequiredService<ISourceProbe>(),
+            paths.Work,
+            () => Settings(sp).Load().Models.WebSearch,
+            sp.GetRequiredService<ISourceSuggestionFilter>(),
+            gate: sp.GetRequiredService<ClaudeCallGate>()));
         services.AddSingleton<BriefRefreshHostedService>();
         services.AddSingleton<IBriefRefreshQueue>(sp => sp.GetRequiredService<BriefRefreshHostedService>());
         services.AddHostedService(sp => sp.GetRequiredService<BriefRefreshHostedService>());

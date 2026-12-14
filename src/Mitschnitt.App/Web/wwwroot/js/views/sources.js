@@ -1,6 +1,7 @@
 // Quellen unter #/sources: je Typ ein Abschnitt (untereinander) unter einem Trennstrich mit Anbieter-Zeichen, darin die Quellen als
 // Kacheln (an/aus, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ; Vorschläge zu den
-// gewählten Themen (Themenkatalog) im Dialog „Vorschläge für deine Themen“ zum Anhaken.
+// gewählten Themen (Themenkatalog) im Dialog „Vorschläge für deine Themen“ zum Anhaken; weitere schlägt Claude vor
+// (views/claude-suggest.js); bezahlte Newsletter als privater Feed.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { switchControl } from "../controls.js";
 import { dialogField, openDialog } from "../dialog.js";
@@ -10,6 +11,7 @@ import {
 } from "../source-format.js";
 import { addManyPayload, initialPicks, suggestionKey, suggestionSummary, togglePick } from "../suggestion-format.js";
 import { suggestionList } from "./suggestion-list.js";
+import { openClaudeSuggestDialog } from "./claude-suggest.js";
 
 
 export const sourcesView = {
@@ -34,6 +36,7 @@ export const sourcesView = {
     const open = () => openSourceDialog(ctx);
     const suggest = () => openSuggestionDialog(ctx);
     const paid = () => openPrivateFeedDialog(ctx, null);
+    const claude = () => openClaudeSuggestDialog(ctx, { returnFocus: "[data-action=source-claude]" });
     const on = items.filter((source) => source.enabled).length;
     const failed = items.filter((source) => source.enabled && source.lastError).length;
     return el("div", { class: "source-view" },
@@ -41,6 +44,7 @@ export const sourcesView = {
         [`${items.length} ${items.length === 1 ? "Quelle" : "Quellen"}`, `${on} an`, failed > 0 ? `${failed} mit Fehler` : "ohne Fehler"],
         el("div", { class: "source-view__actions" },
           el("button", { class: "button button--secondary", type: "button", "data-action": "source-suggest", onclick: suggest }, icon("playlist_add"), "Vorschläge für meine Themen"),
+          el("button", { class: "button button--secondary", type: "button", "data-action": "source-claude", onclick: claude }, icon("auto_awesome"), "Von Claude vorschlagen lassen"),
           el("button", { class: "button button--secondary", type: "button", "data-action": "source-private", onclick: paid }, icon("lock"), "Privater Feed"),
           el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen"))),
       groups.length === 0

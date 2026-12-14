@@ -2,6 +2,7 @@
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { dialogField, openDialog } from "../dialog.js";
 import { areaName, groupByArea, selectionLabel, splitInterests, suggestLabel, weightLabel } from "../interest-format.js";
+import { openClaudeSuggestDialog } from "./claude-suggest.js";
 
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 300;
@@ -102,6 +103,11 @@ function ownRow(item, ctx, list) {
       item.description ? el("p", { class: "muted" }, item.description) : null,
       weightBar(item)),
     el("div", { class: "interest-row__actions" },
+      el("button", {
+        class: "button button--secondary", type: "button", "aria-label": `Quellen zu ${item.name} von Claude vorschlagen lassen`,
+        "data-interest-claude": item.id, title: "Quellen zu diesem Thema von Claude vorschlagen lassen",
+        onclick: () => openClaudeSuggestDialog(ctx, { interest: item, returnFocus: `[data-interest-claude="${item.id}"]` }),
+      }, icon("auto_awesome"), "Quellen vorschlagen"),
       el("button", {
         class: "button button--secondary", type: "button", "aria-label": `${item.name} bearbeiten`, "data-interest-edit": item.id,
         onclick: () => openInterestDialog(ctx, item, list),

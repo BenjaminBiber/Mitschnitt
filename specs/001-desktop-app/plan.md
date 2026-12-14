@@ -45,7 +45,7 @@ App baut einen gefilterten Lese-Schnappschuss (R4). Vertont wird über eine aust
 
 **Scale/Scope**: 1 Nutzer; ~9 Folgen/Monat; ~200–500 Fundstücke je Lauf; ≤ 20 Projekte; 8 Oberflächenbereiche + Ersteinrichtung; ~11 Pipeline-Schritte; ~10 Prompts
 
-Offene Punkte (NEEDS CLARIFICATION): **keine**. Alle Fragen sind in [research.md](research.md) (R1–R17) entschieden. Zwei Annahmen über die `claude`-CLI werden zu Beginn der Umsetzung in einem Vorversuch geprüft (R2, Quickstart V1).
+Offene Punkte (NEEDS CLARIFICATION): **keine**. Alle Fragen sind in [research.md](research.md) (R1–R18) entschieden. Zwei Annahmen über die `claude`-CLI werden zu Beginn der Umsetzung in einem Vorversuch geprüft (R2, Quickstart V1).
 
 ## Constitution Check
 
@@ -71,7 +71,7 @@ Offene Punkte (NEEDS CLARIFICATION): **keine**. Alle Fragen sind in [research.md
 specs/001-desktop-app/
 ├── spec.md              # Anforderungen (/speckit-specify, /speckit-clarify)
 ├── plan.md              # Diese Datei
-├── research.md          # Phase 0: Entscheidungen R1–R17
+├── research.md          # Phase 0: Entscheidungen R1–R18
 ├── data-model.md        # Phase 1: Tabellen, Zustände, Einstellungen
 ├── quickstart.md        # Phase 1: Build, Tests, Validierungsszenarien
 ├── contracts/

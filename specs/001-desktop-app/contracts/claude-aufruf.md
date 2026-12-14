@@ -94,6 +94,19 @@ Verboten (Test sichert ab): `--dangerously-skip-permissions`, `--allow-dangerous
 - Ausgabe ausschließlich nach Schema; Prompts und Schemas liegen als Embedded Resources unter
   `Mitschnitt.Core/Prompts/` und tragen eine Versionsnummer, die im Checkpoint gespeichert wird.
 
+## Quellenvorschläge (außerhalb eines Laufs)
+
+`SourceSuggestionService` (Bridge `sources.suggestWithClaude`, research.md › R18): Schritt `source-suggest`, `RunId`
+null, Modell `settings.models.webSearch`, **Werkzeuge nur `Web`** (`WebSearch,WebFetch`), Schema
+`source-suggest.schema.json` (`items[≤12]` mit `type` aus `FEED`, `PAGE_WATCH`, `REDDIT`, `YOUTUBE_CHANNEL`,
+`GITHUB_SEARCH`, `X_ACCOUNT`, `value`, `label`, `reason`, `access`), Zeitgrenze 5 min, frischer Arbeitsordner unter
+`work/source-suggest/<id>`, danach gelöscht. Thema bzw. Selbstbeschreibung und die schon bekannten Quellen (vorhandene
+ohne private Feeds, dazu der Themenkatalog) stehen als `<quelle>`-Blöcke im Prompt, das Hörerprofil über `{{profile}}`.
+Schemafehler: bis 2 Wiederholungen mit Hinweis; Timeout/Error: 1 Wiederholung; sonst `UNAVAILABLE` mit Meldung (Konto,
+Abo-Limit, Zeitgrenze). Ist das `ClaudeCallGate` belegt (Lauf, Steckbrief), lehnt der Dienst mit `CONFLICT` ab, statt zu
+warten; sonst hält er es für den Aufruf. Das Ergebnis sind Daten: Die App bereinigt und prüft jeden Eintrag
+(`SourceValidator`, Dubletten, `ISourceSuggestionFilter`, `SourceProbe` für Feeds und Seiten) und legt nichts an.
+
 ## Vorprüfung (vor jedem Lauf, Ersteinrichtung „Prüfen“)
 
 1. `claude --version` (Zeitgrenze 30 s) → Version ins Lauf-Protokoll. **Mindestversion 2.1.259**, Vergleich mit

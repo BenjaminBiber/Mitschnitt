@@ -517,6 +517,64 @@ test("Quellen: privater Feed ohne Adresse in der Kachel, Hinzufügen und Ersetze
   dismissDialog();
 });
 
+test("Quellen: Vorschläge von Claude – Thema, Prüfstatus, nur Angehaktes übernehmen", async () => {
+  const calls = [];
+  const found = [
+    { type: "FEED", value: "https://milch.example/feed", label: "Milch-Blog", area: "", tiles: [], access: "free", reason: "Fachblog", checked: true,
+      isShowcaseSource: false, exists: false, probe: { ok: true, message: "Feed lesbar, 3 Einträge." } },
+    { type: "PAGE_WATCH", value: "https://kaputt.example/", label: "Kaputt", area: "", tiles: [], access: "free", reason: "weg", checked: false,
+      isShowcaseSource: false, exists: false, probe: { ok: false, message: "Adresse nicht gefunden (404)." } },
+  ];
+  let fail = true;
+  const c = {
+    actions: {
+      loadSources() {},
+      suggestWithClaude: async (input) => {
+        calls.push(["claude", input]);
+        if (fail) { fail = false; throw new Error("Das Limit des Claude-Abos ist erreicht."); }
+        return found;
+      },
+      adoptSources: async (payload) => { calls.push(["adopt", payload]); return null; },
+    },
+  };
+  const node = sourcesView.render({ sources: ready({ items: [] }) }, c);
+  node.querySelector("button[data-action=source-claude]").click();
+  assert.match(dialogHost.textContent, /Von Claude vorschlagen lassen/);
+  await submitDialog();
+  assert.match(dialogError().textContent, /Thema oder eine kurze Beschreibung/);
+  assert.equal(calls.length, 0);
+
+  dialogHost.querySelector("textarea").value = " Milchviehbetrieb mit Biogas ";
+  await submitDialog();
+  assert.match(dialogError().textContent, /Limit/);
+  assert.ok(dialogHost.querySelector("textarea"), "nach dem Fehler bleibt die Eingabe");
+
+  await submitDialog();
+  assert.deepEqual(calls[1], ["claude", { topic: "Milchviehbetrieb mit Biogas" }]);
+  assert.match(dialogHost.textContent, /2 Vorschläge · 1 angehakt/);
+  assert.match(dialogHost.textContent, /Adresse nicht gefunden \(404\)/);
+  assert.match(dialogHost.querySelector("button[type=submit]").textContent, /Auswahl übernehmen/);
+  assert.equal(dialogHost.open, true);
+  await submitDialog();
+  assert.deepEqual(calls[2], ["adopt", { items: [{ type: "FEED", value: "https://milch.example/feed", label: "Milch-Blog", isShowcaseSource: false }] }]);
+  dismissDialog();
+});
+
+test("Themen: eigenes Thema öffnet die Vorschläge von Claude mit dem Thema", async () => {
+  const { ctx: c } = interestCtx();
+  const calls = [];
+  c.actions.suggestWithClaude = async (input) => { calls.push(input); return []; };
+  const items = [{ id: 7, name: "Kartoffelroder", description: null, predefined: false, selected: true, weight: 1, area: null }];
+  const node = interestsView.render(interestState({ interests: ready({ items }) }), c);
+  node.querySelectorAll("button").find((b) => "data-interest-claude" in b.attributes).click();
+  assert.match(dialogHost.textContent, /Thema: „Kartoffelroder“/);
+  assert.equal(dialogHost.querySelector("textarea"), null);
+  await submitDialog();
+  assert.deepEqual(calls, [{ interestId: 7 }]);
+  assert.match(dialogHost.textContent, /keine neuen Quellen/);
+  dismissDialog();
+});
+
 test("Quellen: Laden, Fehler und leerer Zustand", () => {
   const c = { actions: { loadSources() {} } };
   assert.match(sourcesView.render({ sources: { status: "loading", data: null, error: null } }, c).textContent, /Lade Quellen/);
