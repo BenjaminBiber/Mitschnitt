@@ -5,7 +5,7 @@ import { createStore, idle, loadInto } from "./state.js";
 import { el, emptyState, loadingState, errorState } from "./ui.js";
 import { applyFinished, applyProgress } from "./run-status.js";
 import { withoutEpisode, withTopicRating } from "./episode-format.js";
-import { withInterest, withoutInterest } from "./interest-format.js";
+import { withAreaPriority, withInterest, withoutInterest } from "./interest-format.js";
 import { createPlayerCache } from "./player.js";
 import { confirmDialog, dismissDialog } from "./dialog.js";
 import { closeLightbox } from "./lightbox.js";
@@ -412,6 +412,17 @@ const actions = {
     } catch (error) {
       notify("error", `Thema nicht geändert: ${error.message}`);
       if (error.code === "NOT_FOUND") actions.loadInterests();
+    }
+  },
+
+  /** Setzt die Wichtigkeit eines Themenbereichs (LOW, NORMAL, HIGH). */
+  async setAreaPriority(area, priority) {
+    try {
+      const saved = await bridge.request("interests.setAreaPriority", { area: area.key, priority });
+      store.set((s) => ({ interests: { ...s.interests, data: withAreaPriority(s.interests.data, saved.area, saved.priority) } }));
+    } catch (error) {
+      notify("error", `Wichtigkeit nicht gespeichert: ${error.message}`);
+      actions.loadInterests();
     }
   },
 

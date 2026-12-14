@@ -29,6 +29,13 @@
     "freshnessDays": { "type": "integer", "minimum": 1, "maximum": 30, "default": 7 },
     "maxTopics": { "type": "integer", "minimum": 1, "maximum": 10, "default": 6 },
     "showcaseSlots": { "type": "integer", "minimum": 0, "maximum": 10, "default": 2 },
+    "areaPriorities": {
+      "type": "object",
+      "description": "Wichtigkeit je Themenbereich; fehlend = normal",
+      "propertyNames": { "enum": ["ki", "tech", "agrar"] },
+      "additionalProperties": { "enum": ["low", "normal", "high"] },
+      "default": {}
+    },
     "minScore": { "type": "integer", "minimum": 0, "maximum": 100, "default": 60 },
     "maxDialogueSeconds": { "type": "integer", "minimum": 60, "maximum": 1200, "default": 360 },
     "maxClosingSeconds": { "type": "integer", "minimum": 0, "maximum": 180, "default": 60 },

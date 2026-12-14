@@ -108,19 +108,21 @@ public sealed class SelectStep : IRunStep
         {
             var interestIds = ParseIds(c.InterestIds).ToList();
             var assignment = InterestWeights.InterestOf(interestIds, selectedWeights, deselected);
+            var areas = interestIds.Where(selectedAreas.ContainsKey).Select(id => selectedAreas[id]).Distinct(StringComparer.Ordinal).ToList();
             return new SelectableCandidate
             {
                 Id = c.Id,
                 Origin = c.Origin,
                 Score = c.Score ?? 0,
-                Weight = assignment.Weight,
+                Weight = assignment.Weight * AreaPriorities.FactorOf(areas, settings.AreaPriorities),
                 MainTopicId = assignment.MainTopicId,
                 FirstSeenAt = firstFindings[c.Id]?.FirstSeenAt ?? DateTimeOffset.MaxValue,
                 Kind = c.Kind,
-                Areas = interestIds.Where(selectedAreas.ContainsKey).Select(id => selectedAreas[id]).Distinct(StringComparer.Ordinal).ToList(),
+                Areas = areas,
             };
         });
-        var picked = Ranker.Select(selectable, settings.MaxTopics, settings.MinScore, budget, settings.ShowcaseSlots);
+        var picked = Ranker.Select(selectable, settings.MaxTopics, settings.MinScore, budget, settings.ShowcaseSlots,
+            area => AreaPriorities.Slots(AreaPriorities.Of(settings.AreaPriorities, area)));
 
         var kind = KindFor(picked.Count);
         var episode = new Episode

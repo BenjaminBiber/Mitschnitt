@@ -1,5 +1,7 @@
 using System.Text;
 using Mitschnitt.Core.Prompts;
+using Mitschnitt.Core.Selection;
+using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Storage.Repositories;
 
 namespace Mitschnitt.Core.Interests;
@@ -96,9 +98,10 @@ public static class TopicAreas
 
     /// <summary>
     /// Hörerprofil für die Prompts: je Bereich mit mindestens einem ausgewählten Thema der Blickwinkel und die gewählten
-    /// Themen; eigene Themen ohne Bereich stehen am Ende. Abgewählte Themen kommen nicht vor.
+    /// Themen; eigene Themen ohne Bereich stehen am Ende. Abgewählte Themen kommen nicht vor. Mit
+    /// <paramref name="priorities"/> stehen wichtige Bereiche zuerst und heißen Schwerpunkt, weniger wichtige zuletzt.
     /// </summary>
-    public static string Profile(IEnumerable<Interest> interests)
+    public static string Profile(IEnumerable<Interest> interests, IReadOnlyDictionary<string, AreaPriority>? priorities = null)
     {
         ArgumentNullException.ThrowIfNull(interests);
         var selected = interests.Where(i => i.Selected).ToList();
@@ -108,13 +111,13 @@ public static class TopicAreas
         }
 
         var text = new StringBuilder();
-        foreach (var area in All)
+        foreach (var area in All.OrderByDescending(a => AreaPriorities.Of(priorities, a.Key)))
         {
             var topics = selected.Where(i => Find(i.Area) == area).ToList();
             if (topics.Count > 0)
             {
-                text.Append("- Bereich ").Append(area.Name).Append(": ").Append(area.Audience)
-                    .Append(" Gewählte Themen: ").Append(Names(topics)).Append(".\n");
+                text.Append("- Bereich ").Append(area.Name).Append(Marker(AreaPriorities.Of(priorities, area.Key))).Append(": ")
+                    .Append(area.Audience).Append(" Gewählte Themen: ").Append(Names(topics)).Append(".\n");
             }
         }
 
@@ -126,6 +129,13 @@ public static class TopicAreas
 
         return text.ToString().TrimEnd('\n');
     }
+
+    private static string Marker(AreaPriority priority) => priority switch
+    {
+        AreaPriority.High => " (Schwerpunkt des Hörers)",
+        AreaPriority.Low => " (nur nebenbei)",
+        _ => string.Empty,
+    };
 
     private static string Names(IEnumerable<Interest> topics) => string.Join("; ", topics.Select(t =>
         string.IsNullOrWhiteSpace(t.Description) || t.Predefined

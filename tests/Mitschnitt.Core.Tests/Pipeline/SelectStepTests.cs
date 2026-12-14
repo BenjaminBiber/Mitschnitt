@@ -186,4 +186,29 @@ public sealed class SelectStepTests : TempDatabase
         Assert.Contains(ids[7], chosen);
         Assert.DoesNotContain(ids[6], chosen);
     }
+
+    [Fact]
+    public async Task ImportantAreaOutranksHigherScores()
+    {
+        _settings.Save(new AppSettings { MaxTopics = 3, ShowcaseSlots = 0, AreaPriorities = new() { ["agrar"] = AreaPriority.High } });
+        var interests = new InterestRepository(Database);
+        var ki = interests.Add(new Interest { Name = "Test-KI", Area = "ki", Selected = true });
+        var ki2 = interests.Add(new Interest { Name = "Test-KI 2", Area = "ki", Selected = true });
+        var agrar = interests.Add(new Interest { Name = "Test-Agrar", Area = "agrar", Selected = true });
+        _interestIds[0] = $"[{ki}]";
+        _toMerge.Add((CandidateOrigin.Auto, 90, CandidateKind.Tool));
+        _interestIds[1] = $"[{ki2}]";
+        _toMerge.Add((CandidateOrigin.Auto, 85, CandidateKind.Tool));
+        _interestIds[2] = $"[{agrar}]";
+        _toMerge.Add((CandidateOrigin.Auto, 66, CandidateKind.Other));
+        _interestIds[3] = $"[{agrar}]";
+        _toMerge.Add((CandidateOrigin.Auto, 64, CandidateKind.Other));
+
+        var (result, ids) = await RunAsync();
+
+        // Normal käme nur ein Agrar-Thema mit; wichtig heißt zwei Plätze, und das zweite KI-Thema (85) fällt heraus.
+        var episode = Episodes.GetByRun(result.RunId!.Value)!;
+        var chosen = EpisodeTopics.ListByEpisode(episode.Id).Select(t => t.CandidateId!.Value).ToHashSet();
+        Assert.Equal(new HashSet<long> { ids[0], ids[2], ids[3] }, chosen);
+    }
 }

@@ -797,8 +797,9 @@ test("Themen: Bereiche mit Kacheln, Quellenvorschlägen und Bereichswahl im Dial
   c.actions.adoptAreaSuggestions = (area) => calls.push(["suggest", area.key]);
   const areas = [
     { key: "ki", name: "KI", description: "Modelle und Agenten", suggestTotal: 21, suggestMissing: 0 },
-    { key: "agrar", name: "Landwirtschaft", description: "Hof und Feld", suggestTotal: 6, suggestMissing: 6 },
+    { key: "agrar", name: "Landwirtschaft", description: "Hof und Feld", priority: "HIGH", suggestTotal: 6, suggestMissing: 6 },
   ];
+  c.actions.setAreaPriority = (area, priority) => calls.push(["priority", area.key, priority]);
   const items = [
     { ...interestItems[0], area: "ki" }, { ...interestItems[1], area: "ki" },
     { id: 4, name: "Landtechnik", description: "Traktoren", predefined: true, selected: true, weight: 1, area: "agrar" },
@@ -818,6 +819,11 @@ test("Themen: Bereiche mit Kacheln, Quellenvorschlägen und Bereichswahl im Dial
   assert.match(agrarPack.textContent, /Alle Vorschläge für meine Themen übernehmen \(6\)/);
   agrarPack.click();
   assert.deepEqual(calls, [["suggest", "agrar"]]);
+  const pressed = (s) => s.querySelectorAll("button").filter((b) => b.attributes["aria-pressed"] === "true").map((b) => b.textContent);
+  assert.deepEqual(pressed(sections[0]), ["Normal"]);
+  assert.deepEqual(pressed(sections[1]), ["Wichtig"]);
+  sections[0].querySelectorAll("button").find((b) => b.attributes["data-value"] === "LOW").click();
+  assert.deepEqual(calls.at(-1), ["priority", "ki", "LOW"]);
   assert.match(node.querySelector("li").textContent, /Landwirtschaft/);
 
   node.querySelector("button[data-action=interest-add]").click();

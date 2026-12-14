@@ -43,6 +43,11 @@ public sealed partial class SettingsValidator
         }
 
         Range(errors, settings.MinScore, 0, 100, "Die Mindestpunktzahl");
+        foreach (var area in settings.AreaPriorities.Keys.Where(k => Interests.TopicAreas.Find(k) is null))
+        {
+            errors.Add($"Unbekannter Themenbereich „{area}“.");
+        }
+
         Range(errors, settings.MaxDialogueSeconds, 60, 1200, "Die Dialoglänge in Sekunden");
         Range(errors, settings.MaxClosingSeconds, 0, 180, "Die Abschlusslänge in Sekunden");
         Range(errors, settings.MaxEpisodeChars, 500, 20000, "Die Zeichenzahl der Folge");

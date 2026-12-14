@@ -64,6 +64,26 @@ export function withInterest(list, item) {
   return { ...list, items: exists ? items.map((entry) => (entry.id === item.id ? item : entry)) : [...items, item] };
 }
 
+/** Stufen der Wichtigkeit eines Themenbereichs (Bridge: LOW, NORMAL, HIGH). */
+export const AREA_PRIORITIES = [
+  { id: "LOW", label: "Weniger" },
+  { id: "NORMAL", label: "Normal" },
+  { id: "HIGH", label: "Wichtig" },
+];
+
+/** Erklärung einer Stufe für den Tooltip. */
+export function priorityHint(priority) {
+  if (priority === "HIGH") return "Wichtig: zwei feste Plätze je Folge, Themen ranken höher (× 1,4), Schwerpunkt im Hörerprofil.";
+  if (priority === "LOW") return "Weniger: kein fester Platz, Themen ranken niedriger (× 0,7) und kommen nur mit hoher Punktzahl in die Folge.";
+  return "Normal: ein fester Platz je Folge, sofern es ein passendes Thema mit Mindestpunktzahl gibt.";
+}
+
+/** Setzt die Wichtigkeit eines Bereichs in der Liste. */
+export function withAreaPriority(list, key, priority) {
+  if (!list || !Array.isArray(list.areas)) return list;
+  return { ...list, areas: list.areas.map((area) => (area.key === key ? { ...area, priority } : area)) };
+}
+
 /** Entfernt ein Thema aus der Liste. */
 export function withoutInterest(list, id) {
   if (!list || !Array.isArray(list.items)) return list;

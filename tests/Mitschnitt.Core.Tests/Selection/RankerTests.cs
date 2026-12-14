@@ -206,4 +206,21 @@ public sealed class RankerTests
         Assert.Equal([tip.Id, ki.Id, ki2.Id, showcase.Id],
             RunSlots([tip, showcase, ki, ki2, agrar, tech], maxTopics: 4, showcaseSlots: 1));
     }
+
+    [Fact]
+    public void Wichtiger_Bereich_bekommt_zwei_feste_Plaetze_unwichtiger_keinen()
+    {
+        var ki = InArea(95, "ki");
+        var ki2 = InArea(94, "ki");
+        var ki3 = InArea(93, "ki");
+        var agrar = InArea(70, "agrar");
+        var agrar2 = InArea(66, "agrar");
+        var tech = InArea(80, "tech");
+        var slots = new Dictionary<string, int> { ["agrar"] = 2, ["tech"] = 0, ["ki"] = 1 };
+
+        var picked = Ranker.Select([ki, ki2, ki3, agrar, agrar2, tech], 4, 60, 10000, 0, a => slots[a])
+            .Select(r => r.Id).ToArray();
+
+        Assert.Equal([ki.Id, ki2.Id, agrar.Id, agrar2.Id], picked);
+    }
 }

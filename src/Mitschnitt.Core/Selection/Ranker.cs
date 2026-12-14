@@ -16,13 +16,15 @@ public static class Ranker
         Math.Max(0, Math.Min(maxTopics, podcastChars / MinCharsPerTopic));
 
     /// <summary>
-    /// Tipps zuerst (nach Eingang), dann bis zu <paramref name="showcaseSlots"/> Showcases, dann je Themenbereich, der
-    /// noch fehlt, sein bester Kandidat, dann die übrigen nach <c>score × gewicht</c> ab <paramref name="minScore"/>;
-    /// höchstens zwei je Hauptthema, solange andere bleiben.
+    /// Tipps zuerst (nach Eingang), dann bis zu <paramref name="showcaseSlots"/> Showcases, dann je Themenbereich seine
+    /// festen Plätze (<paramref name="areaSlots"/>, ohne Angabe einer) mit seinen besten Kandidaten, dann die übrigen nach
+    /// <c>score × gewicht</c> ab <paramref name="minScore"/>; höchstens zwei je Hauptthema, solange andere bleiben.
     /// </summary>
     public static IReadOnlyList<SelectedTopic> Select(
-        IEnumerable<SelectableCandidate> candidates, int maxTopics, int minScore, int podcastChars, int showcaseSlots)
+        IEnumerable<SelectableCandidate> candidates, int maxTopics, int minScore, int podcastChars, int showcaseSlots,
+        Func<string, int>? areaSlots = null)
     {
+        var slotsOf = areaSlots ?? (_ => 1);
         var all = candidates.ToList();
         var limit = Limit(maxTopics, podcastChars);
 
@@ -36,7 +38,7 @@ public static class Ranker
         // Tipps werden zuletzt gestrichen: sie belegen die Plätze zuerst.
         var picked = tips.Take(limit).ToList();
         var perMain = new Dictionary<long, int>();
-        var coveredAreas = new HashSet<string>(StringComparer.Ordinal);
+        var perArea = new Dictionary<string, int>(StringComparer.Ordinal);
         void Count(SelectableCandidate c)
         {
             if (c.MainTopicId is { } main)
@@ -44,7 +46,10 @@ public static class Ranker
                 perMain[main] = perMain.GetValueOrDefault(main) + 1;
             }
 
-            coveredAreas.UnionWith(c.Areas);
+            foreach (var area in c.Areas)
+            {
+                perArea[area] = perArea.GetValueOrDefault(area) + 1;
+            }
         }
 
         bool MainFull(SelectableCandidate c) =>
@@ -59,7 +64,7 @@ public static class Ranker
             Count(c);
         }
 
-        // Ein Platz je Themenbereich: sonst verdrängt ein Bereich mit vielen gewählten Themen die anderen ganz.
+        // Feste Plätze je Themenbereich: sonst verdrängt ein Bereich mit vielen gewählten Themen die anderen ganz.
         // In Rangfolge, damit bei zu wenigen Plätzen der Bereich mit dem stärksten Kandidaten zum Zug kommt.
         foreach (var c in autos)
         {
@@ -68,7 +73,7 @@ public static class Ranker
                 break;
             }
 
-            if (!chosen.Contains(c.Id) && !MainFull(c) && c.Areas.Any(a => !coveredAreas.Contains(a)))
+            if (!chosen.Contains(c.Id) && !MainFull(c) && c.Areas.Any(a => perArea.GetValueOrDefault(a) < slotsOf(a)))
             {
                 chosen.Add(c.Id);
                 Count(c);

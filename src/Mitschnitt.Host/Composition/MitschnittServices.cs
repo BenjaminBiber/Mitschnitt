@@ -184,6 +184,7 @@ public static class MitschnittServices
         services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
         services.AddSingleton<IBridgeHandler, InterestsDeleteHandler>();
         services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
+        services.AddSingleton<IBridgeHandler, InterestsSetAreaPriorityHandler>();
         services.AddSingleton<IBridgeHandler, OnboardingStateHandler>();
         services.AddSingleton<IBridgeHandler, OnboardingCompleteHandler>();
         services.AddSingleton<IBridgeHandler, ClaudeProfilesHandler>();

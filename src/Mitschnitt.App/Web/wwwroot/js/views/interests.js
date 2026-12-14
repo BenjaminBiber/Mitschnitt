@@ -1,7 +1,10 @@
-// Themen: Kacheln je Themenbereich an/aus, Quellenvorschläge je Bereich übernehmen, Gewicht als Anzeige; eigene Themen anlegen und bearbeiten im Dialog, löschen in der Liste.
+// Themen: Kacheln je Themenbereich an/aus, Wichtigkeit je Bereich, Quellenvorschläge je Bereich übernehmen, Gewicht als Anzeige; eigene Themen anlegen und bearbeiten im Dialog, löschen in der Liste.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { dialogField, openDialog } from "../dialog.js";
-import { areaName, groupByArea, selectionLabel, splitInterests, suggestLabel, weightLabel } from "../interest-format.js";
+import { segment } from "../controls.js";
+import {
+  AREA_PRIORITIES, areaName, groupByArea, priorityHint, selectionLabel, splitInterests, suggestLabel, weightLabel,
+} from "../interest-format.js";
 import { openClaudeSuggestDialog } from "./claude-suggest.js";
 
 const NAME_MAX = 80;
@@ -27,7 +30,7 @@ export const interestsView = {
     const groups = groupByArea(list);
     const add = () => openInterestDialog(ctx, null, list);
     return el("div", { class: "interests" },
-      pageBar("Das Gewicht zeigt, wie stark ein Thema bei der Auswahl zählt; es ändert sich mit deinen 👍/👎 nach den Folgen.",
+      pageBar("Die Wichtigkeit eines Bereichs legst du fest; das Gewicht eines Themas ändert sich mit deinen 👍/👎 nach den Folgen.",
         [selectionLabel(list), `${own.length} ${own.length === 1 ? "eigenes" : "eigene"}`],
         el("button", { class: "button", type: "button", "data-action": "interest-add", onclick: add }, icon("add"), "Eigenes Thema")),
       groups.length > 0
@@ -51,7 +54,8 @@ function areaSection(group, ctx) {
     el("div", { class: "interest-area__head" },
       el("div", { class: "interest-area__text" },
         el("h3", {}, group.name, el("span", { class: "muted" }, ` · ${group.selected} von ${group.tiles.length}`)),
-        group.description ? el("p", { class: "muted" }, group.description) : null),
+        group.description ? el("p", { class: "muted" }, group.description) : null,
+        group.key ? priorityControl(group, ctx) : null),
       label === null ? null : el("button", {
         class: "button button--secondary", type: "button", disabled: complete, "data-area-suggest": group.key,
         title: complete ? "Alle vorgeschlagenen Quellen zu deinen Themen in diesem Bereich sind eingetragen."
@@ -61,6 +65,17 @@ function areaSection(group, ctx) {
     group.tiles.length > 0
       ? el("div", { class: "interest-tiles" }, group.tiles.map((item) => tile(item, ctx)))
       : el("p", { class: "muted" }, "Keine vorgegebenen Themen in diesem Bereich."));
+}
+
+/** Wichtigkeit des Bereichs: weniger, normal, wichtig. */
+function priorityControl(group, ctx) {
+  const value = group.priority ?? "NORMAL";
+  return el("div", { class: "interest-area__priority", "data-area-priority": group.key, title: priorityHint(value) },
+    el("span", { class: "muted" }, "Wichtigkeit"),
+    segment({
+      value, options: AREA_PRIORITIES, small: true, ariaLabel: `Wichtigkeit von ${group.name}`,
+      onChange: (priority) => ctx.actions.setAreaPriority(group, priority),
+    }));
 }
 
 /** Schalter an/aus; nach der Änderung bekommt er den Fokus zurück, weil die Ansicht neu gezeichnet wird. */

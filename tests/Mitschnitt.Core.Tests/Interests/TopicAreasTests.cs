@@ -1,3 +1,4 @@
+using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
@@ -45,6 +46,24 @@ public sealed class TopicAreasTests
         Assert.Contains("- Bereich Landwirtschaft: " + TopicAreas.Find("agrar")!.Audience, profile);
         Assert.Contains("Gewählte Themen: Landtechnik; Kartoffelroder (Gebrauchte &lt;Grimme>).", profile);
         Assert.EndsWith("- Weitere Themen des Hörers: Barrierefreiheit.", profile);
+    }
+
+    [Fact]
+    public void Profil_nennt_wichtige_Bereiche_zuerst_und_unwichtige_zuletzt()
+    {
+        Interest[] interests =
+        [
+            new() { Name = "Neue Modelle", Predefined = true, Area = "ki", Selected = true },
+            new() { Name = "Gadgets", Predefined = true, Area = "tech", Selected = true },
+            new() { Name = "Landtechnik", Predefined = true, Area = "agrar", Selected = true },
+        ];
+        var priorities = new Dictionary<string, AreaPriority> { ["agrar"] = AreaPriority.High, ["ki"] = AreaPriority.Low };
+
+        var lines = TopicAreas.Profile(interests, priorities).Split('\n');
+
+        Assert.StartsWith("- Bereich Landwirtschaft (Schwerpunkt des Hörers): ", lines[0]);
+        Assert.StartsWith("- Bereich Tech: ", lines[1]);
+        Assert.StartsWith("- Bereich KI (nur nebenbei): ", lines[2]);
     }
 
     [Fact]

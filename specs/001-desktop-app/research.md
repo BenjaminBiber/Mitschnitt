@@ -252,9 +252,13 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
     TOOL/MODEL/RESEARCH/ANNOUNCEMENT/SHOWCASE/OTHER; Themenzuordnung (auch abgewählte); Tipps werden
     nie verworfen.
   - **Auswahl**: Tipps zuerst; sonst `score × gewicht` ab `minScore` 60; `limit = min(maxTopics 6,
-    floor(podcastZeichen / 600))`; bis zu `showcaseSlots` 2 feste Showcase-Plätze; danach ein Platz je
-    Themenbereich (`TopicAreas`), der über ein gewähltes zugeordnetes Thema vertreten ist und noch keinen Platz hat –
-    in Rangfolge, Tipps und Showcases zählen mit; höchstens 2 Themen je Hauptthema. Gewicht = höchstes Gewicht der gewählten zugeordneten Themen, nur abgewählte → 0,5,
+    floor(podcastZeichen / 600))`; bis zu `showcaseSlots` 2 feste Showcase-Plätze; danach feste Plätze je
+    Themenbereich (`TopicAreas`), der über ein gewähltes zugeordnetes Thema vertreten ist – in Rangfolge, Tipps und
+    Showcases zählen mit; höchstens 2 Themen je Hauptthema. **Wichtigkeit je Bereich** (`areaPriorities`, in der
+    Themen-Ansicht): weniger → 0 feste Plätze und Faktor 0,7 auf `score × gewicht`, normal → 1 Platz und 1,0,
+    wichtig → 2 Plätze und 1,4 (ein Kandidat in mehreren Bereichen bekommt den höchsten Faktor); das Hörerprofil
+    nennt wichtige Bereiche zuerst als Schwerpunkt und weniger wichtige zuletzt („nur nebenbei“). Feste Stufen statt
+    freier Zahl: verständlich, und die Daumen-Gewichte je Thema bleiben die feine Stellschraube. Gewicht = höchstes Gewicht der gewählten zugeordneten Themen, nur abgewählte → 0,5,
     ohne Thema → 1,0; Daumen hoch +0,1, runter −0,15 auf alle zugeordneten Themen, begrenzt 0,2–2,0,
     geänderte Bewertung nimmt die alte Wirkung zurück. **Nachholen**: Nicht gewählte Kandidaten ab `minScore`,
     deren Fundstücke noch im Aktualitätsfenster liegen, gehen im nächsten Lauf erneut ins Vorsortieren (höchstens

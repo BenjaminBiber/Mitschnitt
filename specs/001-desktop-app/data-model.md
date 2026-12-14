@@ -212,7 +212,9 @@ aus, Schritt endgültig fehlgeschlagen).
 ## Einstellungen (`settings.json`, Schema-Version 1)
 
 `enabled` (Hauptschalter), `autostart`, `materialMode false` (Material-Ansicht der 3D-Kassette), `schedule {days[], time "06:00", leadMinutes 60}`,
-`freshnessDays 7`, `maxTopics 6`, `showcaseSlots 2`, `minScore 60`, `maxDialogueSeconds 360`,
+`freshnessDays 7`, `maxTopics 6`, `showcaseSlots 2`, `areaPriorities {}` (je Bereichsschlüssel `low`|`high`, fehlend =
+normal; setzt nur die Themen-Ansicht über `interests.setAreaPriority`, `settings.save` lässt es stehen), `minScore 60`,
+`maxDialogueSeconds 360`,
 `maxClosingSeconds 60`, `maxEpisodeChars 6200`, `models {prefilter "haiku", webSearch "sonnet",
 analyze "sonnet", suggest "sonnet", brief "sonnet", script "opus"}` (Auswahl selbst ist regelbasiert,
 das große Modell schreibt das Skript), `claude {profile

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  areaName, groupByArea, selectionLabel, splitInterests, suggestLabel, weightLabel, withInterest, withoutInterest,
+  areaName, groupByArea, priorityHint, selectionLabel, splitInterests, suggestLabel, weightLabel, withAreaPriority, withInterest, withoutInterest,
 } from "../wwwroot/js/interest-format.js";
 
 const list = {
@@ -83,4 +83,15 @@ test("areaName und suggestLabel", () => {
   assert.equal(suggestLabel({ suggestTotal: 6, suggestMissing: 2 }), "Fehlende Vorschläge übernehmen (2 neu)");
   assert.equal(suggestLabel({ suggestTotal: 6, suggestMissing: 0 }), "Vorschläge übernommen");
   assert.equal(suggestLabel({ suggestTotal: 0, suggestMissing: 0 }), null);
+});
+
+test("withAreaPriority setzt die Wichtigkeit eines Bereichs, priorityHint erklärt die Stufe", () => {
+  const list = { items: [], areas: [{ key: "ki", priority: "NORMAL" }, { key: "agrar", priority: "NORMAL" }] };
+  const next = withAreaPriority(list, "agrar", "HIGH");
+  assert.deepEqual(next.areas.map((a) => a.priority), ["NORMAL", "HIGH"]);
+  assert.equal(list.areas[1].priority, "NORMAL");
+  assert.equal(withAreaPriority(null, "ki", "LOW"), null);
+  assert.match(priorityHint("HIGH"), /zwei feste Plätze/);
+  assert.match(priorityHint("LOW"), /kein fester Platz/);
+  assert.match(priorityHint(undefined), /ein fester Platz/);
 });

@@ -33,6 +33,12 @@ public sealed record AppSettings
     /// <summary>Plätze für Projekt-Vorstellungen (0–10, höchstens <see cref="MaxTopics"/>).</summary>
     public int ShowcaseSlots { get; init; } = 2;
 
+    /// <summary>
+    /// Wichtigkeit je Themenbereich (Schlüssel aus <c>TopicAreas</c>); ohne Eintrag normal. Setzt nur
+    /// <c>interests.setAreaPriority</c>, <c>settings.save</c> lässt sie unverändert.
+    /// </summary>
+    public Dictionary<string, AreaPriority> AreaPriorities { get; init; } = [];
+
     /// <summary>Mindestpunktzahl (0–100).</summary>
     public int MinScore { get; init; } = 60;
 

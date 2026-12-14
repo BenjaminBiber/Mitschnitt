@@ -63,15 +63,44 @@ public sealed class SettingsEditor
 
         lock (_lock)
         {
-            // Den Telegram-Chat setzen nur telegram.connect und telegram.disconnect (TelegramService).
+            // Den Telegram-Chat setzen nur telegram.connect und telegram.disconnect (TelegramService), die Wichtigkeit
+            // der Bereiche nur SetAreaPriority (Themen-Ansicht).
             var stored = _store.Load();
             var saved = incoming with
             {
                 OnboardingCompleted = stored.OnboardingCompleted,
+                AreaPriorities = stored.AreaPriorities,
                 Telegram = incoming.Telegram with { ChatId = stored.Telegram.ChatId, ChatName = stored.Telegram.ChatName },
             };
             _store.Save(saved);
             return SettingsStore.ToJson(saved);
+        }
+    }
+
+    /// <summary>Setzt die Wichtigkeit eines Themenbereichs; normal entfernt den Eintrag.</summary>
+    /// <exception cref="BridgeException"><c>VALIDATION</c> bei unbekanntem Bereich.</exception>
+    public AreaPriority SetAreaPriority(string area, AreaPriority priority)
+    {
+        if (Interests.TopicAreas.Find(area) is null)
+        {
+            throw new BridgeException(BridgeErrorCodes.Validation, $"Unbekannter Themenbereich „{area}“.");
+        }
+
+        lock (_lock)
+        {
+            var stored = _store.Load();
+            var priorities = new Dictionary<string, AreaPriority>(stored.AreaPriorities, StringComparer.Ordinal);
+            if (priority == AreaPriority.Normal)
+            {
+                priorities.Remove(area);
+            }
+            else
+            {
+                priorities[area] = priority;
+            }
+
+            _store.Save(stored with { AreaPriorities = priorities });
+            return priority;
         }
     }
 

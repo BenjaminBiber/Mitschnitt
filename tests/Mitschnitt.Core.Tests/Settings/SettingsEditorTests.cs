@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Mitschnitt.Core.Bridge;
 using Mitschnitt.Core.Settings;
 
@@ -130,6 +131,33 @@ public sealed class SettingsEditorTests : IDisposable
         var settings = _store.Load();
         Assert.False(settings.Enabled);
         Assert.Equal(6, settings.MaxTopics);
+    }
+
+    [Fact]
+    public void SetAreaPriority_speichert_und_Save_laesst_die_Wichtigkeit_stehen()
+    {
+        _editor.SetAreaPriority("agrar", AreaPriority.High);
+        _editor.SetAreaPriority("ki", AreaPriority.Low);
+        Assert.Equal("high", _editor.Get()["areaPriorities"]!["agrar"]!.GetValue<string>());
+
+        var json = _editor.Get();
+        json["areaPriorities"] = new JsonObject { ["tech"] = "low" };
+        _editor.Save(Parse(json.ToJsonString()));
+
+        var stored = _store.Load().AreaPriorities;
+        Assert.Equal(AreaPriority.High, stored["agrar"]);
+        Assert.Equal(AreaPriority.Low, stored["ki"]);
+        Assert.False(stored.ContainsKey("tech"));
+
+        _editor.SetAreaPriority("agrar", AreaPriority.Normal);
+        Assert.False(_store.Load().AreaPriorities.ContainsKey("agrar"));
+    }
+
+    [Fact]
+    public void SetAreaPriority_lehnt_unbekannten_Bereich_ab()
+    {
+        var error = Assert.Throws<BridgeException>(() => _editor.SetAreaPriority("mode", AreaPriority.High));
+        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
     }
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();

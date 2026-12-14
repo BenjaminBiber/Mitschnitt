@@ -99,12 +99,13 @@ public sealed class PrefilterStep : IRunStep
         }
 
         Directory.CreateDirectory(_workingDirectory);
-        var model = _settings.Load().Models.Prefilter;
+        var settings = _settings.Load();
+        var model = settings.Models.Prefilter;
         var interests = _interests.List();
         var covered = _episodeTopics.ListCoveredSince(_time.GetUtcNow() - CoveredWindow);
         var background = new Dictionary<string, string>
         {
-            ["profile"] = TopicAreas.Profile(interests),
+            ["profile"] = TopicAreas.Profile(interests, settings.AreaPriorities),
             ["interests"] = InterestLines(interests),
             ["ratings"] = RatingLines(_ratings.ListRecent(RecentRatings)),
             ["covered"] = CoveredLines(covered),
