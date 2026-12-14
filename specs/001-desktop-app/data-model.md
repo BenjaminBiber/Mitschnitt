@@ -142,7 +142,9 @@ Das Limit wird beim Vormerken durchgesetzt (`Core/Usage/UsageLedger`).
 ### `episode_topics` – Themenbeitrag
 `episode_id`, `candidate_id`, `position`, `is_main`, `is_showcase`, `is_update` (mit
 `update_of_episode_id`), `is_tip`, `title`, `summary` (3–6 Sätze), `facts` (JSON `[{text, sourceUrl}]`,
-mind. 1, sonst Thema verworfen), `open_questions` (JSON), `links` (JSON `[{type, url, label}]`, ≤ 4,
+mind. 1, sonst Thema verworfen), `background` (JSON `[{question, answer, sourceUrl}]`, ≤ 4, belegter
+Hintergrund aus allgemeinen Quellen, getrennt von `facts` und `source_urls`; ältere Beiträge `[]`),
+`open_questions` (JSON, nur was weder Quellen noch Hintergrund klären), `links` (JSON `[{type, url, label}]`, ≤ 4,
 Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON, alle Fundstellen),
 `image_url?`, `suggestion?` (JSON `{projectId, projectName, area, idea, benefit}`).
 
