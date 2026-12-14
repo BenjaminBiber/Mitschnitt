@@ -7,7 +7,17 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
 ### Added
+
+- Telegram: Einen eigenen Bot verbinden und Folgen automatisch nach dem Lauf oder auf Wunsch zusenden lassen; eine
+  Anleitung in fünf Schritten führt durch die Einrichtung.
+- Kassette und Kassettenspieler als 3D-Modell: Deck, Schaustück und die Standbilder der Liste. Die Kassette fliegt
+  beim Einlegen, Auswerfen und Wechseln, ohne Klappe, Gehäuse oder eine zweite Kassette zu durchdringen.
+- Schalter „Material-Ansicht“: Statt der Tintenzeichnung zeigen Kassette und Spieler Werkstoffe mit Licht, Schatten,
+  Spiegelung und klaren Scheiben, gerundeten Kanten, versenkten Schrauben und fotografierten Oberflächen mit
+  Kratzern und Fingerabdrücken. Beim Einschalten füllt sich das Modell von unten wie mit einer Flüssigkeit.
 
 - Mitschnitt für macOS (Apple Silicon) mit der neuen Avalonia-Hülle `Mitschnitt.Desktop`: gleiche Oberfläche,
   Symbol in der Menüleiste, Schlüssel im Schlüsselbund, Autostart als LaunchAgent, ad hoc signiertes Bündel.
@@ -31,6 +41,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Changed
 
+- Einstellungen in drei Spalten mit Bereichen, Kurzfassungen und einer Speichern-Leiste.
 - Die Prompts für Vorfilter, Analyse und Skript nennen kein Fachgebiet mehr. Worum es in einer Folge geht, bestimmt
   das Hörerprofil aus den gewählten Bereichen und Themen.
 - Die App heißt jetzt „Mitschnitt“: Fenstertitel, Tray, Meldungen, Texte der Oberfläche, MP3-Dateiname
