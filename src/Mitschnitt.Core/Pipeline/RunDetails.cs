@@ -48,6 +48,7 @@ public sealed class RunDetails(
                     : null,
                 Status = DbValue.FromEnum(s.Status),
                 Error = s.Error,
+                Detail = SpeechChunkDetail.Describe(s.Step, s.ItemKey, s.Output),
                 Attempts = s.Attempts,
                 StartedAt = s.StartedAt,
                 FinishedAt = s.FinishedAt,

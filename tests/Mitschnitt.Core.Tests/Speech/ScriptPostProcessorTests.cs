@@ -18,6 +18,57 @@ public sealed class ScriptPostProcessorTests
     }
 
     [Fact]
+    public void RemovesRepeatedTurnsLiterallyAndNormalized()
+    {
+        var first = new DialogueTurn(DialogueSpeaker.A, "Anthropic hat Skills für alle Claude-Pläne freigeschaltet.");
+        var other = new DialogueTurn(DialogueSpeaker.B, "Und was genau steckt in so einem Skill drin, technisch gesehen?");
+        DialogueTurn[] dialogue =
+        [
+            first, other, first with { Speaker = DialogueSpeaker.B },
+            new(DialogueSpeaker.A, "[excited] anthropic hat Skills für alle Claude-Pläne freigeschaltet!"),
+        ];
+
+        var (kept, closing, removed) = ScriptPostProcessor.RemoveRepeats(dialogue, []);
+
+        Assert.Equal([first, other], kept);
+        Assert.Empty(closing);
+        Assert.Equal(2, removed);
+    }
+
+    [Fact]
+    public void RemovesClosingThatRepeatsDialogue()
+    {
+        var turn = new DialogueTurn(DialogueSpeaker.A, "Für dein Projekt lohnt sich ein Blick auf die neuen Skills.");
+        string[] closing = ["Für dein Projekt lohnt sich ein Blick auf die neuen Skills.", "Für Mitschnitt passt der neue Cache-Header gut."];
+
+        var result = ScriptPostProcessor.RemoveRepeats([turn], closing);
+
+        Assert.Equal([closing[1]], result.Closing);
+        Assert.Equal(1, result.Removed);
+    }
+
+    [Fact]
+    public void KeepsShortRepeats()
+    {
+        DialogueTurn[] dialogue = [new(DialogueSpeaker.A, "Genau."), new(DialogueSpeaker.B, "Genau."), new(DialogueSpeaker.A, "Ja.")];
+
+        Assert.Equal(dialogue, ScriptPostProcessor.RemoveRepeats(dialogue, []).Dialogue);
+    }
+
+    [Fact]
+    public void ProcessDropsRepeatedPassage()
+    {
+        var a = new DialogueTurn(DialogueSpeaker.B, "Skills sind jetzt für alle da, und das ändert einiges für Teams.");
+        var b = new DialogueTurn(DialogueSpeaker.A, "Ein Skill ist ein Ordner mit Anweisungen, Skripten und Beispielen.");
+        var draft = new ScriptDraft("T", "H", [a, b, a, b], []);
+
+        var script = ScriptPostProcessor.Process(draft, SpeechStyle.Neutral, 10_000, hasSuggestions: false);
+
+        Assert.Equal([a, b, Closing], script.Dialogue);
+        Assert.Equal(2, ScriptPostProcessor.CountRepeats(draft));
+    }
+
+    [Fact]
     public void TrimsAtSpeakerChangeAndAppendsClosing()
     {
         DialogueTurn[] turns = [Turn(DialogueSpeaker.A, 400), Turn(DialogueSpeaker.B, 400), Turn(DialogueSpeaker.A, 400)];

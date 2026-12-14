@@ -14,7 +14,7 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 /// Schritt 9 <c>SCRIPT</c> (contracts/pipeline-schritte.md): schreibt aus den analysierten Themen (Hauptthema zuerst)
 /// und den Vorschlägen das Dialogskript im Zeichenlimit aus <c>SELECT</c>. Ist der Dialog zu lang oder beginnt er
 /// falsch, folgt genau ein Korrekturaufruf (<c>script-fix</c>); danach bearbeitet <see cref="ScriptPostProcessor"/>
-/// nach. Titel, Hook und Skript-JSON <c>{dialogue, closing?}</c> landen in der Folge.
+/// nach und entfernt wiederholte Beiträge (Zahl als <c>repeats</c> in der Ausgabe). Titel, Hook und Skript-JSON <c>{dialogue, closing?}</c> landen in der Folge.
 /// </summary>
 public sealed class ScriptStep : IRunStep
 {
@@ -124,10 +124,11 @@ public sealed class ScriptStep : IRunStep
             draft = await CallAsync(context, settings.Models.Script, fix, cancellationToken).ConfigureAwait(false) ?? draft;
         }
 
+        var repeats = ScriptPostProcessor.CountRepeats(draft);
         var script = ScriptPostProcessor.Process(draft, style, maxChars, suggestions.Count > 0);
         _episodes.SetScript(episodeId!.Value, script.Title, script.Hook, Serialize(script));
         var chars = ScriptPostProcessor.Chars(script.Dialogue) + script.Closing.Sum(c => c.Length);
-        return StepResult.Done(JsonSerializer.Serialize(new { chars, turns = script.Dialogue.Count, closing = script.Closing.Count }));
+        return StepResult.Done(JsonSerializer.Serialize(new { chars, turns = script.Dialogue.Count, closing = script.Closing.Count, repeats }));
     }
 
     /// <summary>Sätze für den Korrekturaufruf: falscher Anfang und Überlänge; leer, wenn alles passt.</summary>

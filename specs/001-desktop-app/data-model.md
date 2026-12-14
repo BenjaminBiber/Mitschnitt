@@ -107,7 +107,7 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 |---|---|---|
 | run_id, step, item_key | | eindeutig; `item_key` `""` für ganze Schritte, sonst z. B. `source:12`, `topic:3`, `chunk:2` |
 | status | text | `PENDING` → `RUNNING` → `DONE` / `SKIPPED` / `FAILED`; `RUNNING` → `PAUSED` → `RUNNING` |
-| output | text? | JSON-Ergebnis (Wiederverwendung bei Fortsetzung) |
+| output | text? | JSON-Ergebnis (Wiederverwendung bei Fortsetzung); ein Schritt kann es vorher prüfen, `chunk:<n>` z. B. über die Prüfsumme `hash` des gesendeten Texts |
 | error | text? | verständliche Ursache |
 | attempts | int | |
 | started_at, finished_at | text? | |

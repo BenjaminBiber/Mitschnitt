@@ -192,6 +192,73 @@ public sealed class SpeechStepTests : TempDatabase, IDisposable
         Assert.NotNull(Episodes.Get(_episodeId)!.AudioFile);
     }
 
+    // Issue #6: Nach Unterbrechung und Fortsetzung steht jeder Abschnitt genau einmal und in Reihenfolge in der Folge,
+    // ohne die Kopf-Frames der Abschnitte.
+    [Fact]
+    public async Task ResumedEpisodeContainsEveryChunkExactlyOnce()
+    {
+        _voices.ElevenLabs.FillFromText = true;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        _voices.ElevenLabs.CancelOnCall = 3;
+        _voices.ElevenLabs.Cancellation = cancellation;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(cancellation.Token));
+        _voices.ElevenLabs.CancelOnCall = null;
+
+        var resumed = await Orchestrator().ResumeAsync(Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
+
+        Assert.Equal(RunStatus.Succeeded, resumed.FinalStatus);
+        var audio = File.ReadAllBytes(Path.Combine(Media, "episodes", $"{_episodeId}.mp3"));
+        var marks = audio.Chunk(Mp3Fixture.FrameLength).Select(f => (char)f[4]).ToArray();
+        Assert.Equal("bbaaDD", new string(marks));
+    }
+
+    [Fact]
+    public async Task RevoicesRememberedChunkWhenVoiceChangedBeforeResume()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        _voices.ElevenLabs.CancelOnCall = 2;
+        _voices.ElevenLabs.Cancellation = cancellation;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(cancellation.Token));
+        _voices.ElevenLabs.CancelOnCall = null;
+        _settings.Save(_settings.Load() with { Speech = _settings.Load().Speech with { VoiceA = "andere-stimme" } });
+
+        var resumed = await Orchestrator().ResumeAsync(Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
+
+        Assert.Equal(RunStatus.Partial, resumed.FinalStatus);
+        Assert.Equal(5, _voices.ElevenLabs.Chunks.Count);
+        Assert.Equal(_voices.ElevenLabs.Chunks[0], _voices.ElevenLabs.Chunks[2]);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, SpeechStep.RevoicedNoteFormat, 1), Notes(resumed.RunId!.Value));
+        Assert.Equal(2, Checkpoints.Get(resumed.RunId!.Value, PipelineSteps.Speech, "chunk:1")!.Attempts);
+    }
+
+    [Fact]
+    public async Task ChunkCheckpointRecordsHashCharsAndSeconds()
+    {
+        var result = await RunAsync();
+
+        using var output = JsonDocument.Parse(Checkpoints.Get(result.RunId!.Value, PipelineSteps.Speech, "chunk:1")!.Output!);
+        var root = output.RootElement;
+        Assert.Equal(16, root.GetProperty("hash").GetString()!.Length);
+        Assert.Equal(1500, root.GetProperty("chars").GetInt32());
+        Assert.Equal(0.1, root.GetProperty("seconds").GetDouble());
+        Assert.Equal("ELEVENLABS", root.GetProperty("voice").GetString());
+    }
+
+    [Fact]
+    public void ChunkHashFollowsSentTextAndVoice()
+    {
+        IReadOnlyList<DialogueTurn> chunk = [new(DialogueSpeaker.A, "Claude kann das.")];
+        var speech = new SpeechSettings();
+        var plain = SpeechStep.ChunkHash(AudioVoice.Elevenlabs, speech, chunk, PronunciationLexicon.Empty);
+
+        Assert.Equal(plain, SpeechStep.ChunkHash(AudioVoice.Elevenlabs, speech, [new(DialogueSpeaker.A, "Claude kann das.")], PronunciationLexicon.Empty));
+        Assert.NotEqual(plain, SpeechStep.ChunkHash(AudioVoice.Windows, speech, chunk, PronunciationLexicon.Empty));
+        Assert.NotEqual(plain, SpeechStep.ChunkHash(AudioVoice.Elevenlabs, speech with { VoiceB = "x" }, chunk, PronunciationLexicon.Empty));
+        Assert.NotEqual(plain, SpeechStep.ChunkHash(AudioVoice.Elevenlabs, speech, [new(DialogueSpeaker.B, "Claude kann das.")], PronunciationLexicon.Empty));
+        var lexicon = new PronunciationLexicon([new Pronunciation { Term = "Claude", Spoken = "Klohd", Enabled = true }]);
+        Assert.NotEqual(plain, SpeechStep.ChunkHash(AudioVoice.Elevenlabs, speech, chunk, lexicon));
+    }
+
     [Fact]
     public void TurnsAppendClosingAsSpeakerA()
     {
