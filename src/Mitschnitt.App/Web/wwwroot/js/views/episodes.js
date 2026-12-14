@@ -111,10 +111,10 @@ function load3d(view) {
       }
     }, { root: view.index, rootMargin: "400px" });
     watchRows(view);
-    onMaterialMode(() => { // Material-Ansicht gewechselt: die Standbilder der Reihen neu holen
+    onMaterialMode((on) => { // Material-Ansicht wechselt: die Standbilder der Reihen neu holen; beim Einschalten füllen sie sich wie das Deck von unten
       for (const [id, row] of view.rows) {
         row.shot = undefined;
-        dress(view, row, id);
+        dress(view, row, id, false, on);
       }
     });
     view.pane.addEventListener("scroll", () => tape3d.stage.refresh(), { passive: true });   // das Deck klappt beim Lesen zusammen
@@ -133,7 +133,7 @@ function watchRows(view) {
 }
 
 /** Legt das 3D-Standbild der Kassette mit ihrem Bandstand über die SVG-Kassette der Reihe; seen holt es sofort. */
-function dress(view, row, id, seen = false) {
+function dress(view, row, id, seen = false, pour = false) {
   if (!view.tape3d || !row) return;
   if (seen) row.seen = true;
   if (!row.seen) return;
@@ -145,7 +145,16 @@ function dress(view, row, id, seen = false) {
     row.tape.append(row.img);
     row.tape.classList.add("has-3d");
   }
-  row.img.src = view.tape3d.snapshot(row.info, p);
+  const url = view.tape3d.snapshot(row.info, p);
+  if (pour && row.img.getAttribute("src") && typeof row.img.animate === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // Das neue Bild liegt über dem alten und wird von unten nach oben aufgedeckt, im Takt mit dem Füllstand im Deck.
+    const over = el("img", { class: "k3", alt: "", draggable: "false", src: url });
+    row.tape.append(over);
+    const done = () => { row.img.src = url; over.remove(); };
+    over.animate([{ clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: view.tape3d.pourMs ?? 1700, easing: "cubic-bezier(.45,0,.55,1)" }).finished.then(done, done);
+    return;
+  }
+  row.img.src = url;
 }
 
 /** Was die Reihe zeigt: das 3D-Standbild, sonst die SVG-Kassette. */

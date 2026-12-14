@@ -26,8 +26,8 @@ export function setMaterialMode(on) {
 }
 
 const watchers = new Set();
-const redrawAll = () => { for (const redraw of watchers) redraw(); };
-/** Meldet, wenn die Material-Ansicht gewechselt hat: Wer Standbilder behält, holt sie dann neu. */
+const redrawAll = () => { for (const redraw of watchers) redraw(material); };
+/** Meldet, wenn die Material-Ansicht wechselt (redraw(an)): Wer Standbilder behält, holt sie dann neu. */
 export function onMaterialMode(redraw) {
   watchers.add(redraw);
 }

@@ -129,6 +129,11 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   Schraubenkreuze). Das Etikett ist ein Aufdruck in Archivo an den Stellen der Strichschrift (Bandnummer, Datum,
   Länge, Art der Folge). Abläufe und Bedienung sind dieselben. Gilt für Standbilder, Deck und Schaustück, nach dem
   Speichern ohne Neustart; die Seite bleibt Papier. Ohne WebGL 2 ändert der Schalter nichts.
+- Übergang in die Material-Ansicht (beim Start mit eingeschaltetem Schalter und beim Einschalten): Zuerst steht die
+  Zeichnung. Sind die Bilder der Werkstoffe geladen und war die Zeichnung einen Augenblick zu sehen, steigt das Material
+  in 1,7 s wie eingegossene Farbe von unten hoch: Unter einer welligen orangen Linie steht das Material, darüber die
+  Zeichnung. Deck, Schaustück und die Standbilder der Liste füllen sich gleichzeitig (die Standbilder mit gerader
+  Kante). Ausschalten läuft kurz rückwärts. `prefers-reduced-motion`: Wechsel ohne Bewegung.
 - Liste und Übersicht: Über jeder SVG-Kassette liegt ein Standbild des Modells mit Bandnummer, Datum und Bandstand; es
   entsteht erst, wenn die Reihe in Sicht kommt. Kein Anheben und keine orange Fläche beim Hover.
 - Deck: ein kleiner Kassettenspieler (Klappe mit Fenster, vier Tasten oben, Lautstärkerad, Kopfhörerbuchse), eine Bühne

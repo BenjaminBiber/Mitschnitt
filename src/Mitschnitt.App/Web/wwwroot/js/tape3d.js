@@ -16,15 +16,37 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 THREE.ColorManagement.enabled = false;       // flache Farben, genau wie im CSS
 
 /* Flächen sind reines Papier und dienen nur dazu, verdeckte Linien zu verdecken. */
-const fillMat = (color) => new THREE.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+/* Füllstand zwischen Zeichnung (0) und Material-Ansicht (1): Beim Einschalten steigt das Material wie eingegossene Farbe von unten
+   hoch. Unter einer welligen Linie im Bild steht das Material, darüber die Zeichnung; die Linie selbst ist orange. Alle Werkstoffe
+   und Linien fragen dieselbe Linie ab (fillEdge < 0: unterhalb), gerechnet im Bild, damit Bühne, Standbild und Schaustück gleich laufen. */
+const FILL = { value: 0 }, FILL_T = { value: 0 }, FILL_RES = { value: new THREE.Vector2(1, 1) };
+const FILL_GLSL = `uniform float uFill; uniform float uFillT; uniform vec2 uFillRes;
+float fillEdge() {
+  vec2 p = gl_FragCoord.xy / uFillRes;
+  float wave = 0.016 * sin( p.x * 21.0 + uFillT * 5.0 ) + 0.01 * sin( p.x * 47.0 - uFillT * 7.5 );
+  return p.y - ( uFill * 1.12 - 0.06 + wave );
+}
+`;
+const KEEP_REAL = "if ( uFill < 1.0 && fillEdge() > 0.0 ) discard;", KEEP_PAPER = "if ( uFill > 0.0 && fillEdge() <= 0.0 ) discard;";
+/** Baut die Abfrage des Füllstands in einen Werkstoff von three.js ein: keep lässt nur die eine Seite der Linie stehen. */
+function fillCut(shader, keep) {
+  shader.uniforms.uFill = FILL;
+  shader.uniforms.uFillT = FILL_T;
+  shader.uniforms.uFillRes = FILL_RES;
+  shader.fragmentShader = FILL_GLSL + shader.fragmentShader.replace("void main() {", "void main() {\n" + keep);
+}
+const paperOnly = (material) => { material.onBeforeCompile = (shader) => fillCut(shader, KEEP_PAPER); return material; };
+const realOnly = (material) => { material.onBeforeCompile = (shader) => fillCut(shader, KEEP_REAL); return material; };
+const fillMat = (color) => paperOnly(new THREE.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
 const M = { paper: fillMat(PAPER), orange: fillMat(ORANGE) };
 /* Material-Ansicht (Einstellung materialMode): Jeder Körper gibt es zweimal, als Papierfläche (PAPERS) und als beleuchteten
    Körper mit Farbe und Werkstoff (LITS); gezeigt wird je nach Schalter das eine oder das andere. Die Farbverwaltung von
    three.js bleibt für die flache Zeichnung aus; die beleuchteten Werkstoffe rechnen deshalb selbst linear (Farben werden beim
    Bauen umgerechnet) und wandeln ihr Ergebnis am Ende nach sRGB. So sehen Bühne und Standbild (Zwischenbild) gleich aus. */
-const SRGB_OUT = "gl_FragColor.rgb = mix(gl_FragColor.rgb * 12.92, 1.055 * pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), gl_FragColor.rgb));";
+const SRGB_OUT = "if ( uFill < 1.0 && fillEdge() > -0.013 ) gl_FragColor.rgb = vec3( 0.807, 0.089, 0.012 );" +   // die Linie des Füllstands, orange
+  "gl_FragColor.rgb = mix(gl_FragColor.rgb * 12.92, 1.055 * pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), gl_FragColor.rgb));";
 function encoded(material) {
-  material.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", SRGB_OUT); };
+  material.onBeforeCompile = (shader) => { fillCut(shader, KEEP_REAL); shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", SRGB_OUT); };
   return material;
 }
 const linear = (hex) => new THREE.Color(hex).convertSRGBToLinear();
@@ -43,6 +65,7 @@ const WEAR_BODY = `
 function solid(options, wear = null) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, envMapIntensity: 0.62, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options });
   m.onBeforeCompile = (shader) => {
+    fillCut(shader, KEEP_REAL);
     shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", SRGB_OUT);
     if (!wear) return;
     shader.uniforms.uScratch = { value: TEX.scratches ?? null };
@@ -122,7 +145,7 @@ function wearUv(pos) {
   return uv;
 }
 /* Klare Scheibe: lässt alles durch und legt nur ihre Spiegelung und ihre Spuren darüber (ohne Wandlung nach sRGB, sonst läge ein Schleier auf dem Bild). */
-const pane = (map, glow) => new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: glow, emissiveMap: map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+const pane = (map, glow) => realOnly(new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: glow, emissiveMap: map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 /** Bild einer Scheibe, hell auf Schwarz: zuerst base(ctx), nach dem Laden kommen Kratzer und Fingerabdrücke aus den Fotos dazu (Ausschnitt ab x, y). */
 function paneArt(width, height, x, y, base) {
   const c = document.createElement("canvas");
@@ -166,12 +189,13 @@ function contactShadow(width, depth) {
   fade.addColorStop(0, "rgba(0,0,0,.5)"); fade.addColorStop(0.55, "rgba(0,0,0,.22)"); fade.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, 128, 128);
-  return litOnly(new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })));
+  return litOnly(new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), realOnly(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }))));
 }
 const PAPERS = [], LITS = [], LAMPS = [], RELIT = [];   // RELIT: Teile, die beim Umschalten selbst etwas nachziehen
-let lit = false;
-const flatOnly = (node) => { node.visible = !lit; PAPERS.push(node); return node; };
-const litOnly = (node) => { node.visible = lit; LITS.push(node); return node; };
+let lit = false;                           // Ziel: Material-Ansicht an; der Füllstand FILL läuft dorthin
+const showPaper = () => FILL.value < 1, showReal = () => lit || FILL.value > 0;   // während des Übergangs steht beides da
+const flatOnly = (node) => { node.visible = showPaper(); PAPERS.push(node); return node; };
+const litOnly = (node) => { node.visible = showReal(); LITS.push(node); return node; };
 function tinted(geometry, hex) {
   const c = linear(hex), n = geometry.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
@@ -225,7 +249,7 @@ function lamps(x, y, z, span) {
   sun.shadow.normalBias = 0.12;
   sun.shadow.radius = 3;
   sun.castShadow = true;
-  sun.visible = sky.visible = lit;
+  sun.visible = sky.visible = showReal();
   LAMPS.push(sun, sky);
   return [sun, sun.target, sky];
 }
@@ -248,8 +272,8 @@ const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#b4b1aa", tape: "#4a3
 /* Linien: je Strecke ein Rechteck, im Bildraum quer zur Strecke aufgezogen. Die Breite ist in Millimetern am Modell angegeben,
    der Strich wird also mit der Kassette größer und kleiner; ein Standbild und der fliegende Körper sehen dadurch gleich aus. */
 const RES = { value: new THREE.Vector2(1, 1) }, PXR = { value: 1 };
-const lineMat = (width, color, depth) => new THREE.ShaderMaterial({
-  uniforms: { uRes: RES, uPx: PXR, uZ: depth, uW: { value: width }, uColor: { value: new THREE.Color(color) } }, side: THREE.DoubleSide,
+const lineMat = (width, color, depth, cut = false) => new THREE.ShaderMaterial({
+  uniforms: { uRes: RES, uPx: PXR, uZ: depth, uW: { value: width }, uColor: { value: new THREE.Color(color) }, uCut: { value: cut ? 1 : 0 }, uFill: FILL, uFillT: FILL_T, uFillRes: FILL_RES }, side: THREE.DoubleSide,
   vertexShader: `attribute vec3 iA; attribute vec3 iB; uniform vec2 uRes; uniform float uW; uniform float uPx; uniform float uZ;
     void main(){
       vec4 va = modelViewMatrix * vec4(iA, 1.0), vb = modelViewMatrix * vec4(iB, 1.0);
@@ -262,12 +286,12 @@ const lineMat = (width, color, depth) => new THREE.ShaderMaterial({
       float hw = max(0.5 * uW * uPx * size * projectionMatrix[1][1] * uRes.y * 0.5 / p.w, 0.3);
       p.xy += (n * position.y + dir * (position.x * 2.0 - 1.0)) * hw / (uRes * 0.5) * p.w;
       gl_Position = p; }`,
-  fragmentShader: "uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }",
+  fragmentShader: FILL_GLSL + "uniform vec3 uColor; uniform float uCut; void main(){ if ( uCut > 0.5 && uFill > 0.0 && fillEdge() <= 0.0 ) discard; gl_FragColor = vec4(uColor, 1.0); }",
 });
 /** Ein Satz Strichstärken. depth.value ist die Tiefe des Teils (1 = volle Dicke): Eine fliegende Kassette wird beim Abheben flachgedrückt. */
 function lineSet() {
-  const depth = { value: 1 };
-  return { depth, heavy: lineMat(0.62, INK, depth), mid: lineMat(0.4, INK, depth), fine: lineMat(0.26, INK, depth), orange: lineMat(0.62, ORANGE, depth), accent: lineMat(0.4, ORANGE, depth) };
+  const depth = { value: 1 }, make = (cut) => ({ heavy: lineMat(0.62, INK, depth, cut), mid: lineMat(0.4, INK, depth, cut), fine: lineMat(0.26, INK, depth, cut), orange: lineMat(0.62, ORANGE, depth, cut), accent: lineMat(0.4, ORANGE, depth, cut) });
+  return { depth, ...make(false), cut: make(true) };   // cut: Linien der Zeichnung, die unter dem Füllstand dem Material weichen
 }
 const LM = lineSet();
 const WEIGHTS = ["heavy", "mid", "fine", "orange", "accent"];
@@ -287,8 +311,10 @@ function fatLines(segments, material) {
 
 /** Baukasten: sammelt Körper und Linien eines starren Teils und macht daraus eine Papierfläche, einen beleuchteten Körper und je Strichstärke ein Linienbündel. */
 class Kit {
-  constructor(lm = LM) {
+  /** drawn: Auch die Aufdrucke dieses Teils gehören nur zur Zeichnung (Strichschrift des Etiketts). */
+  constructor(lm = LM, drawn = false) {
     this.lm = lm;
+    this.ink = drawn ? lm.cut : lm;
     this.pos = [];
     this.parts = {};
     this.cur = [1, 1, 1];
@@ -394,8 +420,8 @@ class Kit {
     }
     g.userData.edges = {};
     for (const w of WEIGHTS) {
-      if (this.seg[w].length) g.add(g.userData.lines[w] = fatLines(this.seg[w], this.lm[w]));
-      if (this.edge[w].length) g.add(g.userData.edges[w] = flatOnly(fatLines(this.edge[w], this.lm[w])));
+      if (this.seg[w].length) g.add(g.userData.lines[w] = fatLines(this.seg[w], this.ink[w]));
+      if (this.edge[w].length) g.add(g.userData.edges[w] = flatOnly(fatLines(this.edge[w], this.lm.cut[w])));
     }
     return g;
   }
@@ -567,7 +593,7 @@ function makeCassette(lm = LM) {
     const [cx, cy] = GEO[side], reel = new THREE.Group();
     reel.position.set(X(cx), Y(cy), 0);
     const pack = new THREE.Group();
-    pack.add(flatOnly(new THREE.Mesh(cyl(1, 7, 72), M.paper)), litMesh(tinted(cyl(1, 7, 72), TONE.tape), MAT.tape), flatOnly(fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.mid)));
+    pack.add(flatOnly(new THREE.Mesh(cyl(1, 7, 72), M.paper)), litMesh(tinted(cyl(1, 7, 72), TONE.tape), MAT.tape), flatOnly(fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.cut.mid)));
     const ringSegs = [];
     for (let i = 0; i < RINGS; i++) ringSegs.push(...circleSegs(0, 0, GEO.hub * S + (i + 1) * RING_STEP, 3.52, RING_N));
     const rings = fatLines(ringSegs, lm.fine), hub = makeHub(lm);
@@ -578,7 +604,7 @@ function makeCassette(lm = LM) {
   }
 
   let texts = null, shown = null;
-  const relit = () => { if (texts) texts.visible = !lit; };   // die Strichschrift weicht in der Material-Ansicht dem Aufdruck
+  const relit = () => { if (texts) texts.visible = showPaper(); };   // die Strichschrift weicht in der Material-Ansicht dem Aufdruck
   RELIT.push(relit);
   const reprint = () => { if (shown) { paintLabel(art, shown); print.needsUpdate = true; } };
   const dressLabel = () => { // Papier: Relief aus dem Foto, Aufdruck mit Papierbild neu
@@ -595,7 +621,7 @@ function makeCassette(lm = LM) {
     /** Beschriftung aus cassetteInfo(): { no, category, date, length, type }. */
     setInfo(info) {
       if (texts) dispose(texts);
-      texts = new Kit(lm)
+      texts = new Kit(lm, true)
         .text("A", X(50), Y(70), 36 * S, { w: "heavy", z: zt })
         .text("BAND NR.", X(320), Y(42), 9 * S, { align: "center", w: "fine", z: zt })
         .text(info.no, X(320), Y(84), 28 * S, { align: "center", w: "heavy", z: zt })
@@ -628,7 +654,7 @@ function makeCassette(lm = LM) {
         tape.scale.x = Math.hypot(x2 - x1, y2 - y1);
         tape.userData.fill.material = leader ? M.orange : M.paper;       // Vorspannband
         tape.userData.solid.material = leader ? LEADER : tape.userData.solid.userData.mats;
-        tape.userData.edges.fine.material = leader ? lm.orange : lm.fine;
+        tape.userData.edges.fine.material = leader ? lm.cut.orange : lm.cut.fine;
       }
     },
     setSpin(aL, aR) {
@@ -782,6 +808,7 @@ const SHOT_KEYS = ["yaw", "pitch", "zoom", "x", "y"];
 const SNAP_W = 960, SNAP_H = 600, SNAP_MM = 101.2;                // Standbild: Breite in Pixeln und in Millimetern
 const SHOW_FOV = 11, SHOW_PAD = 1.2, SHOW_YAW = 0.42, SHOW_PITCH = 0.3;   // Schaustück: Brennweite, Rand um das Standbild, größte Neigung
 const RISE_IN = RISE + 30;                                        // so hoch über dem Schachtboden kommt die Kassette beim Einlegen an: frei über Klappe und Tasten
+const POUR_MS = 1700;                                             // so lange steigt das Material beim Einschalten hoch
 const LIST_Z = 60;                                                // Abstand der Listen-Ebene vor der Front des Spielers
 const LANE = 70;                                                  // so viel näher zur Kamera fliegt die neue Kassette beim Wechsel
 const FLAT = 0.05;                                                // Dicke der Kassette beim Abheben und Landen in der Liste
@@ -828,10 +855,16 @@ export function createTape3d() {
     snapTape.setInfo(info);
     snapTape.setTape(p);
     RES.value.set(SNAP_W, SNAP_H);
+    FILL_RES.value.set(SNAP_W, SNAP_H);
     PXR.value = 1;
+    const level = FILL.value;                 // ein Standbild ist immer ganz Zeichnung oder ganz Material, auch mitten im Übergang
+    FILL.value = lit ? 1 : 0;
+    relight();
     renderer.setRenderTarget(target);
     renderer.clear();
     renderer.render(snapScene, snapCamera);
+    FILL.value = level;
+    relight();
     renderer.readRenderTargetPixels(target, 0, 0, SNAP_W, SNAP_H, pixels);
     renderer.setRenderTarget(null);
     const image = flatCtx.createImageData(SNAP_W, SNAP_H), out = image.data, row = SNAP_W * 4;
@@ -900,6 +933,7 @@ export function createTape3d() {
     fit = Math.max(106 / 2 / tan, 140 / 2 / (tan * camera.aspect));
     aim(view);
     renderer.getDrawingBufferSize(RES.value);
+    FILL_RES.value.copy(RES.value);
     PXR.value = boost;
   }
 
@@ -1283,6 +1317,7 @@ export function createTape3d() {
       model.group.rotation.set(-at.y * SHOW_PITCH, at.x * SHOW_YAW, -at.x * at.y * 0.04);
       const keepPx = PXR.value, keepRes = RES.value.clone();   // die Bühne teilt sich diese Werte mit dem Schaustück
       gl.getDrawingBufferSize(RES.value);
+      FILL_RES.value.copy(RES.value);
       PXR.value = 1;
       gl.render(room, eye);
       RES.value.copy(keepRes);
@@ -1333,34 +1368,59 @@ export function createTape3d() {
     return show;
   }
 
-  /** Zieht Flächen, Licht und Spiegelung dem Schalter nach; die Umgebung entsteht erst, wenn sie gebraucht wird. */
+  /** Zieht Flächen, Licht und Spiegelung dem Füllstand nach; die Umgebung entsteht erst, wenn sie gebraucht wird. */
   function relight() {
-    for (const node of PAPERS) node.visible = !lit;
-    for (const node of LITS) node.visible = lit;
-    for (const lamp of LAMPS) lamp.visible = lit;
+    const paper = showPaper(), real = showReal();
+    for (const node of PAPERS) node.visible = paper;
+    for (const node of LITS) node.visible = real;
+    for (const lamp of LAMPS) lamp.visible = real;
     for (const run of RELIT) run();
-    if (!lit) return;
+    if (!real) return;
     for (const [gl, room] of rooms) {
       if (!envs.has(gl)) envs.set(gl, surroundings(gl));
       room.environment = envs.get(gl);
     }
   }
 
+  /** Lässt den Füllstand in ms Millisekunden auf level laufen und zeichnet Bühne und Schaustück dabei mit. */
+  let pouring = 0;
+  function pour(level, ms) {
+    cancelAnimationFrame(pouring);
+    const from = FILL.value, t0 = performance.now();
+    const paint = () => {
+      relight();
+      if (canvas.isConnected) draw();
+      show?.redraw();
+    };
+    if (calm() || ms <= 0 || from === level) {
+      FILL.value = level;
+      paint();
+      return;
+    }
+    const step = (now) => {
+      const t = clamp((now - t0) / ms, 0, 1);
+      FILL.value = from + (level - from) * t * t * (3 - 2 * t);
+      FILL_T.value = now / 1000;
+      paint();
+      if (t < 1) pouring = requestAnimationFrame(step);
+    };
+    pouring = requestAnimationFrame(step);
+  }
+
   /**
    * Material-Ansicht an oder aus: Körper mit Farbe, Licht, Schatten, Spiegelung und fotografierten Werkstoffen statt Papier. Gilt für
-   * Standbilder, Deck und Schaustück. Eingeschaltet wird erst, wenn die Bilder geladen sind; das Versprechen meldet, wann es so weit ist.
+   * Standbilder, Deck und Schaustück. Eingeschaltet wird erst, wenn die Bilder geladen sind und die Zeichnung einen Augenblick zu sehen
+   * war; dann steigt das Material von unten hoch (POUR_MS). Das Versprechen meldet den Beginn.
    */
   let wanted = false;
   async function setMaterial(on) {
     wanted = Boolean(on);
-    if (wanted) await loadTextures();
+    if (wanted) await Promise.all([loadTextures(), new Promise((done) => setTimeout(done, 600))]);
     if (wanted !== Boolean(on) || wanted === lit) return;
     lit = wanted;
-    relight();
     shots.clear();
-    show?.redraw();
-    wake();
+    pour(lit ? 1 : 0, lit ? POUR_MS : 450);
   }
 
-  return { snapshot, stage, showpiece, setMaterial };
+  return { snapshot, stage, showpiece, setMaterial, pourMs: POUR_MS };
 }
