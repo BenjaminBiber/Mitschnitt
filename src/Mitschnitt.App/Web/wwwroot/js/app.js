@@ -214,6 +214,12 @@ const actions = {
     }
   },
 
+  /**
+   * Lässt Claude Quellen zu { topic } oder { interestId } vorschlagen; die App prüft sie, legt aber nichts an. Gibt die
+   * Vorschläge zurück und wirft bei Ablehnung. Der Aufruf kann Minuten dauern.
+   */
+  suggestWithClaude: async (input) => (await bridge.request("sources.suggestWithClaude", input, { timeoutMs: 6 * 60 * 1000 })).items ?? [],
+
   /** Quellenvorschläge aus dem Themenkatalog für die gewählten Themen. */
   loadSuggestions: () => loadInto(store, "sourceSuggestions", () => bridge.request("sources.suggestions")),
 

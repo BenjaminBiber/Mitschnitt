@@ -170,7 +170,7 @@ Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON,
 ### `pronunciations` – Aussprache
 `term` (eindeutig, Groß-/Kleinschreibung beachtet), `spoken`, `enabled`.
 
-### `source_blocks` – Sperre (Migration `0004`, spec.md › FR-058)
+### `source_blocks` – Sperre (Migration `0004`, spec.md › FR-059)
 | Feld | Typ | Regeln |
 |---|---|---|
 | id | int | |
@@ -183,7 +183,7 @@ Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON,
   `github.com/<o>`). Eine Quelle ist gesperrt über ihr Konto (Reddit, X-Account), die Domain ihrer Adresse (Feed,
   Seitenbeobachtung) oder die Domain ihres Dienstes (`reddit.com`, `x.com`/`twitter.com`, `github.com`, `youtube.com`,
   `news.ycombinator.com`). Ein Fundstück ist gesperrt über seine `url`, seine Quelle, bei X den Absender, bei der
-  GitHub-Suche den Owner und bei Reddit und X die Links im `text`. Kurzlinks werden nicht aufgelöst (research.md › R18).
+  GitHub-Suche den Owner und bei Reddit und X die Links im `text`. Kurzlinks werden nicht aufgelöst (research.md › R19).
 
 ## Zustandsübergänge
 

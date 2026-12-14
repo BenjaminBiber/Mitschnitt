@@ -18,7 +18,7 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 /// Zusammenfassung, belegte Aussagen, belegter Hintergrund, offene Fragen, Links und Vorschaubild (sonst über <see cref="IPreviewImageResolver"/>). Ein Thema mit <c>usable:false</c>,
 /// ohne belegte Aussage oder mit fehlgeschlagenem Aufruf wird <c>DROPPED</c> (Tipp: <c>REJECTED</c> mit Grund) und
 /// aus der Folge genommen; bleibt keines übrig, endet der Schritt mit <see cref="StepResult.Nothing"/>.
-/// Sperrliste (spec.md › FR-058): Gesperrte Fundstellen gehen nicht in den Prompt, gesperrte Domains darf der Aufruf
+/// Sperrliste (spec.md › FR-059): Gesperrte Fundstellen gehen nicht in den Prompt, gesperrte Domains darf der Aufruf
 /// nicht abrufen, und Belege, Links und Vorschaubild gesperrter Quellen werden nach dem Aufruf aussortiert; bleibt kein
 /// Beleg, wird das Thema verworfen.
 /// </summary>

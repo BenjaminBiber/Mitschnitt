@@ -7,7 +7,7 @@ namespace Mitschnitt.Core.Sources;
 /// <summary>
 /// Quellen für die Oberfläche: Liste mit letztem Abruf, Fehler und Abrufweg, Anlegen und Ändern mit Prüfung je Typ,
 /// Ein-/Ausschalten und Löschen, private Feeds (<see cref="PrivateFeed"/>) mit Adresse im Schlüsselspeicher. Gesperrtes
-/// (<paramref name="blocks"/>, spec.md › FR-058) wird markiert, nicht gesammelt übernommen und beim Anlegen mit
+/// (<paramref name="blocks"/>, spec.md › FR-059) wird markiert, nicht gesammelt übernommen und beim Anlegen mit
 /// <c>BLOCKED</c> abgewiesen, außer die Eingabe hebt die Sperre auf.
 /// Fehler sind <see cref="BridgeException"/> (VALIDATION, NOT_FOUND, CONFLICT, BLOCKED).
 /// </summary>

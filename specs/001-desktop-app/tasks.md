@@ -194,14 +194,15 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 - [x] T057 Keine Startquellen; Themenkatalog `Interests/source-catalog.json` mit `SourceCatalogData` (Prüfung beim Laden), `SourceSuggestions`, `SourceKey`, `ISourceSuggestionFilter`, `SourceCatalog.AddMany`; Bridge `sources.suggestions`/`sources.addMany` statt `sources.addPack`; Ersteinrichtung „Quellen wählen“, Dialog „Vorschläge für meine Themen“, Themen-Knopf „Alle Vorschläge übernehmen“; FR-056, R16, V21; mit Tests
 - [x] T058 Private Feeds für bezahlte Newsletter: `PrivateFeed` (Verweis `privat:<id>`, Geheimnis `feed:<id>`, `Redact`), `SourceProbe`, `SourceCatalog.AddPrivateFeedAsync`/`ReplacePrivateFeedAsync`, `FeedSource` löst den Verweis auf; Bridge `sources.addPrivateFeed`/`sources.replacePrivateFeed`; Dialog „Privater Feed“; FR-057, R17, V22; mit Tests
+- [x] T059 Quellenvorschläge von Claude: Prompt `source-suggest.md` und Schema, `SourceSuggestionService` (nur `WebSearch,WebFetch`, Prüfung und Filter danach, nichts anlegen), Bridge `sources.suggestWithClaude`, Dialog „Von Claude vorschlagen lassen“ in Quellen und bei eigenen Themen; FR-058, R18, V23; mit Tests
 
 ## Phase 12: Sperrliste für Quellen (Issue #4)
 
-- [x] T059 Spezifikation FR-058, R18, Datenmodell `source_blocks`, Verträge und V24 um die Sperrliste ergänzen
-- [x] T060 [P] Migration `0004_source_blocks.sql`, `SourceBlockRepository`, `SourceBlockNormalizer`, `SourceBlocklist`, `SourceBlockCatalog` in `src/Mitschnitt.Core/` mit Tests
-- [x] T061 Sperrliste in `COLLECT_*`, `MERGE` (Tipps `REJECTED`), `PREFILTER` und `ANALYZE` (Prompt `analyze` v4, mit Hintergrund aus Issue #5 v5, `--disallowedTools`, Belege aussortieren) mit Tests
-- [x] T062 `SourceCatalog` (Pakete bzw. `AddMany`, Vorschlagsfilter `BlockedSourceSuggestions`, `BLOCKED`, `unblock`, `blocked`) und Bridge-Handler `blocks.*` mit Tests
-- [x] T063 Sperrliste in den Quellen (ansehen, hinzufügen, aufheben, „Sperren“ an der Kachel), „Quelle sperren“ am Thema einer Folge, `blocklist-format.js` mit `node --test`
+- [x] T060 Spezifikation FR-059, R19, Datenmodell `source_blocks`, Verträge und V25 um die Sperrliste ergänzen
+- [x] T061 [P] Migration `0004_source_blocks.sql`, `SourceBlockRepository`, `SourceBlockNormalizer`, `SourceBlocklist`, `SourceBlockCatalog` in `src/Mitschnitt.Core/` mit Tests
+- [x] T062 Sperrliste in `COLLECT_*`, `MERGE` (Tipps `REJECTED`), `PREFILTER` und `ANALYZE` (Prompt `analyze` v4, mit Hintergrund aus Issue #5 v5, `--disallowedTools`, Belege aussortieren) mit Tests
+- [x] T063 `SourceCatalog` (Pakete bzw. `AddMany`, Vorschlagsfilter `BlockedSourceSuggestions`, `BLOCKED`, `unblock`, `blocked`) und Bridge-Handler `blocks.*` mit Tests
+- [x] T064 Sperrliste in den Quellen (ansehen, hinzufügen, aufheben, „Sperren“ an der Kachel), „Quelle sperren“ am Thema einer Folge, `blocklist-format.js` mit `node --test`
 
 ---
 

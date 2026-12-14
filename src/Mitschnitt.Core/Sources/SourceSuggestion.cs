@@ -1,6 +1,9 @@
 namespace Mitschnitt.Core.Sources;
 
-/// <summary>Ein Quellenvorschlag für die Oberfläche (<c>sources.suggestions</c>); Typ und Zugang als Text.</summary>
+/// <summary>
+/// Ein Quellenvorschlag für die Oberfläche (<c>sources.suggestions</c>, <c>sources.suggestWithClaude</c>); Typ und Zugang
+/// als Text.
+/// </summary>
 public sealed record SourceSuggestion
 {
     /// <summary>Typ, z. B. <c>FEED</c>.</summary>
@@ -32,4 +35,7 @@ public sealed record SourceSuggestion
 
     /// <summary>Die Quelle ist schon eingetragen.</summary>
     public required bool Exists { get; init; }
+
+    /// <summary>Nur bei Vorschlägen von Claude: Ergebnis der Prüfung durch die App (<see cref="ISourceProbe"/>).</summary>
+    public ProbeResult? Probe { get; init; }
 }

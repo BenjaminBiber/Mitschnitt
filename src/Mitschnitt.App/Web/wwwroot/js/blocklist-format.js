@@ -1,4 +1,4 @@
-// Reine Logik für die Sperrliste (spec.md › FR-058): Arten, Anzeige, Vorprüfung der Eingabe und Vorschläge zum Sperren
+// Reine Logik für die Sperrliste (spec.md › FR-059): Arten, Anzeige, Vorprüfung der Eingabe und Vorschläge zum Sperren
 // aus den Adressen eines Themas. Die Normalisierung spiegelt SourceBlockNormalizer in Mitschnitt.Core nur grob;
 // maßgeblich bleibt die App.
 

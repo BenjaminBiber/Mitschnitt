@@ -9,7 +9,7 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 /// Schritt 4 <c>MERGE</c> (contracts/pipeline-schritte.md): übernimmt offene Tipps als Fundstücke (<see cref="FetchPath.Tip"/>)
 /// und führt alle noch nicht zugeordneten Fundstücke seit <see cref="Run.CollectSince"/> über <see cref="CandidateMerger"/>
 /// zu Kandidaten zusammen. Hat keine aktive Quelle etwas geliefert und gibt es keinen offenen Tipp, scheitert der Lauf.
-/// Sperrliste (spec.md › FR-058): Gesperrte Fundstücke bleiben unzugeordnet, Tipps mit gesperrter Adresse werden
+/// Sperrliste (spec.md › FR-059): Gesperrte Fundstücke bleiben unzugeordnet, Tipps mit gesperrter Adresse werden
 /// <c>REJECTED</c>, und Kandidaten, deren Fundstücke alle gesperrt sind, fallen aus der Liste.
 /// Ergebnis: <c>{"candidates":[…],"tips":n,"blocked":n}</c> mit den berührten Kandidaten.
 /// </summary>

@@ -33,7 +33,7 @@ public static class SourceItems
         $"Quelle „{Label(source)}“ übersprungen: {SourceBlocklist.Display(block)} ist gesperrt.";
 
     /// <summary>
-    /// Lässt gesperrte Quellen weg (Sperrliste, spec.md › FR-058); je übersprungene Quelle ein Hinweis, wenn
+    /// Lässt gesperrte Quellen weg (Sperrliste, spec.md › FR-059); je übersprungene Quelle ein Hinweis, wenn
     /// <paramref name="context"/> gesetzt ist.
     /// </summary>
     public static List<Source> WithoutBlocked(IEnumerable<Source> targets, SourceBlocklist blocklist, RunStepContext? context)

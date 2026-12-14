@@ -4,7 +4,7 @@ using Mitschnitt.Core.Storage.Repositories;
 namespace Mitschnitt.Core.Sources;
 
 /// <summary>
-/// Unveränderlicher Schnappschuss der Sperrliste (spec.md › FR-058). Eine gesperrte Domain trifft sich selbst und alle
+/// Unveränderlicher Schnappschuss der Sperrliste (spec.md › FR-059). Eine gesperrte Domain trifft sich selbst und alle
 /// Unterdomains (<c>beispiel.de</c> trifft <c>news.beispiel.de</c>, nicht <c>xbeispiel.de</c>); Konten werden auch aus
 /// Adressen gelesen (<c>reddit.com/r/&lt;s&gt;</c>, <c>x.com/&lt;h&gt;</c>, <c>github.com/&lt;o&gt;</c>). Kurzlinks werden
 /// nicht aufgelöst. Einstieg für Sammeln, Analyse, Quellen-Pakete, Katalog und Vorschläge.

@@ -362,7 +362,23 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   aber eine Mail-Bibliothek (z. B. MailKit), Zugangsdaten und eigene Oberfläche – als Folge-Issue vorgesehen.
   Anmeldung an Webseiten (Cookie/Login für Bezahlschranken): aufwendig und rechtlich heikel, ausgeklammert.
 
-## R18 – Sperrliste für Quellen (Issue #4)
+## R18 – Quellenvorschläge von Claude
+
+- **Decision**: Zu eigenen Themen, Kacheln oder einer Selbstbeschreibung schlägt Claude Quellen vor
+  (`SourceSuggestionService`, contracts/claude-aufruf.md › Quellenvorschläge). Claude darf dafür im Netz suchen und
+  Seiten abrufen (`WebSearch,WebFetch`, wie beim Sammeln über die Websuche und beim Analysieren); Bash, Write und Edit
+  bleiben verboten. Das Ergebnis kommt über ein JSON-Schema. Thema und bekannte Quellen sind Daten in `<quelle>`-Blöcken.
+  Danach prüft die App selbst: Format je Typ, Dubletten gegen vorhandene Quellen und Katalog, Sperrliste, Erreichbarkeit
+  von Feeds und Seiten (`SourceProbe`, höchstens 4 gleichzeitig). Angelegt wird erst nach Bestätigung über
+  `sources.addMany`. Modell ist `models.webSearch` (keine neue Einstellung). Ist Claude durch einen Lauf oder Steckbrief
+  belegt, lehnt der Dienst ab, statt minutenlang zu warten.
+- **Rationale**: Ohne Netz schlägt ein Sprachmodell veraltete oder erfundene Adressen vor; mit Websuche findet es
+  aktuelle, vor allem regionale Fachquellen, die der Katalog nicht kennt. Die Prüfung durch die App fängt trotzdem
+  falsche Adressen ab, und die Bestätigung hält den Nutzer in der Hand.
+- **Alternatives considered**: Nur aus eigenem Wissen (`--tools ""`): billiger, aber deutlich mehr tote oder erfundene
+  Adressen. Vorschläge automatisch anlegen: widerspricht „Vorschläge sind Daten“.
+
+## R19 – Sperrliste für Quellen (Issue #4)
 
 - **Decision**: Eine globale Sperrliste `source_blocks` (Domain samt Unterdomains, X-Konto, Subreddit,
   GitHub-Nutzer/-Organisation). Geprüft wird im Code (`SourceBlocklist`): Sammelschritte fragen gesperrte Quellen nicht

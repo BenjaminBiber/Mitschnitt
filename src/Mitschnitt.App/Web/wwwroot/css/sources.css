@@ -41,7 +41,7 @@
 .source-tile__delete,.source-tile__key,.source-tile__block{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
 .source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible,.source-tile:hover .source-tile__key,.source-tile__key:focus-visible,
 .source-tile:hover .source-tile__block,.source-tile__block:focus-visible{opacity:1}
-/* gesperrt: durchgestrichener Name, orange Schraffur links (Sperrliste, spec.md › FR-058) */
+/* gesperrt: durchgestrichener Name, orange Schraffur links (Sperrliste, spec.md › FR-059) */
 .source-tile.is-blocked{box-shadow:inset 5px 0 0 var(--orange);padding-left:16px}
 .source-tile.is-blocked .source-tile__name strong{text-decoration:line-through;text-decoration-thickness:2px}
 

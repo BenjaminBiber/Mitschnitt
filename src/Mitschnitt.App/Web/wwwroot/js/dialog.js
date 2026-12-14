@@ -5,6 +5,9 @@ import { el, icon } from "./ui.js";
 import { enhance } from "./motion.js";
 
 const CLOSE_MS = 220;
+
+/** Rückgabe von onSubmit für mehrstufige Dialoge: weder Fehler zeigen noch schließen (der Dialog hat sich selbst umgebaut). */
+export const KEEP_OPEN = Symbol("keep-open");
 const wired = new WeakSet();
 let current = null; // { host, opener, returnFocus, timer, onEnd, closing }
 
@@ -17,7 +20,7 @@ export function dialogField(id, label, control, hint) {
 
 /**
  * Öffnet den Dialog. onSubmit(form) gibt bei Ablehnung die Meldung zurück (sie erscheint im Dialog, die Eingaben bleiben),
- * sonst nichts – dann schließt er sich. focus ist das Feld, das den Fokus bekommt; returnFocus ein Selektor für das Element,
+ * KEEP_OPEN für einen weiteren Schritt im selben Dialog, sonst nichts – dann schließt er sich. focus ist das Feld, das den Fokus bekommt; returnFocus ein Selektor für das Element,
  * das ihn nach dem Schließen bekommt (die Seite ist bis dahin meist neu gezeichnet). Gibt { form, close } zurück, ohne
  * Dialog-Element in der Seite null.
  * Für Anleitungen: footer ersetzt „Abbrechen“ und den Absende-Knopf durch eigene Knöpfe, variant hängt eine Klasse
@@ -48,7 +51,8 @@ export function openDialog({ title, intro, body, submitIcon, submitLabel, onSubm
       busy = false;
       submit.disabled = false;
       if (current?.form !== form) return; // inzwischen geschlossen
-      if (message) showError(form, error, message);
+      if (message === KEEP_OPEN) error.setAttribute("hidden", "");
+      else if (message) showError(form, error, message);
       else closeDialog();
     },
   },
