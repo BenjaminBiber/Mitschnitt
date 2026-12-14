@@ -38,8 +38,18 @@ public static class Program
         var custom = Environment.GetEnvironmentVariable(DataFolderVariable);
         var paths = string.IsNullOrWhiteSpace(custom) ? AppPaths.ForCurrentUser() : new AppPaths(Path.GetFullPath(custom));
 
-        // Windows: derselbe Mutex wie die WPF-App, sodass nie beide laufen. Sonst: Sperrdatei im Datenordner.
-        paths.EnsureCreated();
+        // Vorgänger „NewsPlug“ gibt es nur unter Windows und nur im Standard-Datenordner.
+        var legacyRoot = OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(custom)
+            ? AppPaths.LegacyRootForCurrentUser()
+            : null;
+
+        // Windows: derselbe Mutex wie die WPF-App, sodass nie beide laufen; der Datenordner entsteht erst nach der
+        // Übernahme unten (sonst übernähme AdoptLegacy nichts). Sonst: Sperrdatei im Datenordner, der dafür vorher da sein muss.
+        if (!OperatingSystem.IsWindows())
+        {
+            paths.EnsureCreated();
+        }
+
         using var instance = new SingleInstance(
             SingleInstance.NameForCurrentUser(),
             OperatingSystem.IsWindows() ? null : paths.Root);
@@ -53,10 +63,19 @@ public static class Program
             return 0;
         }
 
-        var adopted = false;
-        if (OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(custom))
+        bool adopted;
+        try
         {
-            adopted = paths.AdoptLegacy(AppPaths.LegacyRootForCurrentUser());
+            adopted = paths.Prepare(legacyRoot);
+        }
+        catch (Exception ex) when (legacyRoot is not null && ex is IOException or UnauthorizedAccessException)
+        {
+            // Datenordner bleibt unangelegt, damit der nächste Start die Übernahme wiederholt; das Protokoll geht in
+            // den Ordner des Vorgängers. Meist läuft das alte NewsPlug noch.
+            Log.Logger = CreateLogger(new AppPaths(legacyRoot));
+            Log.Error(ex, "Daten aus {Legacy} konnten nicht nach {Root} übernommen werden; läuft NewsPlug noch?", legacyRoot, paths.Root);
+            Log.CloseAndFlush();
+            return 1;
         }
 
         Log.Logger = CreateLogger(paths);
