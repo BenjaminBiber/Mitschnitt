@@ -1,5 +1,7 @@
 // Kassette und Kassettenspieler als 3D-Modell: echte Körper, von denen nur die Kanten als Tintenlinien gezeichnet werden.
 // Läuft nur im Browser mit WebGL 2 und wird von der Folgen-Ansicht nachgeladen; ohne WebGL bleibt die SVG-Kassette.
+// Mit der Einstellung materialMode stehen dieselben Körper stattdessen beleuchtet da: Werkstoffe, Schatten, Spiegelung,
+// gerundete Kanten, Etikett als Aufdruck (Material-Ansicht).
 // Eine Bühne (ein Canvas) für das eingelegte Deck, dazu Standbilder der Kassetten für die Liste und ein Schaustück
 // (eigenes Canvas) für die Übersicht, das sich dem Zeiger zuneigt.
 import * as THREE from "./vendor/three.module.min.js";
@@ -26,7 +28,7 @@ function encoded(material) {
   return material;
 }
 const linear = (hex) => new THREE.Color(hex).convertSRGBToLinear();
-const solid = (options) => encoded(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0, envMapIntensity: 0.75, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options }));
+const solid = (options) => encoded(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, envMapIntensity: 0.62, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options }));
 /* Werkstoffe: wie rau und wie metallisch ein Körper ist; seine Farbe bringt er selbst mit (tone). */
 const MAT = {
   plastic: solid({ roughness: 0.5 }),                    // Gehäuse des Spielers
@@ -48,7 +50,7 @@ function contactShadow(width, depth) {
   ctx.fillRect(0, 0, 128, 128);
   return litOnly(new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })));
 }
-const PAPERS = [], LITS = [], LAMPS = [];
+const PAPERS = [], LITS = [], LAMPS = [], RELIT = [];   // RELIT: Teile, die beim Umschalten selbst etwas nachziehen
 let lit = false;
 const flatOnly = (node) => { node.visible = !lit; PAPERS.push(node); return node; };
 const litOnly = (node) => { node.visible = lit; LITS.push(node); return node; };
@@ -57,6 +59,35 @@ function tinted(geometry, hex) {
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
   geometry.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return geometry;
+}
+/**
+ * Normalen für einen beleuchteten Körper aus losen Dreiecken: Flächen, die an einer Ecke um weniger als degrees Grad
+ * voneinander abweichen, gehen weich ineinander über (Rundungen, gerundete Kanten); schärfere Kanten bleiben Kanten.
+ */
+function creased(pos, degrees = 42) {
+  const count = pos.length / 3, face = new Float32Array(pos.length), out = new Float32Array(pos.length), limit = Math.cos((degrees * Math.PI) / 180), at = new Map();
+  for (let i = 0; i < pos.length; i += 9) { // Flächennormale, Länge = doppelte Fläche (große Flächen zählen mehr)
+    const ux = pos[i + 3] - pos[i], uy = pos[i + 4] - pos[i + 1], uz = pos[i + 5] - pos[i + 2], vx = pos[i + 6] - pos[i], vy = pos[i + 7] - pos[i + 1], vz = pos[i + 8] - pos[i + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (let k = 0; k < 9; k += 3) { face[i + k] = nx; face[i + k + 1] = ny; face[i + k + 2] = nz; }
+  }
+  for (let v = 0; v < count; v++) {
+    const key = Math.round(pos[v * 3] * 500) + "," + Math.round(pos[v * 3 + 1] * 500) + "," + Math.round(pos[v * 3 + 2] * 500), list = at.get(key);
+    if (list) list.push(v); else at.set(key, [v]);
+  }
+  for (const list of at.values()) {
+    for (const v of list) {
+      const ax = face[v * 3], ay = face[v * 3 + 1], az = face[v * 3 + 2], al = Math.hypot(ax, ay, az);
+      let x = 0, y = 0, z = 0;
+      for (const u of list) {
+        const bx = face[u * 3], by = face[u * 3 + 1], bz = face[u * 3 + 2], bl = Math.hypot(bx, by, bz);
+        if (u === v || (al > 0 && bl > 0 && (ax * bx + ay * by + az * bz) / (al * bl) > limit)) { x += bx; y += by; z += bz; }
+      }
+      const l = Math.hypot(x, y, z) || 1;
+      out[v * 3] = x / l; out[v * 3 + 1] = y / l; out[v * 3 + 2] = z / l;
+    }
+  }
+  return out;
 }
 /** Beleuchteter Körper: wirft und empfängt Schatten. */
 function litMesh(geometry, material) {
@@ -67,7 +98,7 @@ function litMesh(geometry, material) {
 }
 /** Licht für die Material-Ansicht um den Punkt (x, y, z): eine Sonne von vorn links oben mit Schatten über span Millimeter, dazu wenig Streulicht. */
 function lamps(x, y, z, span) {
-  const sun = new THREE.DirectionalLight(0xffffff, 1.7), sky = new THREE.HemisphereLight(0xffffff, 0x8a7f70, 0.12), eye = sun.shadow.camera;
+  const sun = new THREE.DirectionalLight(0xffffff, 1.55), sky = new THREE.HemisphereLight(0xffffff, 0x8a7f70, 0.12), eye = sun.shadow.camera;
   sun.position.set(x - 250, y + 420, z + 620);
   sun.target.position.set(x, y, z);
   eye.left = -span; eye.right = span; eye.top = span; eye.bottom = -span; eye.near = 500; eye.far = 1150;
@@ -144,7 +175,8 @@ class Kit {
     this.parts = {};
     this.cur = [1, 1, 1];
     this.kind = "plastic";
-    this.seg = Object.fromEntries(WEIGHTS.map((w) => [w, []]));
+    this.seg = Object.fromEntries(WEIGHTS.map((w) => [w, []]));    // Aufdrucke und Zeichen: bleiben in der Material-Ansicht
+    this.edge = Object.fromEntries(WEIGHTS.map((w) => [w, []]));   // Kanten und Umrisse: nur in der Zeichnung
   }
 
   /** Farbe und Werkstoff (Schlüssel aus MAT) der folgenden Körper in der Material-Ansicht. */
@@ -155,18 +187,28 @@ class Kit {
     return this;
   }
 
-  /** Körper: seine Flächen verdecken, seine Kanten (Knick über angle Grad) werden Linien der Stärke w. */
-  add(geometry, matrix, w = "mid", angle = 28) {
+  /**
+   * Körper: seine Flächen verdecken, seine Kanten (Knick über angle Grad) werden Linien der Stärke w. real ist dieselbe
+   * Form für die Material-Ansicht, wenn sie dort anders aussieht (gerundete Kanten); null lässt den Körper dort weg.
+   */
+  add(geometry, matrix, w = "mid", angle = 28, real = geometry) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     if (matrix) g.applyMatrix4(matrix);
-    const p = g.attributes.position.array, part = (this.parts[this.kind] ??= { pos: [], col: [] });
-    for (let i = 0; i < p.length; i += 3) {
-      this.pos.push(p[i], p[i + 1], p[i + 2]);
-      part.pos.push(p[i], p[i + 1], p[i + 2]);
+    const p = g.attributes.position.array;
+    for (let i = 0; i < p.length; i++) this.pos.push(p[i]);
+    const e = new THREE.EdgesGeometry(g, angle).attributes.position.array, s = this.edge[w];
+    for (let i = 0; i < e.length; i++) s.push(e[i]);
+    if (!real) return this;
+    let r = g;
+    if (real !== geometry) {
+      r = real.index ? real.toNonIndexed() : real.clone();
+      if (matrix) r.applyMatrix4(matrix);
+    }
+    const q = r.attributes.position.array, part = (this.parts[this.kind] ??= { pos: [], col: [] });
+    for (let i = 0; i < q.length; i += 3) {
+      part.pos.push(q[i], q[i + 1], q[i + 2]);
       part.col.push(this.cur[0], this.cur[1], this.cur[2]);
     }
-    const e = new THREE.EdgesGeometry(g, angle).attributes.position.array, s = this.seg[w];
-    for (let i = 0; i < e.length; i++) s.push(e[i]);
     return this;
   }
 
@@ -182,7 +224,8 @@ class Kit {
       const p = points[i], q = points[(i + 1) % n];
       a.push(p.x, p.y, z, q.x, q.y, z);
     }
-    return this.segs(a, w);
+    for (const v of a) this.edge[w].push(v);   // Umriss: zählt zu den Kanten
+    return this;
   }
 
   text(str, x, y, cap, { align = "left", w = "mid", z = 0 } = {}) {
@@ -207,15 +250,15 @@ class Kit {
       }
       solidGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
       solidGeo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-      solidGeo.computeVertexNormals();
+      solidGeo.setAttribute("normal", new THREE.BufferAttribute(creased(pos), 3));
       g.userData.solid = litMesh(solidGeo, kinds.map((kind) => MAT[kind]));
       g.userData.solid.userData.mats = g.userData.solid.material;
       g.add(g.userData.fill, g.userData.solid);
     }
+    g.userData.edges = {};
     for (const w of WEIGHTS) {
-      if (!this.seg[w].length) continue;
-      g.userData.lines[w] = fatLines(this.seg[w], this.lm[w]);
-      g.add(g.userData.lines[w]);
+      if (this.seg[w].length) g.add(g.userData.lines[w] = fatLines(this.seg[w], this.lm[w]));
+      if (this.edge[w].length) g.add(g.userData.edges[w] = flatOnly(fatLines(this.edge[w], this.lm[w])));
     }
     return g;
   }
@@ -229,6 +272,10 @@ function dispose(group) {
 const T = (x = 0, y = 0, z = 0, rz = 0) => new THREE.Matrix4().makeRotationZ(rz).setPosition(x, y, z);
 const spoke = (angle, radius, z = 0) => new THREE.Matrix4().makeRotationZ(angle).multiply(new THREE.Matrix4().makeTranslation(0, radius, z));
 const ext = (shape, depth, seg = 24) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: seg });
+/** Wie ext(), aber mit gerundeter Kante b vorn und hinten; Umriss und Dicke bleiben gleich. Für die Material-Ansicht. */
+const extR = (shape, depth, b = 0.3, seg = 24) => new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 3, curveSegments: seg }).translate(0, 0, b);
+/** Quader mit rundum gerundeten Kanten, Mitte im Ursprung. Für die Material-Ansicht. */
+const boxR = (w, h, d, r = 0.7) => extR(rrm(new THREE.Shape(), -w / 2, -h / 2, w / 2, h / 2, r), d, r * 0.7, 6).translate(0, 0, -d / 2);
 const cyl = (r, h, seg = 32) => new THREE.CylinderGeometry(r, r, h, seg).rotateX(Math.PI / 2);   // Achse entlang z
 const cylX = (r, h, seg = 20) => new THREE.CylinderGeometry(r, r, h, seg).rotateZ(Math.PI / 2);  // Achse entlang x
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -253,6 +300,35 @@ function trap() {
   return s;
 }
 const RINGS = 6, RING_N = 56, RING_STEP = 1.35;
+
+/* Aufdruck des Etiketts in der Schrift der Oberfläche, an denselben Stellen wie die Strichschrift (Einheiten der Zeichnung). */
+const LABEL_FONT = "700 20px Archivo";
+function paintLabel(canvas, info) {
+  const ctx = canvas.getContext("2d"), ink = "#1b1714";
+  ctx.setTransform(canvas.width / 640, 0, 0, canvas.height / 400, 0, 0);
+  ctx.fillStyle = TONE.label;
+  ctx.fillRect(0, 0, 640, 400);
+  const say = (text, x, y, cap, align = "left", weight = 700) => { // cap: Höhe der Großbuchstaben
+    ctx.font = weight + " " + cap / 0.69 + "px Archivo, sans-serif";
+    if ("letterSpacing" in ctx) ctx.letterSpacing = cap * 0.07 + "px";
+    ctx.textAlign = align;
+    ctx.fillStyle = ink;
+    ctx.fillText(String(text ?? ""), x, y);
+  };
+  say("A", 50, 70, 36, "left", 800);
+  say("BAND NR.", 320, 42, 9, "center", 600);
+  say(info.no, 320, 84, 28, "center", 800);
+  say(info.date, 320, 276, 11, "center");
+  say(info.length, 320, 294, 7.5, "center", 500);
+  say("MITSCHNITT", 52, 294, 8.5, "left", 800);
+  say(info.type, 540, 292, 13);
+  ctx.strokeStyle = ink;                       // Schildchen mit Art der Folge
+  ctx.lineWidth = 1.1;
+  ctx.strokeRect(496, 34, 96, 22);
+  ctx.fillStyle = ORANGE;
+  ctx.fillRect(503, 40, 10, 10);
+  say(info.category, 519, 49.5, 8);
+}
 
 function makeHub(lm) {
   const k = new Kit(lm).tone(TONE.hub, "gloss"), ring = new THREE.Shape().absarc(0, 0, 60 * S, 0, TAU);
@@ -281,19 +357,20 @@ function makeCassette(lm = LM) {
   const ports = () => [circ(176, 372, 11), circ(464, 372, 11), rr(new THREE.Path(), 225, 351, 22, 22, 5), rr(new THREE.Path(), 393, 351, 22, 22, 5)];
   const k = new Kit(lm).tone(TONE.shell, "gloss"), zt = 6.37;
   // Schale: Vorder- und Rückplatte, Rand dazwischen, Etikett, Kopfsteg auf beiden Seiten
-  k.add(ext(holed(body(), [win(), ...ports()]), 1.2), T(0, 0, 4.8));
-  k.add(ext(holed(body(), [circ(194, 176, 30), circ(446, 176, 30)]), 1.2), T(0, 0, -6));
+  const front = () => holed(body(), [win(), ...ports()]), back = () => holed(body(), [circ(194, 176, 30), circ(446, 176, 30)]);
+  k.add(ext(front(), 1.2), T(0, 0, 4.8), "mid", 28, extR(front(), 1.2));
+  k.add(ext(back(), 1.2), T(0, 0, -6), "mid", 28, extR(back(), 1.2));
   k.add(ext(holed(body(), [rr(new THREE.Path(), 11, 11, 618, 378, 14)]), 9.6), T(0, 0, -4.8), "fine");
   k.loop(outline, 6, "heavy").loop(outline, -6, "heavy").loop(outline, 0, "fine");
   k.tone(TONE.label, "matte").add(ext(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 0.35), T(0, 0, 6)).tone(TONE.shell, "gloss");
-  k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, 6)).add(ext(holed(trap(), ports()), 1.3), T(0, 0, -7.3));
+  for (const z of [6, -7.3]) k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, z), "mid", 28, extR(holed(trap(), ports()), 1.3, 0.25));
   k.tone(TONE.metal, "metal");
   for (const x of [72, 568]) k.add(cyl(16 * S, 0.5), T(X(x), Y(350), 6.25)).add(cyl(8.5 * S, 0.9), T(X(x), Y(350), 6.45)).add(cyl(16 * S, 7), T(X(x), Y(350), 0), "fine");
   for (const [x, y, z] of [[26, 26, 6], [614, 26, 6], [26, 374, 6], [614, 374, 6], [320, 338, 7.3]]) {
     const r = 6 * S, cx = X(x), cy = Y(y);
     k.add(cyl(10 * S, 0.3, 20), T(cx, cy, z + 0.15), "fine").segs([cx - r, cy, z + 0.32, cx + r, cy, z + 0.32, cx, cy - r, z + 0.32, cx, cy + r, z + 0.32]);
   }
-  k.tone(TONE.label, "matte").add(box(96 * S, 22 * S, 0.15), T(X(544), Y(45), 6.425), "fine").tone(TONE.tape, "tape");
+  k.tone(TONE.label, "matte").add(box(96 * S, 22 * S, 0.15), T(X(544), Y(45), 6.425), "fine", 28, null).tone(TONE.tape, "tape");   // Schildchen: in der Material-Ansicht aufgedruckt
   // Orange: Streifen auf dem Etikett, Ringe um die Umlenkrollen, Marken unter dem Fenster
   k.segs([X(48), Y(97), zt, X(592), Y(97), zt, X(48), Y(102), zt, X(592), Y(102), zt, X(40), Y(300), zt, X(600), Y(300), zt], "accent");
   for (const x of [72, 568]) k.segs(circleSegs(X(x), Y(350), 12 * S, 6.52, 28), "accent");
@@ -303,18 +380,29 @@ function makeCassette(lm = LM) {
     k.segs([x - 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, 2.5, x + 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, -2.5]);
   }
   k.add(box((568 - 72) * S, 0.14, 3.8), T(0, Y(366), 0), "fine").tone("#7a5a3c", "matte").add(box(34 * S, 8 * S, 3), T(0, Y(380), 0), "fine");   // Bandlauf unten, Andruckfilz
-  const tag = new THREE.Mesh(new THREE.PlaneGeometry(10 * S, 10 * S), M.orange);
+  const tag = flatOnly(new THREE.Mesh(new THREE.PlaneGeometry(10 * S, 10 * S), M.orange));
   tag.position.set(X(508), Y(45), 6.53);
   const pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(rr(new THREE.Shape(), 132, 112, 376, 128, 14), 12), GLASS));   // Scheibe im Fenster
   pane.position.z = 5.4;
-  group.add(k.build(), tag, pane);
+  // Etikett als Aufdruck (Material-Ansicht): ein Bild in den Maßen der Zeichnung, 2 Pixel je Einheit
+  const art = document.createElement("canvas");
+  art.width = 1280; art.height = 800;
+  const print = new THREE.CanvasTexture(art), paper = new THREE.ShapeGeometry(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 12);
+  print.colorSpace = THREE.SRGBColorSpace;
+  print.anisotropy = 4;
+  const at = paper.attributes.position, uv = paper.attributes.uv;
+  for (let i = 0; i < at.count; i++) uv.setXY(i, (at.getX(i) / S + 320) / 640, (at.getY(i) / S + 200) / 400);
+  const face = litOnly(new THREE.Mesh(paper, encoded(new THREE.MeshStandardMaterial({ map: print, roughness: 0.92, metalness: 0, envMapIntensity: 0.62 }))));
+  face.position.z = 6.36;
+  face.receiveShadow = true;
+  group.add(k.build(), tag, pane, face);
 
   const reels = {};
   for (const side of ["L", "R"]) {
     const [cx, cy] = GEO[side], reel = new THREE.Group();
     reel.position.set(X(cx), Y(cy), 0);
     const pack = new THREE.Group();
-    pack.add(flatOnly(new THREE.Mesh(cyl(1, 7, 72), M.paper)), litMesh(tinted(cyl(1, 7, 72), TONE.tape), MAT.tape), fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.mid));
+    pack.add(flatOnly(new THREE.Mesh(cyl(1, 7, 72), M.paper)), litMesh(tinted(cyl(1, 7, 72), TONE.tape), MAT.tape), flatOnly(fatLines([...circleSegs(0, 0, 1, 3.5, 72), ...circleSegs(0, 0, 1, -3.5, 72)], lm.mid)));
     const ringSegs = [];
     for (let i = 0; i < RINGS; i++) ringSegs.push(...circleSegs(0, 0, GEO.hub * S + (i + 1) * RING_STEP, 3.52, RING_N));
     const rings = fatLines(ringSegs, lm.fine), hub = makeHub(lm);
@@ -324,7 +412,10 @@ function makeCassette(lm = LM) {
     reels[side] = { pack, rings, hub, tape };
   }
 
-  let texts = null;
+  let texts = null, shown = null;
+  const relit = () => { if (texts) texts.visible = !lit; };   // die Strichschrift weicht in der Material-Ansicht dem Aufdruck
+  RELIT.push(relit);
+  if (typeof document !== "undefined") document.fonts?.load?.(LABEL_FONT).then(() => { if (shown) { paintLabel(art, shown); print.needsUpdate = true; } }, () => {});
   return {
     group,
     /** Beschriftung aus cassetteInfo(): { no, category, date, length, type }. */
@@ -341,6 +432,10 @@ function makeCassette(lm = LM) {
         .text(info.type, X(540), Y(292), 13 * S, { z: zt })
         .build();
       group.add(texts);
+      relit();
+      shown = info;
+      paintLabel(art, info);
+      print.needsUpdate = true;
     },
     setTape(p) {
       const position = clamp(Number.isFinite(p) ? p : 0, 0, 1), leader = position < 0.012 || position > 0.988;
@@ -356,7 +451,7 @@ function makeCassette(lm = LM) {
         tape.scale.x = Math.hypot(x2 - x1, y2 - y1);
         tape.userData.fill.material = leader ? M.orange : M.paper;       // Vorspannband
         tape.userData.solid.material = leader ? LEADER : tape.userData.solid.userData.mats;
-        tape.userData.lines.fine.material = leader ? lm.orange : lm.fine;
+        tape.userData.edges.fine.material = leader ? lm.orange : lm.fine;
       }
     },
     setSpin(aL, aR) {
@@ -405,7 +500,8 @@ function makePlayer() {
   const k = new Kit().tone(TONE.player), rim = outline().getPoints(16);
   const bay = new THREE.Path();
   bay.moveTo(-59, 9); bay.lineTo(-59, 87); bay.lineTo(59, 87); bay.lineTo(59, 9); bay.lineTo(-59, 9);
-  k.add(ext(holed(outline(), [bay]), CAV), T(0, 0, -CAV)).add(ext(outline(), PD - CAV), T(0, 0, -PD));    // Vorder- und Rückschale
+  k.add(ext(holed(outline(), [bay]), CAV), T(0, 0, -CAV), "mid", 28, extR(holed(outline(), [bay]), CAV, 1.1))    // Vorder- und Rückschale
+    .add(ext(outline(), PD - CAV), T(0, 0, -PD), "mid", 28, extR(outline(), PD - CAV, 1.1));
   k.loop(rim, 0, "heavy").loop(rim, -PD, "heavy");
   k.loop(rrm(new THREE.Shape(), -PW / 2 + 2.2, 2.2, PW / 2 - 2.2, PH - 2.2, 8).getPoints(16), z, "fine");  // umlaufende Fase
   k.segs([-52, 4.5, z, 22, 4.5, z], "accent").text("STEREO", 52, 3.3, 2.4, { align: "right", w: "fine", z });
@@ -439,7 +535,7 @@ function makePlayer() {
   });
 
   const head = new Kit()
-    .tone(TONE.head, "metal").add(box(9, 7, 7), T(0, 0, 0)).add(box(6, 5, 6), T(-13, -1, 0), "fine")
+    .tone(TONE.head, "metal").add(box(9, 7, 7), T(0, 0, 0), "mid", 28, boxR(9, 7, 7, 0.8)).add(box(6, 5, 6), T(-13, -1, 0), "fine")
     .tone(TONE.shell, "matte").add(cyl(3.2, 8, 28), T(14, 0.3, 0)).tone(TONE.metal, "metal").add(cyl(1.1, 9, 12), T(14, 0.3, 0), "fine")
     .segs([0, 0.8, 3.55, 0, 3.5, 3.55], "orange").build();
   head.position.set(0, HEAD0, REST_Z);
@@ -453,7 +549,7 @@ function makePlayer() {
     return w;
   };
   frame.holes.push(opening(new THREE.Path()));
-  dk.add(ext(frame, 1.5), T(0, 0, -1.5)).loop(rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3).getPoints(8), 0, "heavy");
+  dk.add(ext(frame, 1.5), T(0, 0, -1.5), "mid", 28, extR(holed(rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3), [opening(new THREE.Path())]), 1.5, 0.35)).loop(rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3).getPoints(8), 0, "heavy");
   for (const s of [-1, 1]) dk.add(box(35, 4, 13), T(s * 39.5, 2, REST_Z), "fine").add(box(3, 66, 13), T(s * 52.5, 33, REST_Z), "fine")
     .tone(TONE.metal, "metal").add(cylX(1.3, 12, 14), T(s * 42, 0.2, 0.5), "fine").tone(TONE.door);
   dk.add(box(26, 2.2, 1.4), T(34, 70.3, 0.7));                                                                        // Griffleiste
@@ -472,7 +568,7 @@ function makePlayer() {
   // Fünf Tasten oben auf dem Gehäuse; ihr Zeichen steht darunter auf der Front. Jede hat eine unsichtbare Klickfläche über Taste und Zeichen.
   const keys = {}, hits = [];
   KEY_NAMES.forEach((name, i) => {
-    const x = -43.2 + i * 21.6, y0 = PH + 2, kit = new Kit().tone(name === "play" ? ORANGE : TONE.dark, "gloss").add(box(18, 7, 10), null, "mid");
+    const x = -43.2 + i * 21.6, y0 = PH + 2, kit = new Kit().tone(name === "play" ? ORANGE : TONE.dark, "gloss").add(box(18, 7, 10), null, "mid", 28, boxR(18, 7, 10, 0.9));
     for (const zz of [-2.5, 0, 2.5]) kit.segs([-6, 3.53, zz, 6, 3.53, zz]);
     const g = kit.build(), up = ICONS[name] ? fatLines(iconSegs(ICONS[name], x, 91.3), LM.mid) : new THREE.Group();
     const down = name === "play" ? fatLines(iconSegs(ICONS.pause, x, 91.3), LM.orange) : null;
@@ -1057,6 +1153,7 @@ export function createTape3d() {
     for (const node of PAPERS) node.visible = !lit;
     for (const node of LITS) node.visible = lit;
     for (const lamp of LAMPS) lamp.visible = lit;
+    for (const run of RELIT) run();
     if (!lit) return;
     for (const [gl, room] of rooms) {
       if (!envs.has(gl)) envs.set(gl, surroundings(gl));
