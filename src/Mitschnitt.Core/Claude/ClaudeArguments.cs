@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
+
 namespace Mitschnitt.Core.Claude;
 
 /// <summary>Baut und prüft die Argumente für den <c>claude</c>-Prozess (contracts/claude-aufruf.md).</summary>
-public static class ClaudeArguments
+public static partial class ClaudeArguments
 {
     /// <summary>Argumente, die jeder Aufruf trägt.</summary>
     public static IReadOnlyList<string> Fixed { get; } =
@@ -29,9 +31,13 @@ public static class ClaudeArguments
         _ => throw new ArgumentOutOfRangeException(nameof(tools), tools, null),
     };
 
-    /// <summary>Baut die vollständige, geprüfte Argumentliste.</summary>
+    /// <summary>
+    /// Baut die vollständige, geprüfte Argumentliste. Gesperrte Domains werden bei Web-Werkzeugen zu Verbotsregeln
+    /// <c>--disallowedTools "WebFetch(domain:d),WebFetch(domain:*.d)"</c> (Sperrliste, contracts/claude-aufruf.md).
+    /// </summary>
     public static IReadOnlyList<string> Build(
-        string model, ClaudeTools tools, string jsonSchema, string? systemPrompt = null, string? effort = null)
+        string model, ClaudeTools tools, string jsonSchema, string? systemPrompt = null, string? effort = null,
+        IReadOnlyList<string>? deniedDomains = null)
     {
         if (string.IsNullOrWhiteSpace(model))
         {
@@ -56,6 +62,12 @@ public static class ClaudeArguments
             args.Add(toolList);
         }
 
+        if (tools == ClaudeTools.Web && DenyRules(deniedDomains) is { Length: > 0 } rules)
+        {
+            args.Add("--disallowedTools");
+            args.Add(rules);
+        }
+
         args.Add("--json-schema");
         args.Add(jsonSchema);
         if (!string.IsNullOrEmpty(systemPrompt))
@@ -73,6 +85,14 @@ public static class ClaudeArguments
         Validate(args);
         return args;
     }
+
+    /// <summary>Verbotsregeln für <c>WebFetch</c> je Domain und ihre Unterdomains; nur gültige Domainnamen.</summary>
+    public static string DenyRules(IReadOnlyList<string>? domains) => string.Join(',',
+        (domains ?? [])
+            .Select(d => d.Trim().ToLowerInvariant())
+            .Where(d => DomainPattern().IsMatch(d))
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(d => new[] { $"WebFetch(domain:{d})", $"WebFetch(domain:*.{d})" }));
 
     /// <summary>Wirft, wenn ein verbotenes Argument oder Werkzeug enthalten ist.</summary>
     public static void Validate(IReadOnlyList<string> args)
@@ -100,4 +120,7 @@ public static class ClaudeArguments
             }
         }
     }
+
+    [GeneratedRegex(@"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")]
+    private static partial Regex DomainPattern();
 }

@@ -26,7 +26,7 @@ Unbekannte Nachrichten werden geloggt und ignoriert. Geheimnisse gehen nie über
 { "type": "run.progress", "payload": { "runId": 12, "step": "ANALYZE", "item": "3/6", "status": "RUNNING" } }
 ```
 
-Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILABLE`, `INTERNAL`.
+Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `BLOCKED` (Eintrag ist gesperrt, die Oberfläche bietet „Sperre aufheben“ an), `UNAVAILABLE`, `INTERNAL`.
 
 ## Anfragen
 
@@ -37,7 +37,8 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.mitschnitt.invalid/…` in der WPF-App, `/media/…` auf dem Ursprung des lokalen Servers in der Avalonia-Hülle), `episodes.delete`, `episodes.openFolder` |
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` (`value` muss vorhanden sein, `null` nimmt die Bewertung zurück; Antwort `{episodeTopicId, rating}`; unbekanntes Thema → `NOT_FOUND`, ungültiger Wert → `VALIDATION`) |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |
-| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks, `isPrivate` und `host` bei privaten Feeds), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}`, `sources.suggestions` `{area?}` (Vorschläge aus dem Themenkatalog), `sources.addMany` `{items}` (mehrere übernehmen, ohne Dubletten), `sources.addPrivateFeed` `{url, label}` und `sources.replacePrivateFeed` `{id, url}` (privater Feed eines bezahlten Newsletters; die Adresse geht nur in diese Richtung) |
+| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks, `isPrivate` und `host` bei privaten Feeds, `blocked` = eine Sperre trifft die Quelle), `sources.add` `{type, value, label?, isShowcaseSource?, unblock?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`, gesperrt → `BLOCKED`, mit `unblock: true` werden die treffenden Sperren vorher aufgehoben), `sources.update` `{id, value, label?, isShowcaseSource?, unblock?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück; gesperrter neuer Wert → `BLOCKED` wie bei `sources.add`), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}`, `sources.suggestions` `{area?}` (Vorschläge aus dem Themenkatalog), `sources.addMany` `{items}` (mehrere übernehmen, ohne Dubletten und ohne Gesperrtes), `sources.addPrivateFeed` `{url, label}` (gesperrte Domain → `BLOCKED`) und `sources.replacePrivateFeed` `{id, url}` (privater Feed eines bezahlten Newsletters; die Adresse geht nur in diese Richtung) |
+| Sperrliste | `blocks.list`, `blocks.add`, `blocks.addForSource`, `blocks.remove` (spec.md › FR-058; Nutzdaten unten) |
 | Themen | `interests.list` (mit Themenbereichen), `interests.add`, `interests.update`, `interests.delete`, `interests.toggle` |
 | Projekte | `projects.list`, `projects.pickFolder` (nativer Ordnerdialog), `projects.add`, `projects.remove`, `projects.refreshBrief`, `projects.saveNotes` |
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
@@ -102,7 +103,7 @@ Projekt: `{id, name, path, enabled, brief?: {purpose, stack, structure, openIssu
 | `interests.delete` | `{id}` | `{id}`; nur eigene Themen, vorgegebene → `CONFLICT` |
 | `interests.toggle` | `{id, selected}` | `{item: Thema}`; gilt für Kacheln und eigene Themen |
 | `sources.suggestions` | `{area?}` | `{items: Vorschlag[]}` aus dem Themenkatalog (research.md › R16): Einträge der gewählten Kacheln und die allgemeinen Einträge jedes Bereichs mit mindestens einem gewählten Thema; mit `area` nur dieser Bereich, unbekannter Bereich → `[]`. Kachel-Treffer zuerst, dann `free` vor `partial` vor `paid`. Gesperrte Quellen fehlen (`ISourceSuggestionFilter`) |
-| `sources.addMany` | `{items: [{type, value, label?, isShowcaseSource?}]}` (höchstens 200) | `{added, skipped}`; prüft und bereinigt jeden Wert wie `sources.add` (ein ungültiger Eintrag → `VALIDATION`, dann wird nichts angelegt); schon vorhandene Quellen und Dubletten in der Anfrage (Typ + bereinigter Wert, ohne Groß-/Kleinschreibung) werden übersprungen. Neue Quellen sind eingeschaltet |
+| `sources.addMany` | `{items: [{type, value, label?, isShowcaseSource?}]}` (höchstens 200) | `{added, skipped}`; prüft und bereinigt jeden Wert wie `sources.add` (ein ungültiger Eintrag → `VALIDATION`, dann wird nichts angelegt); schon vorhandene Quellen, gesperrte Quellen und Dubletten in der Anfrage (Typ + bereinigter Wert, ohne Groß-/Kleinschreibung) werden übersprungen. Neue Quellen sind eingeschaltet |
 
 | `sources.addPrivateFeed` | `{url, label}` (Adresse höchstens 2048 Zeichen, Anzeigename Pflicht) | Quelle wie in `sources.list`, `type` `FEED`, `value` nur der Verweis `privat:<id>`, `isPrivate: true`, `host` (nur der Host der Adresse). Die App prüft http/https und ruft den Feed einmal ab (lesbares RSS/Atom, sonst `VALIDATION` „Feed nicht lesbar: …“ ohne Adresse); derselbe Feed als privater oder öffentlicher Feed → `CONFLICT`. Die Adresse liegt danach im Schlüsselspeicher unter `feed:<id>` (research.md › R17), nie in Datenbank, Antwort, Log oder Laufhinweis |
 | `sources.replacePrivateFeed` | `{id, url}` | Quelle; ersetzt die Adresse eines privaten Feeds (gleiche Prüfung), Cursor und Fehler beginnen neu; kein privater Feed → `VALIDATION`, unbekannte `id` → `NOT_FOUND`. `sources.update` ändert bei privaten Feeds nur Anzeigename und Showcase, `sources.delete` entfernt auch die Adresse |
@@ -115,6 +116,18 @@ eingetragen. Vorschläge sind Daten: angelegt wird nur, was die Oberfläche nach
 Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zeichen, Beschreibung höchstens 300; der
 Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
 Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prüft die Ersteinrichtung, nicht `interests.toggle`.
+
+### Nutzdaten Sperrliste
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `blocks.list` | – | `{items: Sperre[]}` nach Art und Wert |
+| `blocks.add` | `{kind, value}` | `Sperre`; Wert wird normalisiert (Domain: ohne Schema, `www.`, Port, Pfad, Punycode; Konten ohne `@`/`r/`, Adressen wie `https://x.com/<h>` erlaubt). Ungültig oder unbekannte Art → `VALIDATION`, schon gesperrt → `CONFLICT` |
+| `blocks.addForSource` | `{id}` | `Sperre`; sperrt Subreddit (Reddit), Konto (X-Account) oder Domain der Adresse (Feed, Seitenbeobachtung). Andere Typen → `VALIDATION`, unbekannte Quelle → `NOT_FOUND`, schon gesperrt → `CONFLICT` |
+| `blocks.remove` | `{id}` | `{id}`; unbekannte Sperre → `NOT_FOUND` |
+
+Sperre: `{id, kind, value, createdAt}`; `kind` ist `DOMAIN`, `X_ACCOUNT`, `SUBREDDIT` oder `GITHUB_OWNER`. Eine Domain
+sperrt auch alle Unterdomains. Die Sperrliste gilt global; Abgleich siehe data-model.md › `source_blocks`.
 
 ### Nutzdaten Ersteinrichtung, Claude, Stimmen, Ausgabeordner
 

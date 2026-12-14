@@ -4,7 +4,7 @@ using Mitschnitt.Core.Sources;
 
 namespace Mitschnitt.Host.Handlers;
 
-/// <summary>Bridge-Anfrage <c>sources.add</c> <c>{type, value, label?, isShowcaseSource?}</c>: legt eine geprüfte Quelle an.</summary>
+/// <summary>Bridge-Anfrage <c>sources.add</c> <c>{type, value, label?, isShowcaseSource?, unblock?}</c>: legt eine geprüfte Quelle an.</summary>
 public sealed class SourcesAddHandler(SourceCatalog catalog) : IBridgeHandler
 {
     public string Type => "sources.add";
@@ -15,7 +15,8 @@ public sealed class SourcesAddHandler(SourceCatalog catalog) : IBridgeHandler
         var input = new SourceInput(
             BridgePayload.OptionalString(payload, "value"),
             BridgePayload.OptionalString(payload, "label"),
-            BridgePayload.OptionalBool(payload, "isShowcaseSource"));
+            BridgePayload.OptionalBool(payload, "isShowcaseSource"),
+            BridgePayload.OptionalBool(payload, "unblock", false));
         return Task.FromResult<object?>(catalog.Add(type, input));
     }
 }

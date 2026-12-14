@@ -262,6 +262,41 @@ test("Folgen-Detail: Daumen bewerten, aktiver Daumen nimmt zurück", () => {
   assert.deepEqual(rated, [[21, "UP"], [21, "DOWN"], [21, null], [21, "DOWN"]]);
 });
 
+test("Folgen-Detail: Quelle sperren bietet Konten und Domains des Themas an", async () => {
+  const blocked = [];
+  const detail = {
+    episode, notes: [], script: null,
+    topics: [{
+      id: 21, position: 1, title: "Neues Modell", summary: "Kurz.", openQuestions: [], rating: null,
+      facts: [{ text: "Aussage", sourceUrl: "https://www.reddit.com/r/LocalLLaMA/comments/1/" }],
+      links: [{ type: "REPO", url: "https://github.com/octocat/tool", label: "Repo" }],
+      sourceUrls: ["https://news.beispiel.de/artikel"],
+    }],
+  };
+  const context = {
+    ...ctx(),
+    actions: { ...ctx().actions, rateTopic() {}, addBlock: async (input) => { blocked.push(input); return blocked.length === 1 ? "Das ist schon gesperrt." : null; } },
+  };
+  const node = episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(detail) }, context);
+
+  node.querySelector("button[data-action=topic-block]").click();
+  assert.equal(dialogHost.open, true);
+  const options = dialogHost.querySelectorAll("button[data-action=block-option]");
+  assert.deepEqual(options.map((b) => b.querySelector("strong").textContent),
+    ["news.beispiel.de", "r/localllama", "reddit.com", "github.com/octocat", "github.com"]);
+
+  for (const handler of options[1].listeners.click) await handler();
+  assert.match(dialogError().textContent, /schon gesperrt/);
+  for (const handler of options[0].listeners.click) await handler();
+  assert.deepEqual(blocked, [{ kind: "SUBREDDIT", value: "localllama" }, { kind: "DOMAIN", value: "news.beispiel.de" }]);
+  dismissDialog();
+
+  // Ohne verwertbare Adresse gibt es den Knopf nicht.
+  const plain = { ...detail, topics: [{ ...detail.topics[0], facts: [], links: [], sourceUrls: [] }] };
+  assert.equal(episodesView.render({ route: { tab: "episodes", params: ["9"] }, episode: ready(plain) }, context)
+    .querySelector("button[data-action=topic-block]"), null);
+});
+
 test("Folgen: dieselbe Ansicht wechselt zwischen Archiv, Folge und Nachbarfolgen", () => {
   const c = ctx();
   const older = { ...episode, id: 8, title: "Davor", audioUrl: null };
@@ -515,6 +550,61 @@ test("Quellen: privater Feed ohne Adresse in der Kachel, Hinzufügen und Ersetze
   await submitDialog();
   assert.deepEqual(calls[1], ["replace", 5, "https://a.example/feed?token=NEU"]);
   dismissDialog();
+});
+
+test("Quellen: Sperrliste ansehen, hinzufügen, aufheben; gesperrte Kachel und Quelle sperren", async () => {
+  const calls = [];
+  const c = {
+    actions: {
+      loadSources() {}, loadBlocks() {},
+      toggleSource() {}, deleteSource() {},
+      blockSource: (id, name) => calls.push(["blockSource", id, name]),
+      removeBlock: (id, label) => calls.push(["remove", id, label]),
+      addBlock: async (input) => { calls.push(["add", input]); return null; },
+    },
+  };
+  const items = [
+    { id: 1, type: "REDDIT", value: "LocalLLaMA", label: null, isShowcaseSource: false, enabled: true, lastFetchedAt: null, lastError: null,
+      fetchPath: "WEB_SEARCH", lastFetchPath: null, blocked: true },
+    { id: 2, type: "FEED", value: "https://a.example/feed", label: "A", isShowcaseSource: false, enabled: true, lastFetchedAt: null, lastError: null,
+      fetchPath: "DIRECT", lastFetchPath: null, blocked: false },
+    { id: 3, type: "HN_STORIES", value: "100", label: null, isShowcaseSource: false, enabled: true, lastFetchedAt: null, lastError: null,
+      fetchPath: "DIRECT", lastFetchPath: null, blocked: false },
+  ];
+  const blocks = [
+    { id: 7, kind: "SUBREDDIT", value: "localllama", createdAt: "2026-12-10T08:00:00Z" },
+    { id: 8, kind: "DOMAIN", value: "beispiel.de", createdAt: "2026-12-10T08:00:00Z" },
+  ];
+  const node = sourcesView.render({ sources: ready({ items }), blocks: ready({ items: blocks }) }, c);
+
+  const reddit = node.querySelectorAll("li").find((li) => String(li.attributes["data-id"]) === "1");
+  assert.match(reddit.attributes.class, /is-blocked/);
+  assert.match(reddit.textContent, /gesperrt/);
+  // Sperren nur für sperrbare, noch nicht gesperrte Quellen.
+  const blockButtons = node.querySelectorAll("button[data-action=block]");
+  assert.equal(blockButtons.length, 1);
+  blockButtons[0].click();
+
+  const section = node.querySelectorAll("section").find((s) => s.attributes["data-section"] === "blocks");
+  assert.match(section.textContent, /Gesperrt2/);
+  assert.match(section.textContent, /Subredditr\/localllama/);
+  assert.match(section.textContent, /Domainbeispiel\.de/);
+  section.querySelectorAll("button[data-action=unblock]")[1].click();
+  assert.deepEqual(calls, [["blockSource", 2, "A"], ["remove", 8, "beispiel.de"]]);
+
+  section.querySelector("button[data-action=block-add]").click();
+  assert.match(dialogHost.textContent, /Sperre hinzufügen/);
+  const value = dialogHost.querySelector("input[id=block-value]");
+  value.value = "de";
+  await submitDialog();
+  assert.match(dialogError().textContent, /Domain angeben/);
+  value.value = " https://www.Beispiel.org/x ";
+  await submitDialog();
+  assert.deepEqual(calls[2], ["add", { kind: "DOMAIN", value: "https://www.Beispiel.org/x" }]);
+  dismissDialog();
+
+  const empty = sourcesView.render({ sources: ready({ items: [] }), blocks: ready({ items: [] }) }, c);
+  assert.match(empty.textContent, /Nichts gesperrt/);
 });
 
 test("Quellen: Laden, Fehler und leerer Zustand", () => {

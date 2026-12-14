@@ -35,4 +35,7 @@ public sealed record ClaudeRequest
 
     /// <summary><c>low</c>, <c>medium</c>, <c>high</c> oder <c>null</c>.</summary>
     public string? Effort { get; init; }
+
+    /// <summary>Gesperrte Domains (Sperrliste); <c>WebFetch</c> darf sie und ihre Unterdomains nicht abrufen.</summary>
+    public IReadOnlyList<string> DeniedDomains { get; init; } = [];
 }

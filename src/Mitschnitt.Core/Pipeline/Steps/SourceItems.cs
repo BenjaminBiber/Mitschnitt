@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
 
 namespace Mitschnitt.Core.Pipeline.Steps;
@@ -26,6 +27,33 @@ public static class SourceItems
 
     /// <summary>Hinweis für eine ausgefallene Quelle.</summary>
     public static string FailureNote(Source source, string reason) => $"Quelle „{Label(source)}“ ausgefallen: {reason}";
+
+    /// <summary>Hinweis für eine Quelle, die wegen der Sperrliste nicht abgefragt wird.</summary>
+    public static string BlockedNote(Source source, SourceBlock block) =>
+        $"Quelle „{Label(source)}“ übersprungen: {SourceBlocklist.Display(block)} ist gesperrt.";
+
+    /// <summary>
+    /// Lässt gesperrte Quellen weg (Sperrliste, spec.md › FR-058); je übersprungene Quelle ein Hinweis, wenn
+    /// <paramref name="context"/> gesetzt ist.
+    /// </summary>
+    public static List<Source> WithoutBlocked(IEnumerable<Source> targets, SourceBlocklist blocklist, RunStepContext? context)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(blocklist);
+        var kept = new List<Source>();
+        foreach (var source in targets)
+        {
+            if (blocklist.Match(source) is { } block)
+            {
+                context?.AddNote(BlockedNote(source, block));
+                continue;
+            }
+
+            kept.Add(source);
+        }
+
+        return kept;
+    }
 
     /// <summary>Ergebnis eines erledigten Elements: Zahl der gelieferten Fundstücke.</summary>
     public static string Output(int found) => JsonSerializer.Serialize(new { found });

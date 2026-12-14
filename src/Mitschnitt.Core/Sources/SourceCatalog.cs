@@ -6,39 +6,47 @@ namespace Mitschnitt.Core.Sources;
 
 /// <summary>
 /// Quellen für die Oberfläche: Liste mit letztem Abruf, Fehler und Abrufweg, Anlegen und Ändern mit Prüfung je Typ,
-/// Ein-/Ausschalten und Löschen, private Feeds (<see cref="PrivateFeed"/>) mit Adresse im Schlüsselspeicher. Fehler sind
-/// <see cref="BridgeException"/> (VALIDATION, NOT_FOUND, CONFLICT).
+/// Ein-/Ausschalten und Löschen, private Feeds (<see cref="PrivateFeed"/>) mit Adresse im Schlüsselspeicher. Gesperrtes
+/// (<paramref name="blocks"/>, spec.md › FR-058) wird markiert, nicht gesammelt übernommen und beim Anlegen mit
+/// <c>BLOCKED</c> abgewiesen, außer die Eingabe hebt die Sperre auf.
+/// Fehler sind <see cref="BridgeException"/> (VALIDATION, NOT_FOUND, CONFLICT, BLOCKED).
 /// </summary>
 public sealed class SourceCatalog(
     SourceRepository sources,
     FindingRepository findings,
     ISecretStore? secrets = null,
-    ISourceProbe? probe = null)
+    ISourceProbe? probe = null,
+    SourceBlockRepository? blocks = null)
 {
     private readonly SourceRepository _sources = sources ?? throw new ArgumentNullException(nameof(sources));
     private readonly FindingRepository _findings = findings ?? throw new ArgumentNullException(nameof(findings));
     private readonly ISecretStore? _secrets = secrets;
     private readonly ISourceProbe? _probe = probe;
+    private readonly SourceBlockRepository? _blocks = blocks;
 
     /// <summary>Alle Quellen, nach Typ (Reihenfolge von <see cref="SourceType"/>) und Anzeigename.</summary>
     public IReadOnlyList<SourceView> List()
     {
         var paths = _findings.LatestFetchPathBySource();
+        var blocklist = SourceBlocklist.Load(_blocks);
         return
         [
             .. _sources.List()
                 .OrderBy(s => s.Type)
                 .ThenBy(s => s.Label ?? s.Value, StringComparer.CurrentCultureIgnoreCase)
-                .Select(s => ToView(s, paths.TryGetValue(s.Id, out var path) ? path : null)),
+                .Select(s => ToView(s, paths.TryGetValue(s.Id, out var path) ? path : null, blocklist)),
         ];
     }
 
-    /// <summary>Legt eine eingeschaltete Quelle an.</summary>
+    /// <summary>Legt eine eingeschaltete Quelle an; eine gesperrte nur mit <see cref="SourceInput.Unblock"/>.</summary>
+    /// <exception cref="BridgeException"><c>BLOCKED</c>, wenn eine Sperre die Quelle trifft.</exception>
     public SourceView Add(string? type, SourceInput input)
     {
+        ArgumentNullException.ThrowIfNull(input);
         var sourceType = SourceValidator.ParseType(type);
         var value = SourceValidator.NormalizeValue(sourceType, input.Value);
         EnsureUnique(sourceType, value, exceptId: null);
+        EnsureNotBlocked(new Source { Type = sourceType, Value = value }, input.Unblock);
         var source = new Source
         {
             Type = sourceType,
@@ -48,15 +56,17 @@ public sealed class SourceCatalog(
             Enabled = true,
         };
         var id = _sources.Add(source);
-        return ToView(source with { Id = id }, null);
+        return ToView(source with { Id = id }, null, SourceBlocklist.Load(_blocks));
     }
 
     /// <summary>
     /// Ändert Wert, Anzeigename und Showcase; ein neuer Wert setzt Cursor und Fehler zurück. Bei einem privaten Feed
     /// bleibt der Verweis; die Adresse ändert <see cref="ReplacePrivateFeedAsync"/>.
     /// </summary>
+    /// <exception cref="BridgeException"><c>BLOCKED</c>, wenn eine Sperre den neuen Wert trifft.</exception>
     public SourceView Update(long id, SourceInput input)
     {
+        ArgumentNullException.ThrowIfNull(input);
         var source = Require(id);
         if (PrivateFeed.IsReference(source.Value))
         {
@@ -72,6 +82,11 @@ public sealed class SourceCatalog(
         var value = SourceValidator.NormalizeValue(source.Type, input.Value);
         EnsureUnique(source.Type, value, exceptId: id);
         var changed = value != source.Value;
+        if (changed || input.Unblock)
+        {
+            EnsureNotBlocked(source with { Value = value }, input.Unblock);
+        }
+
         var updated = source with
         {
             Value = value,
@@ -81,7 +96,7 @@ public sealed class SourceCatalog(
             LastError = changed ? null : source.LastError,
         };
         _sources.Update(updated);
-        return ToView(updated, changed ? null : LatestPath(id));
+        return ToView(updated, changed ? null : LatestPath(id), SourceBlocklist.Load(_blocks));
     }
 
     /// <summary>Schaltet eine Quelle an oder aus.</summary>
@@ -89,7 +104,7 @@ public sealed class SourceCatalog(
     {
         var updated = Require(id) with { Enabled = enabled };
         _sources.Update(updated);
-        return ToView(updated, LatestPath(id));
+        return ToView(updated, LatestPath(id), SourceBlocklist.Load(_blocks));
     }
 
     /// <summary>Löscht eine Quelle; ihre Fundstücke bleiben ohne Quelle erhalten. Ein privater Feed nimmt seine Adresse mit.</summary>
@@ -156,6 +171,7 @@ public sealed class SourceCatalog(
     private async Task<string> CheckPrivateUrlAsync(string? url, long? exceptId, CancellationToken cancellationToken)
     {
         var address = SourceValidator.NormalizeValue(SourceType.Feed, url);
+        EnsureNotBlocked(new Source { Type = SourceType.Feed, Value = address }, unblock: false);
         var key = SourceKey.Of(SourceType.Feed, address);
         foreach (var other in _sources.List().Where(s => s.Type == SourceType.Feed && s.Id != exceptId))
         {
@@ -214,10 +230,11 @@ public sealed class SourceCatalog(
         }
 
         var seen = _sources.List().Select(SourceKey.Of).ToHashSet();
+        var blocklist = SourceBlocklist.Load(_blocks);
         var added = 0;
         foreach (var source in prepared)
         {
-            if (seen.Add(SourceKey.Of(source)))
+            if (!blocklist.IsBlocked(source) && seen.Add(SourceKey.Of(source)))
             {
                 _sources.Add(source);
                 added++;
@@ -225,6 +242,27 @@ public sealed class SourceCatalog(
         }
 
         return new AddManyResult(added, prepared.Count - added);
+    }
+
+    private void EnsureNotBlocked(Source source, bool unblock)
+    {
+        if (_blocks is null)
+        {
+            return;
+        }
+
+        while (SourceBlocklist.Load(_blocks).Match(source) is { } block)
+        {
+            if (!unblock)
+            {
+                throw new BridgeException(BridgeErrorCodes.Blocked, $"{SourceBlocklist.Display(block)} ist gesperrt.");
+            }
+
+            if (!_blocks.Delete(block.Id))
+            {
+                return;
+            }
+        }
     }
 
     /// <summary>Üblicher Abrufweg eines Typs (spec.md › FR-001a, FR-002).</summary>
@@ -246,7 +284,7 @@ public sealed class SourceCatalog(
 
     private static BridgeException NotFound() => new(BridgeErrorCodes.NotFound, "Diese Quelle gibt es nicht mehr.");
 
-    private SourceView ToView(Source source, FetchPath? lastPath) => new()
+    private SourceView ToView(Source source, FetchPath? lastPath, SourceBlocklist? blocklist = null) => new()
     {
         Id = source.Id,
         IsPrivate = PrivateFeed.IsReference(source.Value),
@@ -260,5 +298,6 @@ public sealed class SourceCatalog(
         LastError = source.LastError,
         FetchPath = DbValue.FromEnum(DefaultFetchPath(source.Type)),
         LastFetchPath = lastPath is { } path ? DbValue.FromEnum(path) : null,
+        Blocked = (blocklist ?? SourceBlocklist.Load(_blocks)).IsBlocked(source),
     };
 }

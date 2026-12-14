@@ -67,7 +67,7 @@ public sealed class PrefilterStepTests : TempDatabase
             return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { candidates = ids, tips = 0 })));
         });
         var prefilter = new PrefilterStep(_settings, Candidates, Findings, new InterestRepository(Database), new RatingRepository(Database),
-            new EpisodeTopicRepository(Database), _runner, new PromptLibrary(), _work, _time);
+            new EpisodeTopicRepository(Database), _runner, new PromptLibrary(), _work, _time, blocks: new SourceBlockRepository(Database));
         var orchestrator = new RunOrchestrator([merge, prefilter], Runs, Checkpoints, new RunLock(Runs), progress, time: _time);
         return (orchestrator.StartAsync(new RunRequest { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-7) }, Token), ids);
     }
@@ -225,5 +225,21 @@ public sealed class PrefilterStepTests : TempDatabase
             Facts = """[{"text":"t","sourceUrl":"https://example.com"}]""",
         });
         return (topicId, candidateId);
+    }
+
+    [Fact]
+    public async Task Gesperrte_Fundstellen_gehen_nicht_in_den_Prompt()
+    {
+        // Die Sperre entsteht nach dem Zusammenführen (z. B. während eines angehaltenen Laufs); MERGE ist hier ein Platzhalter.
+        _toMerge.Add((CandidateOrigin.Auto, "Gesperrtes Thema"));
+        new SourceBlockRepository(Database).Add(new SourceBlock { Kind = SourceBlockKind.Domain, Value = "example.com", CreatedAt = T0 });
+        _runner.RespondWith(r => ScoreAll(r, 70));
+
+        var (_, ids) = await RunAsync();
+
+        var prompt = Assert.Single(_runner.Requests).Prompt;
+        Assert.Contains($"Kandidat {ids[0]}", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://example.com/", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Gesperrtes Thema", prompt, StringComparison.Ordinal);
     }
 }

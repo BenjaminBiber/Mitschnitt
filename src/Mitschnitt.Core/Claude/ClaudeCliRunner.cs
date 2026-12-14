@@ -55,7 +55,8 @@ public sealed partial class ClaudeCliRunner : IClaudeRunner
     public async Task<ClaudeOutcome> RunAsync(ClaudeRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var arguments = ClaudeArguments.Build(request.Model, request.Tools, request.JsonSchema, request.SystemPrompt, request.Effort);
+        var arguments = ClaudeArguments.Build(request.Model, request.Tools, request.JsonSchema, request.SystemPrompt, request.Effort,
+            request.DeniedDomains);
         var startedAt = _time.GetUtcNow();
         var startTimestamp = _time.GetTimestamp();
 

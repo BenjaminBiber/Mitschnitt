@@ -177,6 +177,11 @@ body[data-view="split"] .pane{transform:none;visibility:visible;transition-delay
 .links .material-icons{font-size:16px}
 .sources{font-size:12.5px;overflow-wrap:anywhere}
 .sources a{white-space:nowrap}
+.topic__actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.topic__block{min-height:46px}
+.block-options{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.block-options .button{width:100%;justify-content:flex-start;gap:10px}
+.block-options .button .muted{margin-left:auto;font-size:12px}
 .rating{display:flex}
 .rating__button{display:grid;place-items:center;width:46px;height:46px;border:var(--line) solid var(--ink);background:var(--paper);transition:background-color .14s,color .14s}
 .rating__button + .rating__button{margin-left:-1.5px}

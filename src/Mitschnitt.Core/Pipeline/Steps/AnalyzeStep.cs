@@ -17,6 +17,9 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 /// Fragen, Links und Vorschaubild (sonst über <see cref="IPreviewImageResolver"/>). Ein Thema mit <c>usable:false</c>,
 /// ohne belegte Aussage oder mit fehlgeschlagenem Aufruf wird <c>DROPPED</c> (Tipp: <c>REJECTED</c> mit Grund) und
 /// aus der Folge genommen; bleibt keines übrig, endet der Schritt mit <see cref="StepResult.Nothing"/>.
+/// Sperrliste (spec.md › FR-058): Gesperrte Fundstellen gehen nicht in den Prompt, gesperrte Domains darf der Aufruf
+/// nicht abrufen, und Belege, Links und Vorschaubild gesperrter Quellen werden nach dem Aufruf aussortiert; bleibt kein
+/// Beleg, wird das Thema verworfen.
 /// </summary>
 public sealed class AnalyzeStep : IRunStep
 {
@@ -42,6 +45,7 @@ public sealed class AnalyzeStep : IRunStep
     private readonly string _workingDirectory;
     private readonly InterestRepository? _interests;
     private readonly TimeSpan _timeout;
+    private readonly SourceBlockRepository? _blocks;
 
     /// <summary>
     /// Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe. Aus
@@ -58,8 +62,10 @@ public sealed class AnalyzeStep : IRunStep
         IPreviewImageResolver images,
         string workingDirectory,
         TimeSpan? timeout = null,
-        InterestRepository? interests = null)
+        InterestRepository? interests = null,
+        SourceBlockRepository? blocks = null)
     {
+        _blocks = blocks;
         _interests = interests;
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -79,6 +85,13 @@ public sealed class AnalyzeStep : IRunStep
 
     /// <summary>Hinweis zu einem verworfenen Thema.</summary>
     public static string DroppedNote(string title, string reason) => $"Analyse: Thema „{title}“ verworfen – {reason}";
+
+    /// <summary>Grund, wenn alle Belege eines Themas von gesperrten Quellen stammen.</summary>
+    public const string AllEvidenceBlocked = "alle Belege stammen von gesperrten Quellen.";
+
+    /// <summary>Hinweis, wie viele Belege, Links oder Bilder eines Themas wegen der Sperrliste aussortiert wurden.</summary>
+    public static string BlockedNote(string title, int count) =>
+        $"Analyse: Thema „{title}“ – {count} {(count == 1 ? "Verweis" : "Verweise")} auf gesperrte Quellen aussortiert.";
 
     /// <summary><c>item_key</c> eines Themas.</summary>
     public static string ItemKey(long candidateId) => $"topic:{candidateId.ToString(CultureInfo.InvariantCulture)}";
@@ -132,7 +145,8 @@ public sealed class AnalyzeStep : IRunStep
     {
         var candidate = _candidates.Get(topic.CandidateId!.Value)
             ?? throw new InvalidOperationException($"Kandidat {topic.CandidateId} fehlt.");
-        var findings = _findings.ListByCandidate(candidate.Id);
+        var blocklist = SourceBlocklist.Load(_blocks);
+        var findings = _findings.ListByCandidate(candidate.Id).Where(f => blocklist.Match(f) is null).ToList();
         var isTip = candidate.Origin == CandidateOrigin.Tip;
         var values = new Dictionary<string, string>
         {
@@ -140,6 +154,7 @@ public sealed class AnalyzeStep : IRunStep
             ["title"] = QuoteBlock.Escape(topic.Title),
             ["tip"] = isTip ? " (Tipp des Hörers)" : "",
             ["sources"] = SourceBlocks(findings),
+            ["blocked"] = blocklist.IsEmpty ? "(keine)" : string.Join(", ", blocklist.PromptEntries()),
         };
         var request = new ClaudeRequest
         {
@@ -148,6 +163,7 @@ public sealed class AnalyzeStep : IRunStep
             ItemKey = ItemKey(candidate.Id),
             Model = model,
             Tools = ClaudeTools.Web,
+            DeniedDomains = blocklist.Domains(),
             SystemPrompt = _prompts.SystemRules(includeStyle: true),
             Prompt = QuoteBlock.Intro + "\n\n" + _prompts.Render(PromptName, values),
             JsonSchema = _prompts.GetSchema(PromptName).Json,
@@ -165,11 +181,18 @@ public sealed class AnalyzeStep : IRunStep
                     outcome.Kind == ClaudeOutcomeKind.Auth);
         }
 
-        var analysis = outcome.Kind == ClaudeOutcomeKind.Ok && outcome.StructuredJson is not null ? Parse(outcome.StructuredJson) : null;
+        var parsed = outcome.Kind == ClaudeOutcomeKind.Ok && outcome.StructuredJson is not null ? Parse(outcome.StructuredJson) : null;
+        var analysis = parsed is null ? null : WithoutBlocked(parsed, blocklist);
+        if (parsed is not null && Removed(parsed, analysis!) is var removed and > 0)
+        {
+            context.AddNote(BlockedNote(topic.Title, removed));
+        }
+
         string? reason = analysis switch
         {
             null => "Analyse fehlgeschlagen.",
             { Usable: false } => "die Quellen geben nichts Belastbares her.",
+            { Facts.Count: 0 } when parsed!.Facts.Count > 0 => AllEvidenceBlocked,
             { Facts.Count: 0 } => "keine belegte Aussage.",
             _ => null,
         };
@@ -178,8 +201,11 @@ public sealed class AnalyzeStep : IRunStep
             return Drop(context, topic, candidate, isTip, reason);
         }
 
-        var image = analysis!.ImageUrl ?? topic.ImageUrl ?? await ResolveImageAsync(findings, cancellationToken).ConfigureAwait(false);
-        var sources = findings.Select(f => f.Url).Concat(analysis.Facts.Select(f => f.SourceUrl)).Distinct().ToList();
+        var image = analysis!.ImageUrl
+            ?? (blocklist.IsBlockedUrl(topic.ImageUrl) ? null : topic.ImageUrl)
+            ?? await ResolveImageAsync(findings, blocklist, cancellationToken).ConfigureAwait(false);
+        var sources = findings.Select(f => f.Url).Concat(analysis.Facts.Select(f => f.SourceUrl))
+            .Where(u => !blocklist.IsBlockedUrl(u)).Distinct().ToList();
         _episodeTopics.SetAnalysis(topic.Id, analysis.Summary,
             JsonSerializer.Serialize(analysis.Facts.Select(f => new { text = f.Text, sourceUrl = f.SourceUrl })),
             JsonSerializer.Serialize(analysis.OpenQuestions),
@@ -211,7 +237,20 @@ public sealed class AnalyzeStep : IRunStep
         return StepResult.Done(JsonSerializer.Serialize(new { usable = false, reason }));
     }
 
-    private async Task<string?> ResolveImageAsync(IReadOnlyList<Finding> findings, CancellationToken cancellationToken)
+    private static Analysis WithoutBlocked(Analysis analysis, SourceBlocklist blocklist) => blocklist.IsEmpty
+        ? analysis
+        : analysis with
+        {
+            Facts = [.. analysis.Facts.Where(f => !blocklist.IsBlockedUrl(f.SourceUrl))],
+            Links = [.. analysis.Links.Where(l => !blocklist.IsBlockedUrl(l.Url))],
+            ImageUrl = blocklist.IsBlockedUrl(analysis.ImageUrl) ? null : analysis.ImageUrl,
+        };
+
+    private static int Removed(Analysis before, Analysis after) =>
+        before.Facts.Count - after.Facts.Count + before.Links.Count - after.Links.Count
+        + (before.ImageUrl is not null && after.ImageUrl is null ? 1 : 0);
+
+    private async Task<string?> ResolveImageAsync(IReadOnlyList<Finding> findings, SourceBlocklist blocklist, CancellationToken cancellationToken)
     {
         foreach (var finding in findings)
         {
@@ -222,7 +261,7 @@ public sealed class AnalyzeStep : IRunStep
 
             try
             {
-                if (await _images.ResolveAsync(url, cancellationToken).ConfigureAwait(false) is { } image)
+                if (await _images.ResolveAsync(url, cancellationToken).ConfigureAwait(false) is { } image && blocklist.Match(image) is null)
                 {
                     return image.AbsoluteUri;
                 }

@@ -168,6 +168,21 @@ Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON,
 ### `pronunciations` – Aussprache
 `term` (eindeutig, Groß-/Kleinschreibung beachtet), `spoken`, `enabled`.
 
+### `source_blocks` – Sperre (Migration `0004`, spec.md › FR-058)
+| Feld | Typ | Regeln |
+|---|---|---|
+| id | int | |
+| kind | text | `DOMAIN`, `X_ACCOUNT`, `SUBREDDIT`, `GITHUB_OWNER` |
+| value | text | normalisiert (`SourceBlockNormalizer`): Domain ohne Schema, Port, Pfad, `www.` und Schlusspunkt, kleingeschrieben, IDN als Punycode, mindestens ein Punkt; Konten ohne `@`/`r/`, kleingeschrieben; Adressen wie `https://x.com/<h>` werden angenommen |
+| created_at | text | |
+- Eindeutig: (`kind`, `value`). Gilt global für alle Themenbereiche.
+- Abgleich (`SourceBlocklist`): Eine Domain trifft sich und alle Unterdomains (`beispiel.de` trifft `news.beispiel.de`,
+  nicht `xbeispiel.de`); Konten werden auch aus Adressen gelesen (`reddit.com/r/<s>`, `x.com|twitter.com/<h>`,
+  `github.com/<o>`). Eine Quelle ist gesperrt über ihr Konto (Reddit, X-Account), die Domain ihrer Adresse (Feed,
+  Seitenbeobachtung) oder die Domain ihres Dienstes (`reddit.com`, `x.com`/`twitter.com`, `github.com`, `youtube.com`,
+  `news.ycombinator.com`). Ein Fundstück ist gesperrt über seine `url`, seine Quelle, bei X den Absender, bei der
+  GitHub-Suche den Owner und bei Reddit und X die Links im `text`. Kurzlinks werden nicht aufgelöst (research.md › R18).
+
 ## Zustandsübergänge
 
 ```text
@@ -181,7 +196,8 @@ Kandidat: NEW ─prefilter─► SCORED ─select─► SELECTED ─analyze ok�
            │                 │                 └─analyze usable:false─► DROPPED
            └─► REJECTED      └─► (nicht gewählt, bleibt SCORED, verfällt mit Fundstücken)
 
-Tipp:     OPEN ─► TAKEN | REJECTED          Projekt-Steckbrief: PENDING ─► READY ⇄ STALE | FAILED
+Tipp:     OPEN ─► TAKEN | REJECTED (auch sofort in MERGE, wenn die Adresse gesperrt ist)
+Projekt-Steckbrief: PENDING ─► READY ⇄ STALE | FAILED
 ```
 
 `PARTIAL` = Folge entstanden, aber mit Hinweisen (Quelle ausgefallen, Ersatzstimme, Export

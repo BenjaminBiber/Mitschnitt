@@ -1,6 +1,6 @@
 // Bridge zur App nach contracts/webview-bridge.md: Anfrage/Antwort über id, Ereignisse ohne id.
 
-/** Fehler einer Bridge-Anfrage; code ist VALIDATION, NOT_FOUND, CONFLICT, UNAVAILABLE, INTERNAL oder TIMEOUT. */
+/** Fehler einer Bridge-Anfrage; code ist VALIDATION, NOT_FOUND, CONFLICT, BLOCKED, UNAVAILABLE, INTERNAL oder TIMEOUT. */
 export class BridgeError extends Error {
   constructor(code, message) {
     super(message);

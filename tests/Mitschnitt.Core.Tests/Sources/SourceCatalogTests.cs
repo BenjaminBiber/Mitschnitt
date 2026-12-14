@@ -10,14 +10,18 @@ public sealed class SourceCatalogTests : TempDatabase
 {
     private readonly SourceRepository _sources;
     private readonly FindingRepository _findings;
+    private readonly SourceBlockRepository _blocks;
     private readonly SourceCatalog _catalog;
 
     public SourceCatalogTests()
     {
         _sources = new SourceRepository(Database);
         _findings = new FindingRepository(Database);
-        _catalog = new SourceCatalog(_sources, _findings);
+        _blocks = new SourceBlockRepository(Database);
+        _catalog = new SourceCatalog(_sources, _findings, blocks: _blocks);
     }
+
+    private long Block(SourceBlockKind kind, string value) => _blocks.Add(new SourceBlock { Kind = kind, Value = value, CreatedAt = T0 })!.Value;
 
     [Fact]
     public void Anlegen_bereinigt_Wert_und_setzt_Showcase_nach_Typ()
@@ -168,5 +172,96 @@ public sealed class SourceCatalogTests : TempDatabase
 
         Assert.Equal(BridgeErrorCodes.Conflict,
             Assert.Throws<BridgeException>(() => _catalog.Add("FEED", new SourceInput("https://a.example/feed"))).Code);
+    }
+
+    [Fact]
+    public void Gesperrte_Quelle_anlegen_ist_BLOCKED_und_speichert_nichts()
+    {
+        Block(SourceBlockKind.Subreddit, "localllama");
+        Block(SourceBlockKind.Domain, "beispiel.de");
+
+        var reddit = Assert.Throws<BridgeException>(() => _catalog.Add("REDDIT", new SourceInput("r/LocalLLaMA")));
+        var feed = Assert.Throws<BridgeException>(() => _catalog.Add("FEED", new SourceInput("https://WWW.beispiel.de/feed")));
+
+        Assert.Equal(BridgeErrorCodes.Blocked, reddit.Code);
+        Assert.Contains("reddit.com/r/localllama", reddit.Message, StringComparison.Ordinal);
+        Assert.Equal(BridgeErrorCodes.Blocked, feed.Code);
+        Assert.Empty(_sources.List());
+    }
+
+    [Fact]
+    public void Sperre_aufheben_und_anlegen_entfernt_alle_treffenden_Sperren()
+    {
+        Block(SourceBlockKind.Subreddit, "localllama");
+        Block(SourceBlockKind.Domain, "reddit.com");
+        Block(SourceBlockKind.Domain, "anderes.de");
+
+        var view = _catalog.Add("REDDIT", new SourceInput("LocalLLaMA", Unblock: true));
+
+        Assert.False(view.Blocked);
+        Assert.Equal("anderes.de", Assert.Single(_blocks.List()).Value);
+        Assert.Single(_sources.List());
+    }
+
+    [Fact]
+    public void Aendern_auf_gesperrten_Wert_ist_BLOCKED_Anzeigename_aendern_nicht()
+    {
+        var feed = _catalog.Add("FEED", new SourceInput("https://a.example/feed"));
+        Block(SourceBlockKind.Domain, "a.example");
+        Block(SourceBlockKind.Domain, "b.example");
+
+        var renamed = _catalog.Update(feed.Id, new SourceInput("https://a.example/feed", "Neu"));
+        var error = Assert.Throws<BridgeException>(() => _catalog.Update(feed.Id, new SourceInput("https://b.example/feed")));
+
+        Assert.Equal("Neu", renamed.Label);
+        Assert.True(renamed.Blocked);
+        Assert.Equal(BridgeErrorCodes.Blocked, error.Code);
+        Assert.Equal("https://a.example/feed", _sources.Get(feed.Id)!.Value);
+    }
+
+    [Fact]
+    public void Liste_markiert_gesperrte_Quellen_und_nach_dem_Aufheben_nicht_mehr()
+    {
+        var x = _catalog.Add("X_ACCOUNT", new SourceInput("@SimonW"));
+        var hn = _catalog.Add("HN_STORIES", new SourceInput("100"));
+        var id = Block(SourceBlockKind.XAccount, "simonw");
+
+        Assert.True(_catalog.List().Single(s => s.Id == x.Id).Blocked);
+        Assert.False(_catalog.List().Single(s => s.Id == hn.Id).Blocked);
+
+        _blocks.Delete(id);
+
+        Assert.All(_catalog.List(), s => Assert.False(s.Blocked));
+    }
+
+    [Fact]
+    public void AddMany_ueberspringt_Gesperrtes()
+    {
+        Block(SourceBlockKind.Subreddit, "farming");
+        Block(SourceBlockKind.Domain, "agrarheute.com");
+
+        var result = _catalog.AddMany(
+        [
+            new("REDDIT", "r/farming"),
+            new("FEED", "https://www.agrarheute.com/rss"),
+            new("FEED", "https://a.example/feed"),
+        ]);
+
+        Assert.Equal(new AddManyResult(1, 2), result);
+        Assert.Equal("https://a.example/feed", Assert.Single(_sources.List()).Value);
+    }
+
+    [Fact]
+    public void Vorschlagsfilter_laesst_Gesperrtes_weg_und_nach_dem_Aufheben_wieder_zu()
+    {
+        var filter = new BlockedSourceSuggestions(_blocks);
+        var id = Block(SourceBlockKind.Domain, "agrarheute.com");
+
+        Assert.False(filter.Allows(SourceType.Feed, "https://news.agrarheute.com/rss"));
+        Assert.True(filter.Allows(SourceType.Feed, "https://a.example/feed"));
+
+        _blocks.Delete(id);
+
+        Assert.True(filter.Allows(SourceType.Feed, "https://news.agrarheute.com/rss"));
     }
 }

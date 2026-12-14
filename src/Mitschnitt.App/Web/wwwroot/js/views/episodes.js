@@ -6,6 +6,8 @@ import { buildRoute } from "../router.js";
 import { openLightbox } from "../lightbox.js";
 import { disclosure } from "../controls.js";
 import { formatDuration } from "../format.js";
+import { closeDialog, openDialog } from "../dialog.js";
+import { blockKindInfo, blockOptionsForUrls } from "../blocklist-format.js";
 import {
   episodeBadges, nextRating, safeHttpUrl, scriptLines, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions, topicSources, topicSuggestion,
 } from "../episode-format.js";
@@ -630,7 +632,40 @@ function topic(t, position, ctx) {
       links.length ? el("div", { class: "links" }, links.map((l) => externalLink(l.url, icon(l.icon), " ", l.label))) : null,
       sources.length ? el("div", { class: "sources muted" }, "Quellen: ",
         sources.map((s, i) => [i > 0 ? " · " : null, externalLink(s.url, s.label)])) : null,
-      ratingButtons(t, ctx)));
+      el("div", { class: "topic__actions" }, ratingButtons(t, ctx), blockButton(t, facts, links, sources, ctx))));
+}
+
+// „Quelle sperren“ an einem Thema: bietet Domains und Konten aus Fundstellen, Belegen und Links zur Auswahl an.
+function blockButton(t, facts, links, sources, ctx) {
+  const urls = [...sources.map((s) => s.url), ...facts.map((f) => f.url), ...links.map((l) => l.url)];
+  const options = blockOptionsForUrls(urls);
+  if (options.length === 0 || !ctx.actions.addBlock) return null;
+  return el("button", {
+    class: "button button--secondary topic__block", type: "button", "data-action": "topic-block", "data-topic": t.id,
+    title: "Domain oder Konto dieses Themas sperren", onclick: () => openTopicBlockDialog(t, options, ctx),
+  }, icon("block"), "Quelle sperren");
+}
+
+function openTopicBlockDialog(t, options, ctx) {
+  const error = el("p", { class: "form-error", role: "alert", hidden: true });
+  const choose = async (option) => {
+    const message = await ctx.actions.addBlock({ kind: option.kind, value: option.value });
+    if (!message) return closeDialog();
+    error.textContent = message;
+    error.hidden = false;
+  };
+  return openDialog({
+    title: "Quelle sperren",
+    intro: `Was soll aus „${t.title}“ künftig nicht mehr vorkommen? Diese Folge bleibt, wie sie ist; die Sperre gilt ab dem nächsten Lauf.`,
+    body: [
+      el("ul", { class: "block-options" }, options.map((option) => el("li", {},
+        el("button", { class: "button button--secondary", type: "button", "data-action": "block-option", onclick: () => choose(option) },
+          icon("block"), el("strong", {}, option.label), el("span", { class: "muted" }, blockKindInfo(option.kind).label))))),
+      error,
+    ],
+    footer: [el("button", { class: "button button--secondary", type: "button", onclick: closeDialog }, "Abbrechen")],
+    returnFocus: `[data-action=topic-block][data-topic="${t.id}"]`,
+  });
 }
 
 function script(value) {

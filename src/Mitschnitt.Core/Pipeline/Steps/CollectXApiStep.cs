@@ -27,8 +27,9 @@ public sealed class CollectXApiStep : IRunStep
     private readonly ISecretStore _secrets;
     private readonly UsageLedger _ledger;
     private readonly TimeProvider _time;
+    private readonly SourceBlockRepository? _blocks;
 
-    /// <summary>Erstellt den Schritt; je Ausführung entsteht eine <see cref="XApiSource"/> mit den Grenzen aus den Einstellungen.</summary>
+    /// <summary>Erstellt den Schritt (gesperrte Quellen aus <paramref name="blocks"/> werden übersprungen); je Ausführung entsteht eine <see cref="XApiSource"/> mit den Grenzen aus den Einstellungen.</summary>
     public CollectXApiStep(
         SettingsStore settings,
         SourceRepository sources,
@@ -36,8 +37,10 @@ public sealed class CollectXApiStep : IRunStep
         HttpClient http,
         ISecretStore secrets,
         UsageLedger ledger,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        SourceBlockRepository? blocks = null)
     {
+        _blocks = blocks;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _sources = sources ?? throw new ArgumentNullException(nameof(sources));
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -54,8 +57,8 @@ public sealed class CollectXApiStep : IRunStep
     public async Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var targets = _sources.ListEnabled()
-            .Where(s => s.Type is SourceType.XAccount or SourceType.XSearch)
+        var targets = SourceItems.WithoutBlocked(
+                _sources.ListEnabled().Where(s => s.Type is SourceType.XAccount or SourceType.XSearch), SourceBlocklist.Load(_blocks), context)
             .Select(s => (Source: s, WebFound: SourceItems.Found(context.GetOutput(PipelineSteps.CollectWeb, SourceItems.Key(s)))))
             .Where(t => t.WebFound is null or 0)
             .ToList();

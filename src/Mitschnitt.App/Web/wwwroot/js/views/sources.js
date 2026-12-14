@@ -1,6 +1,7 @@
 // Quellen unter #/sources: je Typ ein Abschnitt (untereinander) unter einem Trennstrich mit Anbieter-Zeichen, darin die Quellen als
-// Kacheln (an/aus, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ; Vorschläge zu den
+// Kacheln (an/aus, sperren, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ; Vorschläge zu den
 // gewählten Themen (Themenkatalog) im Dialog „Vorschläge für deine Themen“ zum Anhaken.
+// Darunter die Sperrliste (spec.md › FR-058): ansehen, hinzufügen, aufheben.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { switchControl } from "../controls.js";
 import { dialogField, openDialog } from "../dialog.js";
@@ -10,14 +11,16 @@ import {
 } from "../source-format.js";
 import { addManyPayload, initialPicks, suggestionKey, suggestionSummary, togglePick } from "../suggestion-format.js";
 import { suggestionList } from "./suggestion-list.js";
+import { BLOCK_KINDS, blockKindInfo, blockLabel, sourceBlockable, validateBlock } from "../blocklist-format.js";
 
 
 export const sourcesView = {
   /** Zustandsteile, deren Änderung die Ansicht neu zeichnet. */
-  keys: () => ["sources"],
+  keys: () => ["sources", "blocks"],
 
   enter(ctx) {
     ctx.actions.loadSources();
+    ctx.actions.loadBlocks?.();
   },
 
   render(state, ctx) {
@@ -45,9 +48,72 @@ export const sourcesView = {
           el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen"))),
       groups.length === 0
         ? emptyState("Noch keine Quelle eingetragen. Passende Quellen zu deinen Themen findest du unter „Vorschläge für meine Themen“.", { label: "Vorschläge ansehen", run: suggest })
-        : el("div", { class: "source-groups" }, groups.map((group) => groupSection(group, ctx))));
+        : el("div", { class: "source-groups" }, groups.map((group) => groupSection(group, ctx))),
+      blockSection(state.blocks, ctx));
   },
 };
+
+// Sperrliste unter den Quellen: Trennstrich wie bei den Typen, darunter je Sperre eine Zeile mit „Aufheben“.
+function blockSection(loadable, ctx) {
+  const items = loadable?.data?.items;
+  const open = () => openBlockDialog(ctx);
+  const body = items
+    ? items.length === 0
+      ? el("p", { class: "muted source-blocks__empty" }, "Nichts gesperrt. Gesperrte Domains und Konten tauchen in keinem Lauf mehr auf.")
+      : el("ul", { class: "source-blocks" }, items.map((block) => blockRow(block, ctx)))
+    : loadable?.status === "error"
+      ? el("p", { class: "form-error" }, `Sperrliste nicht verfügbar: ${loadable.error.message}`)
+      : el("p", { class: "muted" }, "Lade Sperrliste …");
+  return el("section", { class: "source-group source-group--blocks", "data-section": "blocks" },
+    el("h2", { class: "source-group__rule" },
+      icon("block"),
+      el("span", {}, "Gesperrt"),
+      el("span", { class: "source-group__count" }, items ? String(items.length) : "")),
+    el("p", { class: "muted" }, "Gesperrtes wird nicht gesammelt, nicht als Beleg genannt und nicht vorgeschlagen. Eine Domain sperrt auch ihre Unterdomains."),
+    body,
+    el("button", { class: "button button--secondary", type: "button", "data-action": "block-add", onclick: open }, icon("block"), "Sperre hinzufügen"));
+}
+
+function blockRow(block, ctx) {
+  const label = blockLabel(block);
+  return el("li", { class: "source-blocks__item", "data-id": block.id },
+    el("span", { class: "source-blocks__kind" }, blockKindInfo(block.kind).label),
+    el("strong", {}, label),
+    el("button", {
+      class: "button button--secondary source-blocks__remove", type: "button", "data-action": "unblock", "aria-label": `Sperre für ${label} aufheben`,
+      onclick: () => ctx.actions.removeBlock(block.id, label),
+    }, icon("undo"), "Aufheben"));
+}
+
+/** Dialog „Sperre hinzufügen“: Art und Wert; der Wert darf auch eine Adresse sein. */
+function openBlockDialog(ctx) {
+  const first = BLOCK_KINDS[0];
+  const kind = el("select", { id: "block-kind", class: "field__input", name: "kind" }, BLOCK_KINDS.map((k) => el("option", { value: k.kind }, k.label)));
+  const valueLabel = el("span", { class: "field__label" }, first.field);
+  const value = el("input", { id: "block-value", class: "field__input", name: "value", type: "text", placeholder: first.placeholder, autocomplete: "off" });
+  const hint = el("span", { class: "field__hint" }, first.hint);
+
+  kind.addEventListener("change", () => {
+    const info = blockKindInfo(kind.value);
+    valueLabel.textContent = info.field;
+    value.setAttribute("placeholder", info.placeholder);
+    hint.textContent = info.hint;
+  });
+
+  return openDialog({
+    title: "Sperre hinzufügen",
+    intro: "Gesperrtes taucht in keinem Lauf mehr auf: nicht als Kandidat, nicht als Beleg und nicht in Quellen-Paketen.",
+    body: [
+      dialogField("block-kind", "Art", kind),
+      el("label", { class: "field", for: "block-value" }, valueLabel, value, hint),
+    ],
+    submitIcon: "block", submitLabel: "Sperren", focus: kind, returnFocus: "[data-action=block-add]",
+    onSubmit: () => {
+      const chosen = kind.value ?? first.kind, text = value.value ?? "";
+      return validateBlock(chosen, text) ?? ctx.actions.addBlock({ kind: chosen, value: text.trim() });
+    },
+  });
+}
 
 // Abschnitt je Typ: Trennstrich mit Zeichen, Name und Zählung, darunter die Kacheln. Die Abschnitte stehen untereinander.
 function groupSection(group, ctx) {
@@ -70,7 +136,7 @@ function tile(source, ctx) {
   const error = source.enabled && source.lastError ? source.lastError : null;
   const sub = error ?? (source.isPrivate ? privateFeedLabel(source) : source.label ? source.value : "");
   const route = fetchPathLabel(source);
-  return el("li", { class: `source-tile${source.enabled ? "" : " is-off"}${error ? " has-error" : ""}`, "data-id": source.id },
+  return el("li", { class: `source-tile${source.enabled ? "" : " is-off"}${error ? " has-error" : ""}${source.blocked ? " is-blocked" : ""}`, "data-id": source.id },
     el("div", { class: "source-tile__head" },
       switchControl({ id: `source-on-${source.id}`, checked: source.enabled, label: `${name} abrufen`,
         onChange: (on) => ctx.actions.toggleSource(source.id, on) }),
@@ -82,6 +148,10 @@ function tile(source, ctx) {
         class: "button button--icon source-tile__key", type: "button", "data-action": "private-replace", "aria-label": `Adresse von ${name} ersetzen`, title: "Adresse ersetzen",
         onclick: () => openPrivateFeedDialog(ctx, source),
       }, icon("key")) : null,
+      !source.isPrivate && sourceBlockable(source) ? el("button", {
+        class: "button button--secondary button--icon source-tile__block", type: "button", "data-action": "block", "aria-label": `${name} sperren`, title: "Sperren",
+        onclick: () => ctx.actions.blockSource(source.id, name),
+      }, icon("block")) : null,
       el("button", {
         class: "button button--danger button--icon source-tile__delete", type: "button", "data-action": "delete", "aria-label": `${name} löschen`, title: "Löschen",
         onclick: () => ctx.actions.deleteSource(source.id, name),
@@ -89,7 +159,8 @@ function tile(source, ctx) {
     el("p", { class: "source-tile__meta" },
       el("span", { title: "Letzter Abruf" }, icon("schedule"), source.lastFetchedAt ? formatShortDateTime(source.lastFetchedAt) : "Noch nie abgerufen"),
       el("span", { class: "source-tile__route", title: `Abrufweg: ${route}` }, icon("route"), el("span", {}, route)),
-      source.isShowcaseSource ? badge({ label: "Showcase", kind: "accent" }) : null));
+      source.isShowcaseSource ? badge({ label: "Showcase", kind: "accent" }) : null,
+      source.blocked ? badge({ label: "gesperrt", kind: "warn" }) : null));
 }
 
 /** Dialog „Quelle hinzufügen“: Beschriftung und Beispiel des Wertfelds folgen dem Typ. */

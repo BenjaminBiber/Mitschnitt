@@ -38,8 +38,12 @@
 .source-tile__sub{display:block;height:17px;font-size:12px;line-height:17px;color:var(--mute)}
 .source-tile__sub.is-error{color:var(--orange-ink);font-weight:600}
 .source-tile__sub .material-icons{font-size:14px;vertical-align:-3px;margin-right:4px}
-.source-tile__delete,.source-tile__key{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
-.source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible,.source-tile:hover .source-tile__key,.source-tile__key:focus-visible{opacity:1}
+.source-tile__delete,.source-tile__key,.source-tile__block{flex:none;width:30px;min-height:30px;opacity:.3;transition:opacity var(--t-fast)}
+.source-tile:hover .source-tile__delete,.source-tile__delete:focus-visible,.source-tile:hover .source-tile__key,.source-tile__key:focus-visible,
+.source-tile:hover .source-tile__block,.source-tile__block:focus-visible{opacity:1}
+/* gesperrt: durchgestrichener Name, orange Schraffur links (Sperrliste, spec.md › FR-058) */
+.source-tile.is-blocked{box-shadow:inset 5px 0 0 var(--orange);padding-left:16px}
+.source-tile.is-blocked .source-tile__name strong{text-decoration:line-through;text-decoration-thickness:2px}
 
 /* Fußzeile einzeilig: Abruf bleibt ganz, der Abrufweg kürzt sich, Showcase rechts */
 .source-tile__meta{display:flex;align-items:center;gap:12px;height:20px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
@@ -64,3 +68,13 @@
 .suggestions__probe.is-error::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;background:var(--orange)}
 .cb.is-static{cursor:default}
 .source-view__actions{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Sperrliste unter den Quellen: Zeilen mit Art, Wert und „Aufheben“ */
+.source-group--blocks > .muted{margin:0;font-size:13px}
+.source-group--blocks > .button{justify-self:start}
+.source-blocks{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.source-blocks__item{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 8px 6px 12px;border:var(--line) solid var(--ink);background:var(--paper)}
+.source-blocks__kind{flex:none;width:11em;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.source-blocks__item strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.source-blocks__remove{flex:none}
+@media (max-width:560px){.source-blocks__kind{display:none}}

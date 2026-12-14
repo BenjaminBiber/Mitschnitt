@@ -15,6 +15,9 @@ public static class BridgeErrorCodes
     /// <summary>Dienst oder Funktion gerade nicht verfügbar.</summary>
     public const string Unavailable = "UNAVAILABLE";
 
+    /// <summary>Eintrag ist gesperrt (Sperrliste); die Oberfläche bietet „Sperre aufheben“ an.</summary>
+    public const string Blocked = "BLOCKED";
+
     /// <summary>Unerwarteter Fehler; Details nur im Log.</summary>
     public const string Internal = "INTERNAL";
 }

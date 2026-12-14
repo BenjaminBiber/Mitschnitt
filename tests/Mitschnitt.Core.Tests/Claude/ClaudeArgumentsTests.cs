@@ -42,6 +42,36 @@ public class ClaudeArgumentsTests
     }
 
     [Fact]
+    public void Gesperrte_Domains_werden_bei_Web_zu_Abrufverboten_samt_Unterdomains()
+    {
+        var args = ClaudeArguments.Build("sonnet", ClaudeTools.Web, "{}", deniedDomains: ["beispiel.de", "Beispiel.de", "xn--bcher-kva.de"]);
+
+        AssertPair(args, "--disallowedTools",
+            "WebFetch(domain:beispiel.de),WebFetch(domain:*.beispiel.de),WebFetch(domain:xn--bcher-kva.de),WebFetch(domain:*.xn--bcher-kva.de)");
+        AssertPair(args, "--allowedTools", "WebSearch,WebFetch");
+        ClaudeArguments.Validate(args);
+    }
+
+    [Theory]
+    [InlineData(ClaudeTools.None)]
+    [InlineData(ClaudeTools.ReadOnlyFiles)]
+    public void Ohne_Web_oder_ohne_Sperren_kein_disallowedTools(ClaudeTools tools)
+    {
+        Assert.DoesNotContain("--disallowedTools", ClaudeArguments.Build("sonnet", tools, "{}", deniedDomains: ["beispiel.de"]));
+        Assert.DoesNotContain("--disallowedTools", ClaudeArguments.Build("sonnet", ClaudeTools.Web, "{}", deniedDomains: []));
+    }
+
+    [Theory]
+    [InlineData("beispiel.de),Bash(")]
+    [InlineData("beispiel.de Bash")]
+    [InlineData("*")]
+    [InlineData("")]
+    public void Ungueltige_Domains_werden_nicht_zu_Regeln(string domain)
+    {
+        Assert.Equal("", ClaudeArguments.DenyRules([domain]));
+    }
+
+    [Fact]
     public void Systemprompt_und_Effort_nur_wenn_angegeben()
     {
         var without = ClaudeArguments.Build("opus", ClaudeTools.None, "{}");

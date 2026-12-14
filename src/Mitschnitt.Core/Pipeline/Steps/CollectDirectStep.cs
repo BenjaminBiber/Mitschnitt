@@ -16,11 +16,17 @@ public sealed class CollectDirectStep : IRunStep
     private readonly Dictionary<SourceType, ISource> _fetchers;
     private readonly RedditApiSource? _reddit;
     private readonly TimeProvider _time;
+    private readonly SourceBlockRepository? _blocks;
 
-    /// <summary>Erstellt den Schritt; <paramref name="reddit"/> wird nur genutzt, wenn Zugangsdaten hinterlegt sind.</summary>
+    /// <summary>
+    /// Erstellt den Schritt; <paramref name="reddit"/> wird nur genutzt, wenn Zugangsdaten hinterlegt sind. Quellen, die
+    /// <paramref name="blocks"/> sperrt, werden nicht abgefragt.
+    /// </summary>
     public CollectDirectStep(
-        SourceRepository sources, FindingRepository findings, IEnumerable<ISource> fetchers, RedditApiSource? reddit = null, TimeProvider? time = null)
+        SourceRepository sources, FindingRepository findings, IEnumerable<ISource> fetchers, RedditApiSource? reddit = null, TimeProvider? time = null,
+        SourceBlockRepository? blocks = null)
     {
+        _blocks = blocks;
         ArgumentNullException.ThrowIfNull(fetchers);
         _sources = sources ?? throw new ArgumentNullException(nameof(sources));
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -45,9 +51,9 @@ public sealed class CollectDirectStep : IRunStep
     {
         ArgumentNullException.ThrowIfNull(context);
         var redditApi = _reddit is { IsConfigured: true } ? _reddit : null;
-        var targets = _sources.ListEnabled()
-            .Where(s => _fetchers.ContainsKey(s.Type) || (s.Type == SourceType.Reddit && redditApi is not null))
-            .ToList();
+        var targets = SourceItems.WithoutBlocked(
+            _sources.ListEnabled().Where(s => _fetchers.ContainsKey(s.Type) || (s.Type == SourceType.Reddit && redditApi is not null)),
+            SourceBlocklist.Load(_blocks), context);
 
         for (var index = 0; index < targets.Count; index++)
         {
