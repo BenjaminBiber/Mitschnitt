@@ -9,7 +9,7 @@ export function loadTape3d() {
   if (typeof window === "undefined" || !window.WebGL2RenderingContext || typeof document?.createElement !== "function") return Promise.resolve(null);
   loading ??= import("./tape3d.js").then((module) => {
     const tape3d = module.createTape3d();
-    tape3d?.setMaterial(material);
+    tape3d?.setMaterial(material).then(redrawAll);   // die Bilder der Werkstoffe laden nach; bis dahin steht die Zeichnung
     return tape3d;
   }).catch(() => null);
   return loading;
@@ -22,13 +22,11 @@ export function loadTape3d() {
 export function setMaterialMode(on) {
   if (material === (on === true)) return;
   material = on === true;
-  loading?.then((tape3d) => {
-    tape3d?.setMaterial(material);
-    for (const redraw of watchers) redraw();
-  });
+  loading?.then((tape3d) => tape3d?.setMaterial(material).then(redrawAll));
 }
 
 const watchers = new Set();
+const redrawAll = () => { for (const redraw of watchers) redraw(); };
 /** Meldet, wenn die Material-Ansicht gewechselt hat: Wer Standbilder behält, holt sie dann neu. */
 export function onMaterialMode(redraw) {
   watchers.add(redraw);

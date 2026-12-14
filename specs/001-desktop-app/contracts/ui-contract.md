@@ -120,10 +120,11 @@ Mit WebGL 2 zeichnet die Oberfläche Kassette und Kassettenspieler als 3D-Modell
   Flächen spiegelt, klaren Scheiben in Kassetten- und Klappenfenster und einem weichen Schatten unter dem Spieler.
   Gehäuse, Platten, Tasten und Tonkopf haben gerundete Kanten, Rundungen sind glatt. Die Vorderplatte der Kassette ist
   dort dicker und breit gerundet, das Fenster liegt vertieft, Schrauben und Umlenkrollen sitzen in Senkungen statt obenauf, die Scheibe trägt einen Lichtreflex, das Etikett wird
-  nach rechts unten etwas dunkler. Beide Gegenstände tragen Gebrauchsspuren: feine und lange Kratzer,
-  Fingerabdrücke, Wischer und Staub auf Kunststoff, Metall und Scheiben, Schmutz auf dem hellen Gehäuse, Papierfasern,
-  vergilbter Rand, ein Fleck und Schrammen auf dem Etikett. Die Spuren entstehen zur Laufzeit als Bilder (keine
-  Bilddateien), sehen bei jedem Start gleich aus und liegen je Band an anderer Stelle. Die Tinten-Kanten und Umrisse
+  nach rechts unten etwas dunkler. Die Werkstoffe sind fotografiert: Rauheit und
+  Relief von dunklem und hellem Kunststoff, gebürstetem Metall und Papier, darüber feine Kratzer und Fingerabdrücke als
+  zweite Schicht (auch auf den Scheiben). Die Bilder liegen unter `wwwroot/textures/` (ambientCG, CC0, siehe `LIZENZ.md`
+  dort) und werden erst beim Einschalten der Material-Ansicht geladen; bis dahin steht die Zeichnung. Je Band liegen die
+  Spuren an anderer Stelle. Die Tinten-Kanten und Umrisse
   entfallen; Aufdrucke bleiben als Linien (Zeichen der Tasten, Schriftzüge am Spieler, orange Streifen und Ringe,
   Schraubenkreuze). Das Etikett ist ein Aufdruck in Archivo an den Stellen der Strichschrift (Bandnummer, Datum,
   Länge, Art der Folge). Abläufe und Bedienung sind dieselben. Gilt für Standbilder, Deck und Schaustück, nach dem

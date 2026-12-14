@@ -28,19 +28,45 @@ function encoded(material) {
   return material;
 }
 const linear = (hex) => new THREE.Color(hex).convertSRGBToLinear();
-const solid = (options) => encoded(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, envMapIntensity: 0.62, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options }));
+/* Kratzer und Fingerabdrücke liegen als zweite Schicht über dem Werkstoff: Sie machen ihn stellenweise matter und tönen ihn leicht.
+   uWear = (Kratzer matter, Abdrücke matter, Kratzer tönen, Abdrücke tönen), uWearScale = Kacheln je Kachel des Werkstoffs. */
+const WEAR_HEAD = "uniform sampler2D uScratch; uniform sampler2D uPrints; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uWearScale;\n";
+const WEAR_BODY = `
+#ifdef USE_ROUGHNESSMAP
+  float wearScratch = texture2D( uScratch, vRoughnessMapUv * uWearScale.x ).r;
+  float wearPrint = texture2D( uPrints, vRoughnessMapUv * uWearScale.y + 0.37 ).r;
+  roughnessFactor = clamp( roughnessFactor + wearScratch * uWear.x + wearPrint * uWear.y, 0.04, 1.0 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, uTint, clamp( wearScratch * uWear.z + wearPrint * uWear.w, 0.0, 1.0 ) );
+#endif
+`;
+/** Beleuchteter Werkstoff; wear = { amount: [4 Werte wie uWear], tint: Farbe, scale: [Kratzer, Abdrücke] } legt Gebrauchsspuren darüber. */
+function solid(options, wear = null) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, envMapIntensity: 0.62, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", SRGB_OUT);
+    if (!wear) return;
+    shader.uniforms.uScratch = { value: TEX.scratches ?? null };
+    shader.uniforms.uPrints = { value: TEX.prints ?? null };
+    shader.uniforms.uWear = { value: new THREE.Vector4(...wear.amount) };
+    shader.uniforms.uTint = { value: linear(wear.tint) };
+    shader.uniforms.uWearScale = { value: new THREE.Vector2(...wear.scale) };
+    shader.fragmentShader = WEAR_HEAD + shader.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>" + WEAR_BODY);
+  };
+  m.customProgramCacheKey = () => (wear ? "wear" : "plain");
+  return m;
+}
 /* Werkstoffe: wie rau und wie metallisch ein Körper ist; seine Farbe bringt er selbst mit (tone). */
 const MAT = {
-  plastic: solid({ roughness: 0.5 }),                    // Gehäuse des Spielers
-  gloss: solid({ roughness: 0.24 }),                     // Kassettenschale, Tasten, Spulenkern
+  plastic: solid({ roughness: 0.5 }, { amount: [0.22, 0.16, 0.32, 0.08], tint: "#6b5a45", scale: [0.5, 0.5] }),      // Gehäuse des Spielers: Spuren dunkeln ab
+  gloss: solid({ roughness: 0.24 }, { amount: [0.5, 0.3, 0.17, 0.04], tint: "#9a9a98", scale: [1, 1] }),             // Kassettenschale, Tasten, Spulenkern: Spuren hellen auf
   matte: solid({ roughness: 0.92 }),                     // Papier des Etiketts, Gummi, Filz
-  metal: solid({ roughness: 0.3, metalness: 1 }),
+  metal: solid({ roughness: 0.3, metalness: 1 }, { amount: [0.3, 0.25, 0, 0], tint: "#808080", scale: [1, 1] }),
   tape: solid({ roughness: 0.36, metalness: 0.2 }),
 };
 const LEADER = solid({ vertexColors: false, color: linear(ORANGE), roughness: 0.5 });   // Vorspannband
-/* ───────── Gebrauchsspuren (Material-Ansicht): zur Laufzeit gezeichnet, immer gleich, ohne Bilddateien ───────── */
+/* ───────── Fotografierte Werkstoffe (Material-Ansicht): Bilder unter wwwroot/textures, Herkunft und Lizenz dort in LIZENZ.md ───────── */
 
-/** Zufall mit festem Anfang, damit Spuren bei jedem Start gleich aussehen. */
+/** Zufall mit festem Anfang: Jedes Band trägt seine Spuren an anderer Stelle, bei jedem Start an derselben. */
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -51,97 +77,40 @@ function rng(seed) {
   };
 }
 const seedOf = (text) => { let h = 2166136261; for (const ch of String(text ?? "")) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
-/** Fingerabdruck: Bögen um einen Wirbel, nach außen blasser; size ist die halbe Länge in Pixeln. */
-function fingerprint(ctx, r, x, y, size, alpha, ink = "255,255,255") {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(r() * TAU);
-  ctx.scale(0.72, 1);
-  ctx.strokeStyle = "rgb(" + ink + ")";
-  ctx.lineWidth = size / 12;
-  for (let i = 1; i <= 9; i++) {
-    const f = i / 9;
-    ctx.globalAlpha = alpha * (1 - (i / 10) ** 3) * (0.55 + 0.45 * r());
-    ctx.beginPath();
-    ctx.ellipse(0, f * size * 0.18, f * size, f * size * 1.15, 0, Math.PI * (0.04 + 0.12 * r()), Math.PI * (1.96 - 0.12 * r()));
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-const WEAR_MM = 128, WEAR_PX = 1024;       // eine Kachel der Spuren deckt 128 mm und wiederholt sich nahtlos
-/**
- * Spuren für Kunststoff und Metall als vier Bilder: rough (heller = matter: Wischer, Fingerabdrücke, Kratzer, Staub),
- * bump (Korn des Kunststoffs, Kratzer als Rillen), soil (dieselben Spuren als schwacher heller Schleier, damit man sie auf
- * dunklem Kunststoff auch ohne Spiegelung sieht) und grime (dieselben Spuren dunkel auf Weiß: Schmutz auf hellem Kunststoff).
- */
-function wearMaps() {
-  const N = WEAR_PX, r = rng(20261214);
-  const sheet = (base, grain) => {
-    const c = document.createElement("canvas");
-    c.width = c.height = N;
-    const ctx = c.getContext("2d"), img = ctx.createImageData(N, N), d = img.data;
-    for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = base + (r() - 0.5) * 2 * grain; d[i + 3] = 255; }
-    ctx.putImageData(img, 0, 0);
-    return ctx;
-  };
-  const rough = sheet(140, 9), bump = sheet(128, 15), soil = sheet(0, 0), grime = sheet(255, 0), DIRT = "84,66,46";
-  const around = (draw) => { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) draw(dx, dy); };   // über den Rand hinaus, damit die Kachel nahtlos ist
-  for (let i = 0; i < 14; i++) { // Wischer: matte Flecken
-    const x = r() * N, y = r() * N, size = 60 + r() * 160, alpha = 0.1 + r() * 0.16;
-    around((dx, dy) => {
-      for (const [ctx, k, ink] of [[rough, 1, "255,255,255"], [soil, 0.35, "255,255,255"], [grime, 0.75, DIRT]]) {
-        const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, size);
-        g.addColorStop(0, "rgba(" + ink + "," + alpha * k + ")"); g.addColorStop(1, "rgba(" + ink + ",0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(x + dx - size, y + dy - size, 2 * size, 2 * size);
-      }
-    });
-  }
-  for (let i = 0; i < 7; i++) { // Fingerabdrücke
-    const x = r() * N, y = r() * N, size = 48 + r() * 22, seed = Math.floor(r() * 1e9);
-    around((dx, dy) => { fingerprint(rough, rng(seed), x + dx, y + dy, size, 0.55); fingerprint(soil, rng(seed), x + dx, y + dy, size, 0.5); fingerprint(grime, rng(seed), x + dx, y + dy, size, 0.2, DIRT); });
-  }
-  for (let i = 0; i < 200; i++) { // Kratzer: viele Haarlinien, wenige lange
-    const long = i < 14, x = r() * N, y = r() * N, len = long ? 200 + r() * 420 : 12 + r() * 70, a = r() * TAU, bend = (r() - 0.5) * len * 0.25, alpha = long ? 0.55 : 0.2 + r() * 0.35;
-    const mx = x + Math.cos(a) * len / 2 - Math.sin(a) * bend, my = y + Math.sin(a) * len / 2 + Math.cos(a) * bend, ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
-    around((dx, dy) => {
-      for (const [ctx, ink, k] of [[rough, "255,255,255", 1], [bump, "0,0,0", 1], [soil, "255,255,255", 0.6], [grime, DIRT, 0.7]]) {
-        ctx.strokeStyle = "rgba(" + ink + "," + alpha * k + ")";
-        ctx.lineWidth = long ? 1.2 : 0.8;
-        ctx.beginPath();
-        ctx.moveTo(x + dx, y + dy);
-        ctx.quadraticCurveTo(mx + dx, my + dy, ex + dx, ey + dy);
-        ctx.stroke();
-      }
-    });
-  }
-  for (let i = 0; i < 520; i++) { // Staub
-    const x = r() * N, y = r() * N, size = 1 + r() * 1.5, alpha = 0.2 + r() * 0.4;
-    for (const [ctx, k, ink] of [[rough, 1, "255,255,255"], [soil, 0.5, "255,255,255"], [grime, 0.7, DIRT]]) { ctx.fillStyle = "rgba(" + ink + "," + alpha * k + ")"; ctx.fillRect(x, y, size, size); }
-  }
-  return [rough, bump, soil, grime].map((ctx) => {
-    const texture = new THREE.CanvasTexture(ctx.canvas);
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 4;
-    return texture;
+const WEAR_MM = 128;                        // eine Kachel der Bilder deckt 128 mm
+const TEXTURES = {
+  darkRough: "plastic-dark-rough", darkNormal: "plastic-dark-normal", lightRough: "plastic-light-rough", lightNormal: "plastic-light-normal",
+  metalRough: "metal-rough", metalNormal: "metal-normal", paperColor: "paper-color", paperNormal: "paper-normal", scratches: "scratches", prints: "fingerprints",
+};
+const TEX = {}, AFTER_LOAD = [];            // AFTER_LOAD: Teile, die mit den Bildern etwas neu zeichnen (Etikett, Scheiben)
+let texturesReady = null, texturesLoaded = false;
+/** Lädt die Bilder einmal, beim ersten Einschalten der Material-Ansicht, und legt sie auf die Werkstoffe. Ein fehlendes Bild lässt den Werkstoff glatt. */
+function loadTextures() {
+  return texturesReady ??= new Promise((resolve) => {
+    const loader = new THREE.TextureLoader(), keys = Object.keys(TEXTURES);
+    let left = keys.length;
+    const done = () => { if (--left === 0) resolve(); };
+    for (const key of keys) {
+      const texture = TEX[key] = loader.load(new URL("../textures/" + TEXTURES[key] + ".jpg", import.meta.url).href, done, undefined, done);
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = 4;
+    }
+  }).then(() => {
+    for (const key of ["lightRough", "lightNormal"]) TEX[key].repeat.set(2, 2);     // feineres Korn am Gehäuse
+    for (const [kind, rough, normal, roughness, depth] of [["gloss", "darkRough", "darkNormal", 0.62, 0.3], ["plastic", "lightRough", "lightNormal", 1, 0.55], ["metal", "metalRough", "metalNormal", 0.9, 0.45]]) {
+      const m = MAT[kind];
+      m.roughnessMap = TEX[rough];
+      m.roughness = roughness;               // das Bild gibt die Rauheit vor, dieser Wert stellt sie ein
+      m.normalMap = TEX[normal];
+      m.normalScale.set(depth, depth);
+      m.needsUpdate = true;
+    }
+    texturesLoaded = true;
+    for (const run of AFTER_LOAD) run();
   });
 }
-/** Legt die Spuren auf die Werkstoffe; erst beim ersten Einschalten der Material-Ansicht. */
-function weather() {
-  if (MAT.gloss.roughnessMap) return;
-  const [rough, bump, soil, grime] = wearMaps();
-  grime.colorSpace = THREE.SRGBColorSpace;
-  MAT.plastic.map = grime;                   // heller Kunststoff: Schmutz dunkelt ab
-  for (const [kind, groove, veil] of [["gloss", 0.9, 0.085], ["plastic", 0.75, 0.03], ["metal", 0.5, 0], ["tape", 0, 0]]) {
-    const m = MAT[kind];
-    m.roughnessMap = rough;
-    m.roughness /= 140 / 255;                // der Grund des Bilds lässt den Werkstoff so rau wie zuvor
-    if (groove) { m.bumpMap = bump; m.bumpScale = groove; }
-    if (veil) { m.emissive.set(0xffffff); m.emissiveMap = soil; m.emissiveIntensity = veil; }
-    m.needsUpdate = true;
-  }
-}
-/** Flächen-Koordinaten für die Spuren: je Dreieck von der Seite gesehen, auf die es am ehesten zeigt (1 Kachel = WEAR_MM). */
+const loaded = (key) => (TEX[key]?.image?.width ? TEX[key].image : null);
+/** Flächen-Koordinaten für die Bilder: je Dreieck von der Seite gesehen, auf die es am ehesten zeigt (1 Kachel = WEAR_MM). */
 function wearUv(pos) {
   const uv = new Float32Array((pos.length / 3) * 2);
   for (let i = 0; i < pos.length; i += 9) {
@@ -152,39 +121,34 @@ function wearUv(pos) {
   }
   return uv;
 }
-/** Spuren auf einer Scheibe: Fingerabdrücke, ein Wischer, feine Kratzer; hell auf Schwarz, die Scheibe legt sie als Schleier über das Bild. */
-function smears(ctx, w, h, r, prints, size) {
-  for (let i = 0; i < prints; i++) fingerprint(ctx, r, w * (0.12 + 0.76 * r()), h * (0.18 + 0.64 * r()), size * (0.85 + 0.3 * r()), 0.42);
-  const wipe = ctx.createLinearGradient(0, h * 0.2, w, h * 0.75);
-  wipe.addColorStop(0.25, "rgba(255,255,255,0)"); wipe.addColorStop(0.5, "rgba(255,255,255,.1)"); wipe.addColorStop(0.7, "rgba(255,255,255,0)");
-  ctx.fillStyle = wipe;
-  ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 26; i++) {
-    const x = r() * w, y = r() * h, a = r() * TAU, len = 8 + r() * (i < 3 ? w * 0.4 : 30);
-    ctx.strokeStyle = "rgba(255,255,255," + (0.12 + r() * 0.3) + ")";
-    ctx.lineWidth = 0.7;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
-  }
-}
 /* Klare Scheibe: lässt alles durch und legt nur ihre Spiegelung und ihre Spuren darüber (ohne Wandlung nach sRGB, sonst läge ein Schleier auf dem Bild). */
 const pane = (map, glow) => new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: glow, emissiveMap: map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-function doorGlass() {
+/** Bild einer Scheibe, hell auf Schwarz: zuerst base(ctx), nach dem Laden kommen Kratzer und Fingerabdrücke aus den Fotos dazu (Ausschnitt ab x, y). */
+function paneArt(width, height, x, y, base) {
   const c = document.createElement("canvas");
-  c.width = 512; c.height = 336;
-  const ctx = c.getContext("2d");
+  c.width = width; c.height = height;
+  const ctx = c.getContext("2d"), texture = new THREE.CanvasTexture(c);
   ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, 512, 336);
-  smears(ctx, 512, 336, rng(7), 3, 46);
-  return pane(new THREE.CanvasTexture(c), 0.16);
+  ctx.fillRect(0, 0, width, height);
+  base?.(ctx);
+  AFTER_LOAD.push(() => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
+    for (const [key, alpha] of [["scratches", 0.6], ["prints", 0.16]]) {
+      const image = loaded(key);
+      if (!image) continue;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(image, x, y, width, height, 0, 0, width, height);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    texture.needsUpdate = true;
+  });
+  return texture;
 }
-const GLASS = doorGlass();
+const GLASS = pane(paneArt(512, 336, 60, 420), 0.2);
 /** Lichtreflex auf der Scheibe der Kassette: zwei schräge helle Streifen. */
-function streaks() {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 96;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, 256, 96);
+function streaks(ctx) {
   ctx.transform(1, 0, -0.55, 1, 0, 0);
   for (const [x, w, a] of [[70, 34, 0.9], [118, 10, 0.55]]) {
     const band = ctx.createLinearGradient(x, 0, x + w, 0);
@@ -192,11 +156,8 @@ function streaks() {
     ctx.fillStyle = band;
     ctx.fillRect(x, 0, w, 96);
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  smears(ctx, 256, 96, rng(11), 2, 24);
-  return new THREE.CanvasTexture(c);
 }
-const SHINE = pane(streaks(), 0.15);
+const SHINE = pane(paneArt(256, 96, 520, 90, streaks), 0.15);
 /** Weicher Fleck unter dem Spieler: der Schatten, mit dem er auf dem Papier steht. */
 function contactShadow(width, depth) {
   const c = document.createElement("canvas");
@@ -488,20 +449,17 @@ function paintLabel(canvas, info) {
   shade.addColorStop(0, "rgba(255,255,255,.3)"); shade.addColorStop(0.45, "rgba(255,255,255,0)"); shade.addColorStop(1, "rgba(80,52,24,.2)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 640, 400);
-  const r = rng(seedOf(info.no) ^ 0x5bd1e995);
-  for (let i = 0; i < 1100; i++) { // Papierfasern
-    ctx.fillStyle = "rgba(" + (r() < 0.5 ? "96,70,38" : "255,255,255") + "," + (0.05 + r() * 0.09) + ")";
-    ctx.fillRect(36 + r() * 568, 20 + r() * 284, 0.5 + r() * 2.2, 0.45);
+  const paper = loaded("paperColor");
+  if (paper) { // Papier aus dem Foto, über den Farbton gelegt
+    ctx.globalCompositeOperation = "multiply";
+    ctx.drawImage(paper, 0, 0, 640, 400);
+    ctx.globalCompositeOperation = "source-over";
   }
   for (const [width, alpha] of [[16, 0.05], [7, 0.07], [2.5, 0.09]]) { // vergilbter Rand
     ctx.strokeStyle = "rgba(128,88,36," + alpha + ")";
     ctx.lineWidth = width;
     ctx.strokeRect(36, 20, 568, 284);
   }
-  { const x = 80 + r() * 480, y = 60 + r() * 200, size = 26 + r() * 40, stain = ctx.createRadialGradient(x, y, size * 0.5, x, y, size);   // ein Fleck mit dunklerem Rand
-    stain.addColorStop(0, "rgba(120,84,40,.035)"); stain.addColorStop(0.85, "rgba(120,84,40,.09)"); stain.addColorStop(1, "rgba(120,84,40,0)");
-    ctx.fillStyle = stain;
-    ctx.fillRect(x - size, y - size, 2 * size, 2 * size); }
   const say = (text, x, y, cap, align = "left", weight = 700) => { // cap: Höhe der Großbuchstaben
     ctx.font = weight + " " + cap / 0.69 + "px Archivo, sans-serif";
     if ("letterSpacing" in ctx) ctx.letterSpacing = cap * 0.07 + "px";
@@ -522,13 +480,7 @@ function paintLabel(canvas, info) {
   ctx.fillStyle = ORANGE;
   ctx.fillRect(503, 40, 10, 10);
   say(info.category, 519, 49.5, 8);
-  ctx.letterSpacing = "0px";
-  for (let i = 0; i < 9; i++) { // Schrammen: Der Druck ist stellenweise abgerieben
-    const x = 40 + r() * 560, y = 24 + r() * 276, a = r() * TAU, len = 14 + r() * 70;
-    ctx.strokeStyle = "rgba(246,238,220," + (0.35 + r() * 0.4) + ")";
-    ctx.lineWidth = 0.5 + r() * 0.9;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
-  }
+
 }
 
 function makeHub(lm) {
@@ -628,7 +580,16 @@ function makeCassette(lm = LM) {
   let texts = null, shown = null;
   const relit = () => { if (texts) texts.visible = !lit; };   // die Strichschrift weicht in der Material-Ansicht dem Aufdruck
   RELIT.push(relit);
-  if (typeof document !== "undefined") document.fonts?.load?.(LABEL_FONT).then(() => { if (shown) { paintLabel(art, shown); print.needsUpdate = true; } }, () => {});
+  const reprint = () => { if (shown) { paintLabel(art, shown); print.needsUpdate = true; } };
+  const dressLabel = () => { // Papier: Relief aus dem Foto, Aufdruck mit Papierbild neu
+    face.material.normalMap = TEX.paperNormal;
+    face.material.normalScale.set(0.4, 0.4);
+    face.material.needsUpdate = true;
+    reprint();
+  };
+  AFTER_LOAD.push(dressLabel);
+  if (texturesLoaded) dressLabel();
+  if (typeof document !== "undefined") document.fonts?.load?.(LABEL_FONT).then(reprint, () => {});
   return {
     group,
     /** Beschriftung aus cassetteInfo(): { no, category, date, length, type }. */
@@ -1379,17 +1340,22 @@ export function createTape3d() {
     for (const lamp of LAMPS) lamp.visible = lit;
     for (const run of RELIT) run();
     if (!lit) return;
-    weather();
     for (const [gl, room] of rooms) {
       if (!envs.has(gl)) envs.set(gl, surroundings(gl));
       room.environment = envs.get(gl);
     }
   }
 
-  /** Material-Ansicht an oder aus: Körper mit Farbe, Licht, Schatten und Spiegelung statt Papier. Gilt für Standbilder, Deck und Schaustück. */
-  function setMaterial(on) {
-    if (Boolean(on) === lit) return;
-    lit = Boolean(on);
+  /**
+   * Material-Ansicht an oder aus: Körper mit Farbe, Licht, Schatten, Spiegelung und fotografierten Werkstoffen statt Papier. Gilt für
+   * Standbilder, Deck und Schaustück. Eingeschaltet wird erst, wenn die Bilder geladen sind; das Versprechen meldet, wann es so weit ist.
+   */
+  let wanted = false;
+  async function setMaterial(on) {
+    wanted = Boolean(on);
+    if (wanted) await loadTextures();
+    if (wanted !== Boolean(on) || wanted === lit) return;
+    lit = wanted;
     relight();
     shots.clear();
     show?.redraw();
