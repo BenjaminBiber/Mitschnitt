@@ -38,6 +38,9 @@ public sealed record EpisodeTopicView
     /// <summary>Belege <c>[{text, sourceUrl}]</c>.</summary>
     public required JsonArray Facts { get; init; }
 
+    /// <summary>Hintergrund <c>[{question, answer, sourceUrl}]</c>; bei älteren Folgen leer.</summary>
+    public JsonArray Background { get; init; } = new();
+
     /// <summary>Offene Fragen.</summary>
     public required JsonArray OpenQuestions { get; init; }
 

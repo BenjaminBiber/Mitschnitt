@@ -23,11 +23,12 @@ public sealed class DatabaseTests : IDisposable
     [Fact]
     public void Initialize_spielt_alle_Migrationen_ein_und_ist_wiederholbar()
     {
-        Assert.Equal(4, _database.Initialize());
-        Assert.Equal(4, _database.Initialize());
+        Assert.Equal(5, _database.Initialize());
+        Assert.Equal(5, _database.Initialize());
 
         using var connection = _database.Open();
-        Assert.Equal(3L, Scalar(connection, "SELECT count(*) FROM schema_version;"));
+        Assert.Equal(4L, Scalar(connection, "SELECT count(*) FROM schema_version;"));
+        Assert.Equal("topic_background", Scalar(connection, "SELECT name FROM schema_version WHERE version = 5;"));
         Assert.Equal("source_blocks", Scalar(connection, "SELECT name FROM schema_version WHERE version = 4;"));
         Assert.Equal("interest_area", Scalar(connection, "SELECT name FROM schema_version WHERE version = 2;"));
         Assert.Equal("initial", Scalar(connection, "SELECT name FROM schema_version WHERE version = 1;"));

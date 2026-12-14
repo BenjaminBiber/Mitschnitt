@@ -56,7 +56,7 @@ Zustände und Arten wie in data-model.md (`RUNNING`, `FULL`, …); Zeitpunkte al
 | `run.start` | – | `{started: true}`; `CONFLICT`, solange ein Lauf `RUNNING`/`PAUSED` ist oder gerade startet |
 | `runs.get` | `{id}` | `{id, trigger, status, scheduledFor?, startedAt, finishedAt?, claudeProfile?, notes[], steps: [{step, itemKey, source?, status, error?, detail?, attempts, startedAt?, finishedAt?}] (`detail` bei `SPEECH`/`chunk:<n>`: Zeichen, Dauer, Stimme, ggf. „auffällig lang“), usage: [{step, calls, inputTokens, outputTokens, webSearches, reportedCostUsd?, durationMs}], episodeId?}` |
 | `episodes.list` | – | `{items: Folgenkarte[]}`, neueste zuerst |
-| `episodes.get` | `{id}` | `{episode: Folgenkarte, script: {dialogue, closing?}, topics: [{id, position, title, summary, isMain, isShowcase, isUpdate, updateOfEpisodeId?, isTip, imageUrl?, facts, openQuestions, links, sourceUrls, suggestion?, rating?}], notes[], exportPath?, exportStatus?}` |
+| `episodes.get` | `{id}` | `{episode: Folgenkarte, script: {dialogue, closing?}, topics: [{id, position, title, summary, isMain, isShowcase, isUpdate, updateOfEpisodeId?, isTip, imageUrl?, facts, background, openQuestions, links, sourceUrls, suggestion?, rating?}], notes[], exportPath?, exportStatus?}` |
 | `episodes.delete` | `{id}` | `{id}`; löscht Folge und Audio im Archiv, nie die Kopie im Ausgabeordner (FR-036) |
 | `episodes.openFolder` | `{id}` | `{path}`; Explorer zeigt die Kopie im Ausgabeordner, sonst die Audio im Archiv, sonst den Medienordner |
 

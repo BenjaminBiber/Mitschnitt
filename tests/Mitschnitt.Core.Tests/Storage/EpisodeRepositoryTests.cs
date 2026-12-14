@@ -55,6 +55,9 @@ public sealed class EpisodeRepositoryTests : TempDatabase
         Assert.True(main.IsUpdate);
         Assert.False(main.IsTip);
         Assert.Equal("[]", main.OpenQuestions);
+        Assert.Equal("[]", main.Background);
+        Assert.True(topics.SetAnalysis(first, "neu", "[{}]", """[{"question":"Q","answer":"A","sourceUrl":"https://h.example"}]""", "[]", "[]", "[]", null));
+        Assert.Contains("https://h.example", topics.Get(first)!.Background, StringComparison.Ordinal);
         Assert.Equal("[{\"type\":\"REPO\"}]", main.Links);
         Assert.Equal("{\"projectId\":1}", topics.Get(second)!.Suggestion);
 

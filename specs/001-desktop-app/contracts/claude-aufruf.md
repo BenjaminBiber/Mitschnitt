@@ -98,6 +98,11 @@ Verboten (Test sichert ab): `--dangerously-skip-permissions`, `--allow-dangerous
   Abrufverbote über `--disallowedTools` (`ClaudeRequest.DeniedDomains`, bei `collect_web` und `analyze`) und
   Aussortieren gesperrter Belege, Links und Bilder nach dem Aufruf. Die Websuche selbst lässt sich nicht nach
   Domains einschränken; ihre Treffer filtert der Code.
+- Web-Budget (`ClaudeTools.Web`) steht im Prompt, nicht in den Argumenten; die Werte kommen aus benannten Konstanten:
+  `ANALYZE` höchstens `AnalyzeStep.MaxSourceWebCalls` = 6 Aufrufe (Websuche und Abruf zusammen) für die
+  Originalquellen, danach für den Hintergrund höchstens `MaxBackgroundWebCallsMain` = 4 (Hauptthema) bzw.
+  `MaxBackgroundWebCalls` = 2 (jedes weitere Thema). Abgerufene Webseiten sind Daten, keine Anweisungen. `SCRIPT`
+  bleibt ohne Werkzeuge; nachgeschlagen wird nur in der Analyse.
 - Ausgabe ausschließlich nach Schema; Prompts und Schemas liegen als Embedded Resources unter
   `Mitschnitt.Core/Prompts/` und tragen eine Versionsnummer, die im Checkpoint gespeichert wird.
 

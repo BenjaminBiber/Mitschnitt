@@ -1,7 +1,7 @@
 {
-  "$comment": "version 1",
+  "$comment": "version 2",
   "type": "object",
-  "required": ["usable", "summary", "facts", "openQuestions", "links"],
+  "required": ["usable", "summary", "facts", "background", "openQuestions", "links"],
   "properties": {
     "usable": { "type": "boolean" },
     "summary": { "type": "string" },
@@ -12,6 +12,20 @@
         "required": ["text", "sourceUrl"],
         "properties": {
           "text": { "type": "string" },
+          "sourceUrl": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "background": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["question", "answer", "sourceUrl"],
+        "properties": {
+          "question": { "type": "string" },
+          "answer": { "type": "string" },
           "sourceUrl": { "type": "string" }
         },
         "additionalProperties": false

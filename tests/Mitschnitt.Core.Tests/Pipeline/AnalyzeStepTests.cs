@@ -100,8 +100,10 @@ public sealed class AnalyzeStepTests : TempDatabase
             Assert.Equal(ClaudeTools.Web, r.Tools);
             Assert.Equal("sonnet", r.Model);
             Assert.Equal(AnalyzeStep.PromptName, r.Step);
-            Assert.Contains("höchstens 6 Web-Aufrufe", r.Prompt, StringComparison.Ordinal);
+            Assert.Contains($"höchstens {AnalyzeStep.MaxSourceWebCalls} Web-Aufrufe", r.Prompt, StringComparison.Ordinal);
         });
+        Assert.Single(runner.Requests, r => r.Prompt.Contains($"höchstens {AnalyzeStep.MaxBackgroundWebCallsMain} weitere", StringComparison.Ordinal));
+        Assert.Equal(4, runner.Requests.Count(r => r.Prompt.Contains($"höchstens {AnalyzeStep.MaxBackgroundWebCalls} weitere", StringComparison.Ordinal)));
         foreach (var id in ids)
         {
             Assert.Equal(RunStepStatus.Done, Checkpoints.Get(result.RunId!.Value, PipelineSteps.Analyze, AnalyzeStep.ItemKey(id))!.Status);
@@ -112,8 +114,41 @@ public sealed class AnalyzeStepTests : TempDatabase
         Assert.Contains("https://example.com/beleg", topic.Facts, StringComparison.Ordinal);
         Assert.Contains("REPO", topic.Links, StringComparison.Ordinal);
         Assert.Contains("Offen?", topic.OpenQuestions, StringComparison.Ordinal);
+        Assert.Equal("[]", topic.Background);
         Assert.Contains($"https://example.com/{ids[0]}", topic.SourceUrls, StringComparison.Ordinal);
         Assert.Equal("https://example.com/og.png", topic.ImageUrl);
+    }
+
+    [Fact]
+    public async Task StoresBackgroundWithSourceSeparatelyFromFindings()
+    {
+        _topics.Add(CandidateOrigin.Auto);
+        const string background =
+            """
+            "background":[
+              {"question":"Wie funktioniert das?","answer":"Grundsätzlich so.","sourceUrl":"https://wiki.example.org/x"},
+              {"question":"Ohne Beleg?","answer":"Behauptung","sourceUrl":"keine-url"},
+              {"question":"","answer":"Leer","sourceUrl":"https://wiki.example.org/leer"},
+              {"question":"2","answer":"b","sourceUrl":"https://h.example/2"},
+              {"question":"3","answer":"c","sourceUrl":"https://h.example/3"},
+              {"question":"4","answer":"d","sourceUrl":"https://h.example/4"},
+              {"question":"5","answer":"e","sourceUrl":"https://h.example/5"}
+            ],
+            """;
+        var runner = new FakeClaudeRunner().RespondWith(_ => FakeClaudeRunner.Ok(Usable.Replace("\"openQuestions\"", background + "\"openQuestions\"", StringComparison.Ordinal)));
+
+        var (result, _, episodeId) = await RunAsync(runner);
+
+        Assert.Equal(RunStatus.Succeeded, result.FinalStatus);
+        var topic = EpisodeTopics.ListByEpisode(episodeId)[0];
+        var items = JsonSerializer.Deserialize<JsonElement>(topic.Background).EnumerateArray().ToList();
+        Assert.Equal(AnalyzeStep.MaxBackgroundItems, items.Count);
+        Assert.Equal("Wie funktioniert das?", items[0].GetProperty("question").GetString());
+        Assert.Equal("Grundsätzlich so.", items[0].GetProperty("answer").GetString());
+        Assert.Equal("https://wiki.example.org/x", items[0].GetProperty("sourceUrl").GetString());
+        Assert.DoesNotContain("keine-url", topic.Background, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://h.example/5", topic.Background, StringComparison.Ordinal);
+        Assert.DoesNotContain("wiki.example.org", topic.SourceUrls, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -179,7 +214,7 @@ public sealed class AnalyzeStepTests : TempDatabase
     }
 
     [Fact]
-    public async Task Sperrliste_geht_in_Prompt_und_Abrufverbot_und_sortiert_Belege_Links_und_Bild_aus()
+    public async Task Sperrliste_geht_in_Prompt_und_Abrufverbot_und_sortiert_Belege_Hintergrund_Links_und_Bild_aus()
     {
         _topics.Add(CandidateOrigin.Auto);
         Block(SourceBlockKind.Domain, "gesperrt.de");
@@ -188,6 +223,9 @@ public sealed class AnalyzeStepTests : TempDatabase
             {"usable":true,"summary":"S","facts":[
               {"text":"Gut","sourceUrl":"https://example.com/beleg"},
               {"text":"Schlecht","sourceUrl":"https://www.gesperrt.de/a"}],
+             "background":[
+              {"question":"Wie geht das?","answer":"So.","sourceUrl":"https://wiki.example.org/x"},
+              {"question":"Und dort?","answer":"Anders.","sourceUrl":"https://wissen.gesperrt.de/y"}],
              "openQuestions":[],
              "links":[{"type":"REPO","url":"https://github.com/spam/tool","label":"Repo"},{"type":"DOCS","url":"https://docs.example.com/","label":"Docs"}],
              "imageUrl":"https://cdn.gesperrt.de/bild.png"}
@@ -204,8 +242,10 @@ public sealed class AnalyzeStepTests : TempDatabase
         Assert.DoesNotContain("gesperrt.de", topic.Facts, StringComparison.Ordinal);
         Assert.DoesNotContain("github.com/spam", topic.Links, StringComparison.Ordinal);
         Assert.DoesNotContain("gesperrt.de", topic.SourceUrls, StringComparison.Ordinal);
+        Assert.Contains("wiki.example.org/x", topic.Background, StringComparison.Ordinal);
+        Assert.DoesNotContain("gesperrt.de", topic.Background, StringComparison.Ordinal);
         Assert.Equal("https://example.com/og.png", topic.ImageUrl);
-        Assert.Contains(AnalyzeStep.BlockedNote(topic.Title, 3), RunNotes.Read(Runs.Get(result.RunId!.Value)!.Notes));
+        Assert.Contains(AnalyzeStep.BlockedNote(topic.Title, 4), RunNotes.Read(Runs.Get(result.RunId!.Value)!.Notes));
     }
 
     [Fact]

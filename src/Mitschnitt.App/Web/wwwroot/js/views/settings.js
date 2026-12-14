@@ -401,7 +401,7 @@ function telegramGroups(ctx, draft, state, { changed, invalidPaths }) {
         : "Wirkt, sobald ein Chat verbunden ist.", sw("telegram.enabled", "Folgen automatisch senden", false), { changed }),
       row("telegram.sendAudio", "Audio", "Die MP3 mit Titel und Aufhänger, abspielbar in Telegram (bis 50 MB).",
         sw("telegram.sendAudio", "Audio", true), { changed, invalid: invalidPaths.has("telegram.sendAudio") }),
-      row("telegram.sendReport", "Bericht zum Lesen", "Je Thema Zusammenfassung, Einsatzidee, Belege mit Quellen und Links. Ohne Audio kommt er immer.",
+      row("telegram.sendReport", "Bericht zum Lesen", "Je Thema Zusammenfassung, Einsatzidee, Belege mit Quellen, Hintergrund und Links. Ohne Audio kommt er immer.",
         sw("telegram.sendReport", "Bericht zum Lesen", true), { changed }),
     ]),
   ];

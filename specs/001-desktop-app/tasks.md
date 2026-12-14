@@ -199,7 +199,7 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 
 - [x] T059 Spezifikation FR-058, R18, Datenmodell `source_blocks`, Verträge und V24 um die Sperrliste ergänzen
 - [x] T060 [P] Migration `0004_source_blocks.sql`, `SourceBlockRepository`, `SourceBlockNormalizer`, `SourceBlocklist`, `SourceBlockCatalog` in `src/Mitschnitt.Core/` mit Tests
-- [x] T061 Sperrliste in `COLLECT_*`, `MERGE` (Tipps `REJECTED`), `PREFILTER` und `ANALYZE` (Prompt `analyze` v4, `--disallowedTools`, Belege aussortieren) mit Tests
+- [x] T061 Sperrliste in `COLLECT_*`, `MERGE` (Tipps `REJECTED`), `PREFILTER` und `ANALYZE` (Prompt `analyze` v4, mit Hintergrund aus Issue #5 v5, `--disallowedTools`, Belege aussortieren) mit Tests
 - [x] T062 `SourceCatalog` (Pakete bzw. `AddMany`, Vorschlagsfilter `BlockedSourceSuggestions`, `BLOCKED`, `unblock`, `blocked`) und Bridge-Handler `blocks.*` mit Tests
 - [x] T063 Sperrliste in den Quellen (ansehen, hinzufügen, aufheben, „Sperren“ an der Kachel), „Quelle sperren“ am Thema einer Folge, `blocklist-format.js` mit `node --test`
 
