@@ -190,6 +190,14 @@ ElevenLabs, Fortsetzung nach Beenden, Nachholen).
 - [x] T055 Bridge-Handler `telegram.*`, Reiter „Telegram“ in den Einstellungen und „An Telegram senden“ in der Folge
 - [x] T056 Anleitung „Telegram einrichten“ (Dialog mit fünf bebilderten Schritten) und Profil des Bots (`telegram.profile`: Name, Beschreibungen, Profilbild aus `bot-photo.jpg`) mit Tests
 
+## Phase 11: Sperrliste für Quellen (Issue #4)
+
+- [x] T057 Spezifikation FR-056, R16, Datenmodell `source_blocks`, Verträge und V21 um die Sperrliste ergänzen
+- [x] T058 [P] Migration `0004_source_blocks.sql`, `SourceBlockRepository`, `SourceBlockNormalizer`, `SourceBlocklist`, `SourceBlockCatalog` in `src/Mitschnitt.Core/` mit Tests
+- [x] T059 Sperrliste in `COLLECT_*`, `MERGE` (Tipps `REJECTED`), `PREFILTER` und `ANALYZE` (Prompt `analyze` v4, `--disallowedTools`, Belege aussortieren) mit Tests
+- [x] T060 `SourceCatalog` (Pakete, `BLOCKED`, `unblock`, `blocked`) und Bridge-Handler `blocks.*` mit Tests
+- [x] T061 Sperrliste in den Quellen (ansehen, hinzufügen, aufheben, „Sperren“ an der Kachel), „Quelle sperren“ am Thema einer Folge, `blocklist-format.js` mit `node --test`
+
 ---
 
 ## Dependencies & Execution Order

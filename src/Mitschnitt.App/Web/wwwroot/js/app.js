@@ -23,6 +23,7 @@ import { onboardingView } from "./views/onboarding.js";
 import { completePayload, initialWizard } from "./onboarding-format.js";
 import { sourcesView } from "./views/sources.js";
 import { withSource, withoutSource } from "./source-format.js";
+import { blockLabel, withBlock, withoutBlock } from "./blocklist-format.js";
 import { settingsView } from "./views/settings.js";
 import { tipsView } from "./views/tips.js";
 import { tipUrlError, withTip, withoutTip } from "./tip-format.js";
@@ -37,7 +38,7 @@ const bridge = createBridge(selectTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
   projects: idle(),
-  interests: idle(), sources: idle(),
+  interests: idle(), sources: idle(), blocks: idle(),
   tips: idle(),
   usage: idle(), update: idle(),
   settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
@@ -56,6 +57,13 @@ function notify(kind, text) {
   clearTimeout(noticeTimer);
   store.set({ notice: { kind, text } });
   noticeTimer = setTimeout(() => store.set({ notice: null }), NOTICE_MS);
+}
+
+/** Nach einer neuen Sperre: Liste ergänzen, Quellen neu laden (Markierung „gesperrt“) und melden. */
+function afterBlock(block) {
+  store.set((s) => ({ blocks: { ...s.blocks, data: s.blocks.data ? withBlock(s.blocks.data, block) : s.blocks.data } }));
+  if (store.get().sources?.data) actions.loadSources();
+  notify("idle", `${blockLabel(block)} gesperrt – Läufe überspringen alles, was darauf verweist.`);
 }
 
 const actions = {
@@ -121,15 +129,59 @@ const actions = {
 
   loadSources: () => loadInto(store, "sources", () => bridge.request("sources.list")),
 
-  /** Legt eine Quelle an; gibt bei Ablehnung die Meldung für das Formular zurück, sonst null. */
+  /**
+   * Legt eine Quelle an; gibt bei Ablehnung die Meldung für das Formular zurück, sonst null. Ist sie gesperrt (BLOCKED),
+   * fragt sie, ob die Sperre aufgehoben werden soll, und legt sie dann mit unblock an.
+   */
   async addSource(input) {
     try {
-      const source = await bridge.request("sources.add", input);
+      let source;
+      try {
+        source = await bridge.request("sources.add", input);
+      } catch (error) {
+        if (error.code !== "BLOCKED" || !window.confirm(`${error.message} Sperre aufheben und Quelle anlegen?`)) throw error;
+        source = await bridge.request("sources.add", { ...input, unblock: true });
+        if (store.get().blocks?.data) actions.loadBlocks();
+      }
       store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
       notify("idle", "Quelle hinzugefügt – sie wird beim nächsten Lauf abgerufen.");
       return null;
     } catch (error) {
       return error.message;
+    }
+  },
+
+  loadBlocks: () => loadInto(store, "blocks", () => bridge.request("blocks.list")),
+
+  /** Sperrt eine Domain oder ein Konto; gibt bei Ablehnung die Meldung für das Formular zurück, sonst null. */
+  async addBlock(input) {
+    try {
+      const block = await bridge.request("blocks.add", input);
+      afterBlock(block);
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  },
+
+  /** „Quelle sperren“ an einer Quelle: sperrt ihr Konto bzw. ihre Domain. */
+  async blockSource(id, name) {
+    if (!window.confirm(`Quelle „${name}“ sperren? Läufe überspringen sie und alles, was auf sie verweist.`)) return;
+    try {
+      afterBlock(await bridge.request("blocks.addForSource", { id }));
+    } catch (error) {
+      notify("error", `Sperren fehlgeschlagen: ${error.message}`);
+    }
+  },
+
+  async removeBlock(id, label) {
+    try {
+      await bridge.request("blocks.remove", { id });
+      store.set((s) => ({ blocks: { ...s.blocks, data: withoutBlock(s.blocks.data, id) } }));
+      notify("idle", `Sperre für ${label} aufgehoben.`);
+      if (store.get().sources?.data) actions.loadSources();
+    } catch (error) {
+      notify("error", `Aufheben fehlgeschlagen: ${error.message}`);
     }
   },
 
