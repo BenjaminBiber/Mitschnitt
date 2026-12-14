@@ -900,7 +900,6 @@ const CROWN = { x: 2, y: 88, z: 13, rx: 38, ry: 9, rz: 13, length: 520 };       
 const onDoor = (x, y, z, ang, v = new THREE.Vector3()) => v.set(x, DOOR_Y + y * Math.cos(ang) - z * Math.sin(ang), y * Math.sin(ang) + z * Math.cos(ang));
 const SLOT_Y = 63;                                                                 // hier wartet Band, das noch nicht heraus ist: knapp unter der Oberkante der Kassette
 const SOURCE = new THREE.Vector3(-6, 64, -8), EDGE = { y: 84.5, z: 28 };          // wo das Band im Schacht endet, wo es über die Oberkante der Klappe geht
-const QUELL = { well: 1300, fall: 560, lay: 3600 };                               // Dauer: quillt heraus, fällt vorn hinunter, legt den Haufen
 /** Vorderseite der offenen Klappe in der Höhe y, mit Griffleiste und halber Bandbreite: Davor ist Platz für Band. */
 const doorFront = (y) => 1.5 + Math.max(0, y - DOOR_Y) * Math.tan(OPEN) + 0.5 * SPILL_W;
 const RIBBON = solid({ roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });   // dünnes Band: von beiden Seiten zu sehen
@@ -1080,37 +1079,8 @@ function hangPoints(crown, heap, k, fall, out) {
   return out;
 }
 
-/**
- * Stoßweiser Vorschub, wie bei Band, das sich im Schacht staut, ausknickt und dann durchschlägt: n Schübe, jeder schnappt schnell
- * heraus, dazwischen zögert es und schiebt nur wenig nach. Mit fade werden die Schübe nach hinten kleiner und die Pausen länger.
- * at(ms) ist der Anteil (0–1) nach ms von total, rate(ms) die Geschwindigkeit, im Mittel 1.
- */
-function surges(r, n, total, fade = 0) {
-  const parts = [];
-  let time = 0, amount = 0;
-  for (let i = 0; i < n; i++) {
-    const k = 1 - (fade * i) / n, size = (0.45 + r()) * k * (i === 0 ? 1.6 : 1), snap = 0.5 + 0.7 * r(), hold = (0.3 + 1.3 * r()) / k;
-    parts.push({ t0: time, t1: time + snap, t2: time + snap + hold, a0: amount, a1: amount + size, a2: amount + size * 1.08 });
-    time += snap + hold;
-    amount += size * 1.08;
-  }
-  for (const q of parts) {
-    for (const key of ["t0", "t1", "t2"]) q[key] *= total / time;
-    for (const key of ["a0", "a1", "a2"]) q[key] /= amount;
-  }
-  const at = (ms) => {
-    if (ms <= 0) return 0;
-    const q = parts.find((x) => ms < x.t2);
-    if (!q) return 1;
-    if (ms < q.t1) return q.a0 + (q.a1 - q.a0) * (1 - (1 - (ms - q.t0) / (q.t1 - q.t0)) ** 3);   // schnappt heraus
-    return q.a1 + ((q.a2 - q.a1) * (ms - q.t1)) / (q.t2 - q.t1);                                    // zögert und schiebt nach
-  };
-  return { at, rate: (ms) => ((at(ms + 10) - at(ms - 10)) / 20) * total };
-}
 /** Gedämpfte Feder nach einem Sprung von 0 auf 1, a ms danach: schießt um etwa e^(−π/(lag·freq)) über und schwingt aus. */
 const springStep = (a, lag, freq) => (a <= 0 ? 0 : 1 - Math.exp(-a / lag) * (Math.cos(a * freq) + Math.sin(a * freq) / (lag * freq)));
-/** Fallen über die Kante (x von 0 bis 1): Die Spitze schiebt sich zögernd über die Kante, kippt und fällt dann immer schneller. */
-const dropAt = (x) => (x < 0.35 ? 0.08 * (x / 0.35) ** 2 * (3 - (2 * x) / 0.35) : 0.08 + 0.92 * Math.min(1, (x - 0.35) / 0.65) ** 2);
 
 /**
  * Band des Bandsalats: Papierfläche mit Kanten für die Zeichnung, beleuchtetes Band für die Material-Ansicht, Schatten des Haufens.
@@ -1132,6 +1102,7 @@ function makeSpill(door) {
   group.add(fill, body, edges, shade);
   group.visible = false;
   const P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), Q = new THREE.Vector3();
+  const F = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Vector3(), cp = new Float32Array(max * 3), cw = new Float32Array(max);
   let m = 0;
   const put = (w = SPILL_W) => { // ein Punkt des Bands: Lage P, Richtung T, Breite B
     N.crossVectors(T, B).normalize();
@@ -1141,29 +1112,60 @@ function makeSpill(door) {
     }
     m++;
   };
+  /** Zeichnet die n Punkte in cp (Lage) und cw (Breite) als ein Band, die Breite quer zur Richtung gedreht; b liefert die Breite. */
+  const ribbon = (n, b) => {
+    for (let i = 0; i < n; i++) {
+      P.fromArray(cp, i * 3);
+      T.fromArray(cp, Math.min(n - 1, i + 1) * 3).sub(Q.fromArray(cp, Math.max(0, i - 1) * 3)).normalize();
+      b(i, B).addScaledVector(T, -B.dot(T)).normalize();
+      put(cw[i]);
+    }
+  };
   const point = (path, i, v) => v.set(path.p[i * 3], path.p[i * 3 + 1], path.p[i * 3 + 2]);
-  const hang = Array.from({ length: HANG_N }, () => new THREE.Vector3());
   const width = (path, i, v) => v.set(path.b[i * 3], path.b[i * 3 + 1], path.b[i * 3 + 2]);
-
-  const cp = new Float32Array(CROWN.length * 3 + 6), cs = new Float32Array(CROWN.length + 2), F = new THREE.Vector3(), S = new THREE.Vector3();
+  const hang = Array.from({ length: HANG_N }, () => new THREE.Vector3()), flat = new THREE.Vector3(1, 0, 0), from = new THREE.Vector3(), to = new THREE.Vector3();
+  const ease = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
+  /** Breite des fallenden Stücks beim Anteil u: dreht ohne Sprung von der Krone flach zur Kamera, unten in die Lage am Haufen. */
+  const hangWidth = (crown, heap, k, u, v) => {
+    if (width(crown, crown.n - 1, from).dot(flat) < 0) from.negate();
+    if (width(heap, k, to).dot(flat) < 0) to.negate();
+    return v.copy(from).lerp(flat, ease(u / 0.3)).lerp(to, ease((u - 0.75) / 0.25));
+  };
+  /** Wo ein Stück Band mit der fertigen Lage F wartet, solange es noch in der Kassette steckt (sie schwingt mit der Klappe). */
+  const slot = (F, v) => onDoor(clamp(0.6 * F.x, -40, 40), SLOT_Y, REST_Z, door.rotation.x, v);
 
   return {
-    group, heap: null, crown: null, well: 0, fall: 0, f: 0, ms: Infinity, shake: 0, feed: null, lay: null, emerge: null, waves: null,
-    /** Neue Bahnen für Krone und Haufen und ein eigener Takt, in dem das Band herauskommt, je Folge anders. */
+    group, heap: null, crown: null, whole: null, well: 0, fall: 0, f: 0, ms: Infinity,
+    /**
+     * Neue Bahnen für Krone und Haufen, je Folge anders, und daraus das ganze Band in fertiger Lage für den Knall: Krone, fallendes
+     * Stück, Haufen von oben nach unten. Jedes Stück fliegt aus der Kassette in einem Bogen über die Klappe in seine Lage (über
+     * den Punkt c), mit eigener Verzögerung und Feder: Die Krone schnellt weit über, der Haufen klatscht hin und federt kaum.
+     */
     shape(seed) {
-      const r = rng(seed);
-      this.crown = crownPath(r);
-      this.heap = heapPath(r);
-      this.feed = surges(r, 5 + Math.floor(r() * 2), QUELL.well);
-      this.lay = surges(r, 11 + Math.floor(r() * 4), QUELL.lay, 0.55);
-      this.waves = [wave(r), wave(r), wave(r)];
-      // wann jedes Stück der Krone herauskommt: zuerst die Spitze, die bis zur Kante geschoben wird, zuletzt das Stück am Schacht
-      const n = this.crown.n;
-      this.emerge = new Float32Array(n);
-      for (let j = 0, t = 0; j < n; j++) {
-        while (t < QUELL.well && this.feed.at(t) < j / (n - 1)) t++;
-        this.emerge[n - 1 - j] = t;
+      const r = rng(seed), crown = (this.crown = crownPath(r)), heap = (this.heap = heapPath(r)), k = heap.n - 1;
+      hangPoints(crown, heap, k, 1, hang);
+      const n = crown.n + HANG_N - 1 + k, p = new Float32Array(n * 3), b = new Float32Array(n * 3), c = new Float32Array(n * 3);
+      const delay = new Float32Array(n), lag = new Float32Array(n), freq = new Float32Array(n), stay = new Float32Array(n);
+      const [early, lagOf, kickOf] = [wave(r), wave(r), wave(r)];
+      let j = 0;
+      const add = (v, w, kind, order) => { // kind 0 Krone, 1 fallendes Stück, 2 Haufen; order 0–1: Reihenfolge des Landens darin
+        p.set([v.x, v.y, v.z], j * 3);
+        b.set([w.x, w.y, w.z], j * 3);
+        const reach = Math.hypot(v.x, v.z - 30);
+        c.set([v.x * 0.7, Math.max(v.y, 81) + 12 + 0.1 * reach, Math.min(50, v.z * 0.5 + 12 + 10 * clamp((v.z - 18) / 14, 0, 1))], j * 3);
+        delay[j] = [10, 80, 0][kind] + [40, 30, 110][kind] * order + 12 * (1 + early(j / 40));  // der Haufen von unten nach oben
+        lag[j] = [55, 80, 85 + 0.3 * reach][kind] + 12 * lagOf(j / 70);
+        freq[j] = ([2, 1.5, 1.1][kind] + 0.35 * kickOf(j / 50)) / lag[j];                     // Überschwingen etwa e^(−π/(lag·freq))
+        stay[j] = kind === 0 ? 1 - clamp((v.z - 1) / 4, 0, 1) : 0;                          // was im Schacht liegt, bleibt dort
+        j++;
+      };
+      for (let i = 0; i < crown.n; i++) add(point(crown, i, P), width(crown, i, B), 0, i / (crown.n - 1));
+      for (let i = 1; i < HANG_N; i++) {
+        T.copy(hang[Math.min(HANG_N - 1, i + 1)]).sub(hang[i - 1]).normalize();
+        add(hang[i], hangWidth(crown, heap, k, i / (HANG_N - 1), B).addScaledVector(T, -B.dot(T)).normalize(), 1, i / (HANG_N - 1));
       }
+      for (let i = k - 1; i >= 0; i--) add(point(heap, i, P), width(heap, i, B), 2, i / k);
+      this.whole = { p, b, c, n, delay, lag, freq, stay };
     },
     /** Standbild. well: Krone heraus (0–1, sie wird von der Kassette her eingezogen); fall: Spitze vor der Klappe gefallen (0–1); f: Anteil des Haufens. */
     show(well, fall = 0, f = 0) {
@@ -1171,104 +1173,74 @@ function makeSpill(door) {
       this.fall = fall;
       this.f = f;
       this.ms = Infinity;
-      this.shake = 0;
       group.visible = Boolean(this.heap) && well > 0;
     },
-    /**
-     * Ablauf nach dem Aufplatzen, ms danach: Das Band quillt in Schüben heraus und federt nach, die Spitze kippt über die Kante und
-     * fällt, dann wächst der Haufen im selben stoßweisen Takt. Gibt zurück, wie schnell gerade Band kommt (im Mittel 1).
-     */
+    /** Der Knall, ms nach dem Aufplatzen: Das ganze Band schießt auf einmal heraus und liegt nach kurzem Nachfedern fertig da. */
     play(ms) {
-      const { well: W, fall: D } = QUELL, x = (ms - W) / D;
       this.ms = ms;
-      this.well = this.feed.at(ms);
-      this.fall = ms < W ? 0 : Math.max(0.001, dropAt(x));
-      this.f = this.lay.at(ms - W - D);
-      const pace = ms < W ? this.feed.rate(ms) : ms < W + D ? 0.5 : ms < W + D + QUELL.lay ? this.lay.rate(ms - W - D) : 0;
-      this.shake = ms < W + D ? 0 : Math.min(3, pace);
-      group.visible = Boolean(this.heap);
-      return Math.min(3, pace);
+      this.well = this.fall = this.f = 1;
+      group.visible = Boolean(this.whole);
     },
     /** Zeichnet das Band neu. */
     draw() {
       if (!group.visible) return;
-      const { crown, heap } = this, k = Math.round(this.f * (heap.n - 1)), n = crown.n, live = Number.isFinite(this.ms);
       m = 0;
-      // Krone: Was noch nicht heraus ist, steckt in der Kassette und wird nicht gezeichnet. Jedes Stück steigt, sobald es an der Reihe
-      // ist, aus ihrer Oberkante in seine Lage, etwas seitlich versetzt, schießt darüber hinaus und sackt zurück; eine Welle läuft das
-      // Band entlang und klingt ab. Benachbarte Stücke federn ähnlich, entfernte anders. Die Spitze kommt zuerst; der Rand des
-      // Gezeichneten steckt noch in der Kassette, die mit der Klappe schwingt. Was zuletzt im Schacht liegt, erscheint gleich dort.
-      const [lagOf, kickOf, sideOf] = this.waves ?? [];
-      let from = 0;
-      if (live) while (from < n - 1 && this.emerge[from] >= this.ms) from++;
-      else from = clamp(Math.floor(n - 1 - this.well * (n + 40)) + 1, 0, n - 1);
-      from = Math.max(0, from - 1);
-      for (let i = from; i < n; i++) {
-        point(crown, i, F);
-        let g, a = 0;
-        if (live) {
-          a = this.ms - this.emerge[i];
-          const lag = 80 + 35 * lagOf(i / 60);
-          g = springStep(a, lag, (1.55 + 0.85 * kickOf(i / 45)) / lag);
-        } else g = clamp((this.well * (n + 40) - (n - 1 - i)) / 40, 0, 1);
-        const away = (1 - g) * clamp((F.z - 1) / 4, 0, 1);
-        Q.copy(F).lerp(onDoor(0.6 * F.x, SLOT_Y, REST_Z, door.rotation.x, S), away);   // über 1 hinaus (away < 0): über die Lage hinaus
-        if (live) {
-          Q.x += 6 * sideOf(i / 50) * away;
-          point(crown, Math.min(n - 1, i + 1), T).sub(point(crown, Math.max(0, i - 1), P)).normalize();
-          N.crossVectors(T, width(crown, i, B)).normalize();
-          const flap = 1.3 * clamp(g, 0, 1) * Math.exp(-Math.max(0, a) / 320) * Math.sin(Math.max(0, a) * 0.05 - i * 0.21)
-            + 0.5 * this.shake * (i / n) ** 3 * Math.sin(this.ms * 0.27 + i * 0.4);                    // beim Nachziehen zittert es zur Kante hin
-          Q.addScaledVector(N, flap);
-        }
-        crownBound(Q, (n - 1 - i) / (n - 1));
-        cp.set([Q.x, Q.y, Q.z], i * 3);
-        cs[i] = g;
-      }
-      for (let i = from; i < n; i++) {
-        P.fromArray(cp, i * 3);
-        T.fromArray(cp, Math.min(n - 1, i + 1) * 3).sub(Q.fromArray(cp, Math.max(from, i - 1) * 3)).normalize();
-        width(crown, i, B).addScaledVector(T, -B.dot(T)).normalize();
-        put(SPILL_W * clamp(0.3 + 1.4 * cs[i], 0.3, 1));                           // ganz eingezogen schmaler, damit es sich dort nicht staut
-      }
-      if (this.well >= 1 && this.fall > 0) { // fällt über die Oberkante der Klappe nach vorn und hinunter auf den Haufen
-        hangPoints(crown, heap, k, this.fall, hang);
-        const from = width(crown, crown.n - 1, new THREE.Vector3()), flat = new THREE.Vector3(1, 0, 0), to = width(heap, k, new THREE.Vector3());
-        if (from.dot(flat) < 0) from.negate();                   // Breite dreht sich ohne Sprung: von der Krone flach zur Kamera, unten in die Lage am Haufen
-        if (to.dot(flat) < 0) to.negate();
-        const ease = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
-        for (let i = 1; i < HANG_N; i++) {
-          const u = (this.fall * i) / (HANG_N - 1);
-          P.copy(hang[i]);
-          if (live) { // pendelt beim Fallen und nach dem Aufkommen aus, die freie Spitze am meisten
-            const a = this.ms - QUELL.well;
-            P.x += 2.6 * Math.sin(Math.PI * (i / (HANG_N - 1)) * (this.fall >= 1 ? 1 : 0.5)) * (1 - Math.exp(-a / 80)) * Math.exp(-a / 420) * Math.sin(a * 0.024 + 0.5);
-          }
-          T.copy(hang[Math.min(HANG_N - 1, i + 1)]).sub(hang[i - 1]).normalize();
-          B.copy(from).lerp(flat, ease(u / 0.3)).lerp(to, ease((u - 0.75) / 0.25));
-          B.addScaledVector(T, -B.dot(T)).normalize();
-          put();
-        }
-        if (this.fall >= 1) {
-          for (let i = k - 1; i >= 0; i--) {
-            point(heap, i, P);
-            point(heap, Math.max(0, i - 1), T).sub(point(heap, i + 1, Q)).normalize();
-            width(heap, i, B);
-            put();
-          }
-        }
-      }
-      geo.setDrawRange(0, 6 * (m - 1));
+      if (Number.isFinite(this.ms)) this.bang();
+      else this.pose();
+      geo.setDrawRange(0, 6 * Math.max(0, m - 1));
       geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = true;
       const seg = lines.array;
       let s = 0;
       for (let i = 0; i < m - 1; i++) { // beide Kanten des Bands, dazu das freie Ende
         for (const o of [0, 3]) { seg.set(pos.subarray(i * 6 + o, i * 6 + o + 3), s); seg.set(pos.subarray(i * 6 + 6 + o, i * 6 + 9 + o), s + 3); s += 6; }
       }
-      seg.set(pos.subarray((m - 1) * 6, m * 6), s);
-      s += 6;
+      if (m > 0) { seg.set(pos.subarray((m - 1) * 6, m * 6), s); s += 6; }
       lines.needsUpdate = true;
       edges.geometry.instanceCount = s / 6;
+    },
+    /** Knall: jedes Stück auf seinem Bogen aus der Kassette, als gedämpfte Feder; eine abklingende Welle läuft danach das Band entlang. */
+    bang() {
+      const w = this.whole, ms = this.ms;
+      for (let i = 0; i < w.n; i++) {
+        F.fromArray(w.p, i * 3);
+        const a = ms - w.delay[i], u = springStep(a, w.lag[i], w.freq[i]), v = 1 - u;
+        Q.copy(slot(F, S)).multiplyScalar(v * v).addScaledVector(C.fromArray(w.c, i * 3), 2 * v * u).addScaledVector(F, u * u).lerp(F, w.stay[i]);
+        if (a > 0) { // flattert quer zum Band
+          T.fromArray(w.p, Math.min(w.n - 1, i + 1) * 3).sub(P.fromArray(w.p, Math.max(0, i - 1) * 3)).normalize();
+          N.crossVectors(T, B.fromArray(w.b, i * 3)).normalize();
+          Q.addScaledVector(N, 1.2 * clamp(u, 0, 1) * Math.exp(-a / 260) * Math.sin(a * 0.055 - i * 0.21));
+        }
+        Q.y = Math.max(Q.y, GROUND + 0.12 + 0.5 * SPILL_W * Math.abs(w.b[i * 3 + 1]));    // klatscht auf den Boden, nicht hindurch
+        cp.set([Q.x, Q.y, Q.z], i * 3);
+        cw[i] = SPILL_W;
+      }
+      ribbon(w.n, (i, v) => v.fromArray(w.b, i * 3));
+      const last = w.n - 1;
+      shade.scale.setScalar(0.001 + clamp(springStep(ms - w.delay[last], w.lag[last], w.freq[last]), 0, 1));
+    },
+    /** Standbild: Krone so weit heraus wie well (der Rest steckt in der Kassette), fallendes Stück bis fall, Haufen bis f. */
+    pose() {
+      const { crown, heap } = this, k = Math.round(this.f * (heap.n - 1)), n = crown.n;
+      const first = clamp(Math.floor(n - 1 - this.well * (n + 40)), 0, n - 1);
+      let j = 0;
+      for (let i = first; i < n; i++, j++) {
+        const g = clamp((this.well * (n + 40) - (n - 1 - i)) / 40, 0, 1);
+        point(crown, i, F);
+        Q.copy(F).lerp(slot(F, S), (1 - g) * clamp((F.z - 1) / 4, 0, 1));
+        cp.set([Q.x, Q.y, Q.z], j * 3);
+        cw[j] = SPILL_W * clamp(0.3 + 1.4 * g, 0.3, 1);                                  // ganz eingezogen schmaler, damit es sich nicht staut
+      }
+      if (this.well >= 1 && this.fall > 0) { // fällt über die Oberkante der Klappe nach vorn und hinunter auf den Haufen
+        hangPoints(crown, heap, k, this.fall, hang);
+        for (let i = 1; i < HANG_N; i++, j++) { cp.set([hang[i].x, hang[i].y, hang[i].z], j * 3); cw[j] = SPILL_W; }
+        if (this.fall >= 1) for (let i = k - 1; i >= 0; i--, j++) { cp.set([heap.p[i * 3], heap.p[i * 3 + 1], heap.p[i * 3 + 2]], j * 3); cw[j] = SPILL_W; }
+      }
+      const inCrown = n - first;
+      ribbon(j, (i, v) => {
+        if (i < inCrown) return width(crown, first + i, v);
+        if (i < inCrown + HANG_N - 1) return hangWidth(crown, heap, k, (this.fall * (i - inCrown + 1)) / (HANG_N - 1), v);
+        return width(heap, k - 1 - (i - inCrown - HANG_N + 1), v);
+      });
       shade.scale.setScalar(this.fall >= 1 ? 0.3 + 0.7 * this.f : 0.001);
     },
   };
@@ -1617,7 +1589,7 @@ export function createTape3d() {
   /**
    * Bandsalat bei einer Folge ohne Audio, als kleine Slapstick-Nummer: Die Kassette läuft an, dann stimmt etwas nicht – die rechte
    * Spule stottert, die linke rast, der Spieler wackelt, bläht sich auf, die Tasten klappern, die Klappe zittert. Dann platzt er
-   * auf: Die Klappe fliegt auf, das Gerät hüpft und federt nach, das Band schießt heraus, plustert sich zum Haufen und sackt zusammen.
+   * auf: Die Klappe fliegt auf, das Gerät hüpft und federt nach, und mit einem Knall schießt das ganze Band heraus und liegt als Haufen da.
    */
   async function tangle(alive) {
     const play = player.keys.play, keys = Object.values(player.keys), body = player.group, RUN = 250;
@@ -1665,7 +1637,6 @@ export function createTape3d() {
     play.up.visible = true;
     play.down.visible = false;
     const POP = 900, rx = player.door.rotation.x, hy = player.head.position.y;
-    let popping = true;
     tween(POP, alive, (e, t) => {
       const x = t * (POP / 1000);
       player.door.rotation.x = OPEN + (rx - OPEN) * Math.exp(-5 * x) * Math.cos(11 * x) + 0.95 * Math.exp(-5 * x) * Math.sin(11 * x);   // fliegt weit auf und federt zurück
@@ -1674,17 +1645,11 @@ export function createTape3d() {
       body.position.y = 7 * Math.max(0, Math.sin(Math.PI * Math.min(1, x / 0.34)));                                  // ein Hüpfer
       body.rotation.z = -0.05 * Math.exp(-4 * x) * Math.sin(13 * x);
       player.head.position.y = hy + (HEAD0 - hy) * Math.min(1, x * 5);
-    }).then(() => { popping = false; });
-    if (!await spin(100, () => 1400, () => 0)) return;
-    // Das Band quillt stoßweise oben heraus, kippt über die Kante, fällt und legt den Haufen. Die linke Spule dreht im selben Takt,
-    // der Spieler ruckt bei jedem Schub.
-    const ALL = QUELL.well + QUELL.fall + QUELL.lay;
-    if (!await spin(ALL, (t) => 250 + 1100 * spill.play(t * ALL), () => 0, (e, t) => {
-      const ms = t * ALL, pace = spill.play(ms);
-      if (popping) return;
-      body.rotation.z = 0.007 * pace * Math.sin(ms / 19);
-      body.position.y = 0.45 * pace * Math.abs(Math.sin(ms / 29));
-    })) return;
+    });
+    // Knall: Im selben Moment schießt das ganze Band oben aus der Kassette über die Klappe und liegt nach kurzem Nachfedern als
+    // Haufen da; die linke Spule wirbelt aus.
+    const BANG = 900;
+    if (!await spin(BANG, (t) => 2600 * (1 - t) ** 2, () => 0, (e, t) => spill.play(t * BANG))) return;
     still();
     jammed();
   }
