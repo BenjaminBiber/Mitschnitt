@@ -157,6 +157,10 @@ public static class MitschnittServices
         services.AddSingleton<IBridgeHandler, SourcesUpdateHandler>();
         services.AddSingleton<IBridgeHandler, SourcesToggleHandler>();
         services.AddSingleton<IBridgeHandler, SourcesDeleteHandler>();
+        services.AddSingleton<IBridgeHandler, BlocksListHandler>();
+        services.AddSingleton<IBridgeHandler, BlocksAddHandler>();
+        services.AddSingleton<IBridgeHandler, BlocksAddForSourceHandler>();
+        services.AddSingleton<IBridgeHandler, BlocksRemoveHandler>();
         services.AddSingleton<ProjectRepository>();
         // Ohne registrierte IBriefRefreshQueue meldet „Jetzt aktualisieren“ UNAVAILABLE.
         services.AddSingleton(sp => new ProjectCatalog(sp.GetRequiredService<ProjectRepository>(), sp.GetService<IBriefRefreshQueue>()));

@@ -26,7 +26,7 @@ Unbekannte Nachrichten werden geloggt und ignoriert. Geheimnisse gehen nie über
 { "type": "run.progress", "payload": { "runId": 12, "step": "ANALYZE", "item": "3/6", "status": "RUNNING" } }
 ```
 
-Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILABLE`, `INTERNAL`.
+Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `BLOCKED` (Eintrag ist gesperrt, die Oberfläche bietet „Sperre aufheben“ an), `UNAVAILABLE`, `INTERNAL`.
 
 ## Anfragen
 
@@ -37,7 +37,8 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Folgen | `episodes.list`, `episodes.get` (Themen, Skript, `audioUrl` = `https://media.mitschnitt.invalid/…` in der WPF-App, `/media/…` auf dem Ursprung des lokalen Servers in der Avalonia-Hülle), `episodes.delete`, `episodes.openFolder` |
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` (`value` muss vorhanden sein, `null` nimmt die Bewertung zurück; Antwort `{episodeTopicId, rating}`; unbekanntes Thema → `NOT_FOUND`, ungültiger Wert → `VALIDATION`) |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |
-| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}` |
+| Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks, `blocked` = eine Sperre trifft die Quelle), `sources.add` `{type, value, label?, isShowcaseSource?, unblock?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`, gesperrt → `BLOCKED`, mit `unblock: true` werden die treffenden Sperren vorher aufgehoben), `sources.update` `{id, value, label?, isShowcaseSource?, unblock?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück; gesperrter neuer Wert → `BLOCKED` wie bei `sources.add`), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}` |
+| Sperrliste | `blocks.list`, `blocks.add`, `blocks.addForSource`, `blocks.remove` (spec.md › FR-056; Nutzdaten unten) |
 | Themen | `interests.list` (mit Themenbereichen), `interests.add`, `interests.update`, `interests.delete`, `interests.toggle`, `sources.addPack` `{area}` (Quellen-Paket eines Bereichs) |
 | Projekte | `projects.list`, `projects.pickFolder` (nativer Ordnerdialog), `projects.add`, `projects.remove`, `projects.refreshBrief`, `projects.saveNotes` |
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
@@ -101,11 +102,23 @@ Projekt: `{id, name, path, enabled, brief?: {purpose, stack, structure, openIssu
 | `interests.update` | `{id, name, description?, area?}` | `{item: Thema}`; nur eigene Themen, vorgegebene → `CONFLICT` |
 | `interests.delete` | `{id}` | `{id}`; nur eigene Themen, vorgegebene → `CONFLICT` |
 | `interests.toggle` | `{id, selected}` | `{item: Thema}`; gilt für Kacheln und eigene Themen |
-| `sources.addPack` | `{area}` | `{added}`; legt die noch fehlenden Quellen aus dem Paket des Bereichs an (eingeschaltet), unbekannter Bereich → `VALIDATION` |
+| `sources.addPack` | `{area}` | `{added}`; legt die noch fehlenden, nicht gesperrten Quellen aus dem Paket des Bereichs an (eingeschaltet), unbekannter Bereich → `VALIDATION`; `packTotal`/`packMissing` in `interests.list` zählen gesperrte Paket-Einträge nicht mit |
 
 Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zeichen, Beschreibung höchstens 300; der
 Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
 Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prüft die Ersteinrichtung, nicht `interests.toggle`.
+
+### Nutzdaten Sperrliste
+
+| Typ | Anfrage | Antwort |
+|---|---|---|
+| `blocks.list` | – | `{items: Sperre[]}` nach Art und Wert |
+| `blocks.add` | `{kind, value}` | `Sperre`; Wert wird normalisiert (Domain: ohne Schema, `www.`, Port, Pfad, Punycode; Konten ohne `@`/`r/`, Adressen wie `https://x.com/<h>` erlaubt). Ungültig oder unbekannte Art → `VALIDATION`, schon gesperrt → `CONFLICT` |
+| `blocks.addForSource` | `{id}` | `Sperre`; sperrt Subreddit (Reddit), Konto (X-Account) oder Domain der Adresse (Feed, Seitenbeobachtung). Andere Typen → `VALIDATION`, unbekannte Quelle → `NOT_FOUND`, schon gesperrt → `CONFLICT` |
+| `blocks.remove` | `{id}` | `{id}`; unbekannte Sperre → `NOT_FOUND` |
+
+Sperre: `{id, kind, value, createdAt}`; `kind` ist `DOMAIN`, `X_ACCOUNT`, `SUBREDDIT` oder `GITHUB_OWNER`. Eine Domain
+sperrt auch alle Unterdomains. Die Sperrliste gilt global; Abgleich siehe data-model.md › `source_blocks`.
 
 ### Nutzdaten Ersteinrichtung, Claude, Stimmen, Ausgabeordner
 

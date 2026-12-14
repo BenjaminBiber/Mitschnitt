@@ -44,19 +44,6 @@ public sealed class SourceBlockCatalog(SourceBlockRepository blocks, SourceRepos
         }
     }
 
-    /// <summary>Hebt alle Sperren auf, die <paramref name="source"/> treffen, und gibt ihre Zahl zurück.</summary>
-    public int RemoveMatching(Source source)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        var removed = 0;
-        while (Snapshot().Match(source) is { } block && _blocks.Delete(block.Id))
-        {
-            removed++;
-        }
-
-        return removed;
-    }
-
     /// <summary>
     /// Was „Quelle sperren“ an einer Quelle sperrt: Subreddit, X-Konto oder Domain der Feed- bzw. Seitenadresse;
     /// null für Hacker News, Suchen und YouTube-Kanäle.

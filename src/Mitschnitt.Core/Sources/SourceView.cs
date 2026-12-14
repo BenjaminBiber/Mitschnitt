@@ -32,4 +32,7 @@ public sealed record SourceView
 
     /// <summary>Abrufweg des zuletzt gesehenen Fundstücks oder null.</summary>
     public string? LastFetchPath { get; init; }
+
+    /// <summary>Eine Sperre trifft die Quelle; sie wird bei Läufen übersprungen (spec.md › FR-056).</summary>
+    public bool Blocked { get; init; }
 }

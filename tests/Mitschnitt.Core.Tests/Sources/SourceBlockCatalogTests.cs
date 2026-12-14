@@ -84,18 +84,4 @@ public sealed class SourceBlockCatalogTests : TempDatabase
         Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => _catalog.AddForSource(id)).Code);
         Assert.Equal(BridgeErrorCodes.NotFound, Assert.Throws<BridgeException>(() => _catalog.AddForSource(999)).Code);
     }
-
-    [Fact]
-    public void RemoveMatching_hebt_alle_treffenden_Sperren_auf()
-    {
-        _catalog.Add("SUBREDDIT", "LocalLLaMA");
-        _catalog.Add("DOMAIN", "reddit.com");
-        _catalog.Add("DOMAIN", "beispiel.de");
-        var source = new Source { Type = SourceType.Reddit, Value = "LocalLLaMA" };
-
-        Assert.Equal(2, _catalog.RemoveMatching(source));
-
-        Assert.False(_catalog.Snapshot().IsBlocked(source));
-        Assert.Equal("beispiel.de", Assert.Single(_catalog.List()).Value);
-    }
 }
