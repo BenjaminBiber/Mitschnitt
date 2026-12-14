@@ -4,13 +4,15 @@ using Mitschnitt.Core.Storage.Repositories;
 namespace Mitschnitt.Core.Storage.Seed;
 
 /// <summary>
-/// Legt die Startwerte aus <see cref="SeedData"/> beim ersten Start genau einmal an. Der Vermerk in
+/// Legt die Startwerte aus <see cref="SeedData"/> beim ersten Start genau einmal an; Kacheln neuer Themenbereiche
+/// trägt er bei bestehenden Installationen einmalig nach. Der Vermerk in
 /// <c>seed_state</c> wird in derselben Transaktion geschrieben wie die Daten; spätere Löschungen oder
 /// Änderungen durch den Nutzer werden deshalb nie überschrieben.
 /// </summary>
 public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider = null)
 {
     private const string StartValues = "start-values";
+    private const string AreaTiles = "area-tiles";
 
     private readonly Database _database = database ?? throw new ArgumentNullException(nameof(database));
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -25,20 +27,25 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
         try
         {
             Run(connection, "CREATE TABLE IF NOT EXISTS seed_state (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);");
-            if (Scalar(connection, "SELECT count(*) FROM seed_state WHERE name = $name;", ("$name", StartValues)) > 0)
+            if (IsApplied(connection, StartValues))
             {
-                Run(connection, "ROLLBACK;");
+                // Bestehende Installation: Kacheln der später hinzugekommenen Bereiche genau einmal nachtragen.
+                if (!IsApplied(connection, AreaTiles))
+                {
+                    InsertTiles(connection);
+                    MarkApplied(connection, AreaTiles);
+                    Run(connection, "COMMIT;");
+                }
+                else
+                {
+                    Run(connection, "ROLLBACK;");
+                }
+
                 return false;
             }
 
-            foreach (var interest in SeedData.Interests)
-            {
-                Run(
-                    connection,
-                    "INSERT OR IGNORE INTO interests (name, description, predefined, selected, weight) VALUES ($name, $description, $predefined, $selected, $weight);",
-                    ("$name", interest.Name), ("$description", interest.Description), ("$predefined", interest.Predefined),
-                    ("$selected", interest.Selected), ("$weight", interest.Weight));
-            }
+            InsertTiles(connection);
+            MarkApplied(connection, AreaTiles);
 
             foreach (var source in SeedData.Sources)
             {
@@ -57,10 +64,7 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
                     ("$term", pronunciation.Term), ("$spoken", pronunciation.Spoken), ("$enabled", pronunciation.Enabled));
             }
 
-            Run(
-                connection,
-                "INSERT INTO seed_state (name, applied_at) VALUES ($name, $at);",
-                ("$name", StartValues), ("$at", _timeProvider.GetUtcNow()));
+            MarkApplied(connection, StartValues);
             Run(connection, "COMMIT;");
             return true;
         }
@@ -68,6 +72,27 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
         {
             Run(connection, "ROLLBACK;");
             throw;
+        }
+    }
+
+    private static bool IsApplied(SqliteConnection connection, string name) =>
+        Scalar(connection, "SELECT count(*) FROM seed_state WHERE name = $name;", ("$name", name)) > 0;
+
+    private void MarkApplied(SqliteConnection connection, string name) => Run(
+        connection,
+        "INSERT INTO seed_state (name, applied_at) VALUES ($name, $at);",
+        ("$name", name), ("$at", _timeProvider.GetUtcNow()));
+
+    /// <summary>Legt fehlende Kacheln an; ein gleichnamiges eigenes Thema des Nutzers bleibt unberührt.</summary>
+    private static void InsertTiles(SqliteConnection connection)
+    {
+        foreach (var interest in SeedData.Interests)
+        {
+            Run(
+                connection,
+                "INSERT OR IGNORE INTO interests (name, description, predefined, selected, weight, area) VALUES ($name, $description, $predefined, $selected, $weight, $area);",
+                ("$name", interest.Name), ("$description", interest.Description), ("$predefined", interest.Predefined),
+                ("$selected", interest.Selected), ("$weight", interest.Weight), ("$area", interest.Area));
         }
     }
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Mitschnitt.Core.Claude;
+using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Prompts;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Speech;
@@ -31,9 +32,13 @@ public sealed class ScriptStep : IRunStep
     private readonly IClaudeRunner _runner;
     private readonly PromptLibrary _prompts;
     private readonly string _workingDirectory;
+    private readonly InterestRepository? _interests;
     private readonly TimeSpan _timeout;
 
-    /// <summary>Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe.</summary>
+    /// <summary>
+    /// Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe. Aus
+    /// <paramref name="interests"/> entsteht das Hörerprofil des Prompts.
+    /// </summary>
     public ScriptStep(
         SettingsStore settings,
         EpisodeRepository episodes,
@@ -41,8 +46,10 @@ public sealed class ScriptStep : IRunStep
         IClaudeRunner runner,
         PromptLibrary prompts,
         string workingDirectory,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        InterestRepository? interests = null)
     {
+        _interests = interests;
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _episodes = episodes ?? throw new ArgumentNullException(nameof(episodes));
@@ -87,6 +94,7 @@ public sealed class ScriptStep : IRunStep
 
         var prompt = _prompts.Render(PromptName, new Dictionary<string, string>
         {
+            ["profile"] = _interests is null ? TopicAreas.EmptyProfile : TopicAreas.Profile(_interests.List()),
             ["style"] = StyleRule(style),
             ["closingRule"] = suggestions.Count == 0
                 ? "Es gibt keine Vorschläge; `closing` bleibt leer."

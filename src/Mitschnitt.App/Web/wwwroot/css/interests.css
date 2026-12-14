@@ -53,3 +53,6 @@
 .tip-card--rejected{border-style:dashed}
 .tip-card--rejected .tip-card__host{color:var(--mute)}
 .tip-card--rejected .card__foot{border-top-style:dashed}
+.interest-area__head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.interest-area__text{display:grid;gap:6px;min-width:0}
+.interest-area__head .button{flex-shrink:0}

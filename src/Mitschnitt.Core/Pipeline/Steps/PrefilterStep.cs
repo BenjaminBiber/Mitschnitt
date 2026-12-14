@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Mitschnitt.Core.Claude;
+using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Prompts;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Storage.Repositories;
@@ -99,6 +100,7 @@ public sealed class PrefilterStep : IRunStep
         var covered = _episodeTopics.ListCoveredSince(_time.GetUtcNow() - CoveredWindow);
         var background = new Dictionary<string, string>
         {
+            ["profile"] = TopicAreas.Profile(interests),
             ["interests"] = InterestLines(interests),
             ["ratings"] = RatingLines(_ratings.ListRecent(RecentRatings)),
             ["covered"] = CoveredLines(covered),

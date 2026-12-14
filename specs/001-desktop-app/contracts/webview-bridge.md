@@ -35,7 +35,7 @@ Fehlercodes: `VALIDATION`, `NOT_FOUND`, `CONFLICT` (z. B. Lauf aktiv), `UNAVAILA
 | Bewertung | `ratings.set` `{episodeTopicId, value: UP|DOWN|null}` (`value` muss vorhanden sein, `null` nimmt die Bewertung zurück; Antwort `{episodeTopicId, rating}`; unbekanntes Thema → `NOT_FOUND`, ungültiger Wert → `VALIDATION`) |
 | Tipps | `tips.list`, `tips.add` `{url, note?}` (→ `VALIDATION`), `tips.delete` (nur `OPEN`) |
 | Quellen | `sources.list` (`items` nach Typ, mit `lastFetchedAt`, `lastError`, `fetchPath` = üblicher Weg `DIRECT`/`WEB_SEARCH`, `lastFetchPath` = Weg des letzten Fundstücks), `sources.add` `{type, value, label?, isShowcaseSource?}` (Wert je Typ geprüft und bereinigt → `VALIDATION`, Dublette → `CONFLICT`), `sources.update` `{id, value, label?, isShowcaseSource?}` (Typ bleibt; neuer Wert setzt Cursor und Fehler zurück), `sources.delete` `{id}`, `sources.toggle` `{id, enabled}` |
-| Themen | `interests.list`, `interests.add`, `interests.update`, `interests.delete`, `interests.toggle` |
+| Themen | `interests.list` (mit Themenbereichen), `interests.add`, `interests.update`, `interests.delete`, `interests.toggle`, `sources.addPack` `{area}` (Quellen-Paket eines Bereichs) |
 | Projekte | `projects.list`, `projects.pickFolder` (nativer Ordnerdialog), `projects.add`, `projects.remove`, `projects.refreshBrief`, `projects.saveNotes` |
 | Verbrauch | `usage.month` `{month}` (Claude je Lauf/Schritt, ElevenLabs, X, Limits) |
 | Einstellungen | `settings.get`, `settings.save` (Validierung wie data-model), `secrets.status`, `secrets.set` `{service, value}` (Wert geht nur in diese Richtung), `secrets.clear`, `claude.profiles` (Standard + MCACC-Profile), `claude.check`, `speech.voices`, `speech.preview` `{text}`, `pronunciations.*`, `outputFolder.pick` |
@@ -93,11 +93,12 @@ Projekt: `{id, name, path, enabled, brief?: {purpose, stack, structure, openIssu
 
 | Typ | Anfrage | Antwort |
 |---|---|---|
-| `interests.list` | – | `{items: Thema[]}`; vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID |
-| `interests.add` | `{name, description?}` | `{item: Thema}`; das neue Thema ist ausgewählt |
-| `interests.update` | `{id, name, description?}` | `{item: Thema}`; nur eigene Themen, vorgegebene → `CONFLICT` |
+| `interests.list` | – | `{items: Thema[], areas: [{key, name, description, packTotal, packMissing}]}`; vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID. `Thema.area` ist der Schlüssel eines Bereichs (`ki`, `tech`, `agrar`) oder null |
+| `interests.add` | `{name, description?, area?}` | `{item: Thema}`; das neue Thema ist ausgewählt |
+| `interests.update` | `{id, name, description?, area?}` | `{item: Thema}`; nur eigene Themen, vorgegebene → `CONFLICT` |
 | `interests.delete` | `{id}` | `{id}`; nur eigene Themen, vorgegebene → `CONFLICT` |
 | `interests.toggle` | `{id, selected}` | `{item: Thema}`; gilt für Kacheln und eigene Themen |
+| `sources.addPack` | `{area}` | `{added}`; legt die noch fehlenden Quellen aus dem Paket des Bereichs an (eingeschaltet), unbekannter Bereich → `VALIDATION` |
 
 Thema: `{id, name, description?, predefined, selected, weight}`. Name 1–80 Zeichen, Beschreibung höchstens 300; der
 Name ist ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst `VALIDATION`), unbekannte `id` → `NOT_FOUND`.
@@ -112,6 +113,7 @@ Das Gewicht (0,2–2,0) wird nur angezeigt. Die Mindestauswahl von 3 Themen prü
 | `claude.profiles` | – | `{items: [{key, label, isStandard}], selected}`; `key` ist der Wert für `settings.claude.profile` (`standard` oder MCACC-Profilname) |
 | `claude.check` | `{profile?}` (ohne: Konto aus den Einstellungen) | `{ok, status, profile, version?, message, hint?, detail?}`; `status` = Klassifikation (`Ok`, `Auth`, `NotInstalled`, `UsageLimit`, `Timeout`, `SchemaError`, `Error`), `hint` = Anleitung für den Nutzer; dauert bis gut 2 min |
 | `speech.voices` | – | `{windows: [{id, name, language}], elevenLabsConfigured}`; nur deutsche Windows-Stimmen, auf dem Mac immer leer |
+| `speech.elevenVoices` | – | `{items: [{id, name, details, category}]}`; Stimmen aus dem ElevenLabs-Konto nach Name, kostet keine Credits; ohne Schlüssel oder bei Ablehnung `UNAVAILABLE` |
 | `outputFolder.pick` | – | `{path}`; `null` bei Abbruch des Ordnerdialogs |
 
 Der ElevenLabs-Schlüssel aus `onboarding.complete` geht nur Richtung Host in den Schlüsselspeicher, nie zurück. Solange

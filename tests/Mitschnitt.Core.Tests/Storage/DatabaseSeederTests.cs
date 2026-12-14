@@ -1,3 +1,4 @@
+using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Storage.Repositories;
 using Mitschnitt.Core.Storage.Seed;
 
@@ -5,13 +6,50 @@ namespace Mitschnitt.Core.Tests.Storage;
 
 public sealed class DatabaseSeederTests : TempDatabase
 {
+    private static readonly int Tiles = TopicAreas.All.Sum(a => a.Tiles.Count);
+
+    [Fact]
+    public void Bestehende_Installation_bekommt_die_Kacheln_neuer_Bereiche_genau_einmal()
+    {
+        // Stand vor den Themenbereichen: nur die KI-Kacheln, Startwerte vermerkt.
+        using (var connection = Database.Open())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE seed_state (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+                INSERT INTO seed_state (name, applied_at) VALUES ('start-values', '2026-01-01T00:00:00Z');
+                INSERT INTO interests (name, predefined, selected, weight, area) VALUES ('Neue Modelle', 1, 1, 1.4, 'ki');
+                INSERT INTO interests (name, predefined, selected) VALUES ('Landtechnik', 0, 1);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        Assert.False(new DatabaseSeeder(Database).Apply());
+
+        var interests = new InterestRepository(Database);
+        var all = interests.List();
+        Assert.Equal(Tiles, all.Count);
+        var kept = all.Single(i => i.Name == "Neue Modelle");
+        Assert.True(kept.Selected);
+        Assert.Equal(1.4, kept.Weight);
+        Assert.False(all.Single(i => i.Name == "Landtechnik").Predefined);
+        Assert.Contains(all, i => i is { Name: "Milchwirtschaft", Area: TopicAreas.Agrar, Predefined: true, Selected: false });
+        Assert.Empty(new SourceRepository(Database).List());
+
+        interests.Delete(all.Single(i => i.Name == "Milchwirtschaft").Id);
+        Assert.False(new DatabaseSeeder(Database).Apply());
+        Assert.Equal(Tiles - 1, interests.List().Count);
+    }
+
     [Fact]
     public void Erster_Start_legt_Kacheln_Quellen_und_Aussprache_an()
     {
         Assert.True(new DatabaseSeeder(Database).Apply());
 
         var interests = new InterestRepository(Database).List();
-        Assert.Equal(16, interests.Count);
+        Assert.Equal(Tiles, interests.Count);
+        Assert.Equal(16, interests.Count(i => i.Area == TopicAreas.Ki));
+        Assert.All(interests, i => Assert.NotNull(TopicAreas.Find(i.Area)));
         Assert.All(interests, i => Assert.True(i.Predefined));
         Assert.All(interests, i => Assert.False(i.Selected));
         Assert.All(interests, i => Assert.Equal(1.0, i.Weight));
@@ -56,7 +94,7 @@ public sealed class DatabaseSeederTests : TempDatabase
         Assert.True(new DatabaseSeeder(Database).Apply());
         Assert.False(new DatabaseSeeder(Database).Apply());
 
-        Assert.Equal(16, new InterestRepository(Database).List().Count);
+        Assert.Equal(Tiles, new InterestRepository(Database).List().Count);
         Assert.Equal(SeedData.Sources.Count, new SourceRepository(Database).List().Count);
         Assert.Equal(SeedData.Pronunciations.Count, new PronunciationRepository(Database).List().Count);
     }
@@ -77,7 +115,7 @@ public sealed class DatabaseSeederTests : TempDatabase
 
         Assert.False(new DatabaseSeeder(Database).Apply());
 
-        Assert.Equal(15, interests.List().Count);
+        Assert.Equal(Tiles - 1, interests.List().Count);
         Assert.Equal(SeedData.Sources.Count - 1, sources.List().Count);
         Assert.Equal(SeedData.Pronunciations.Count - 1, pronunciations.List().Count);
         Assert.True(interests.Get(first.Id)!.Selected);
@@ -98,13 +136,13 @@ public sealed class DatabaseSeederTests : TempDatabase
         var interest = new InterestRepository(Database).List().Single(i => i.Name == "Neue Modelle");
         Assert.True(interest.Selected);
         Assert.False(interest.Predefined);
-        Assert.Equal(16, new InterestRepository(Database).List().Count);
+        Assert.Equal(Tiles, new InterestRepository(Database).List().Count);
     }
 
     [Fact]
     public void Startwerte_sind_in_sich_eindeutig()
     {
-        Assert.Equal(16, SeedData.Interests.Select(i => i.Name).Distinct().Count());
+        Assert.Equal(Tiles, SeedData.Interests.Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(SeedData.Sources.Count, SeedData.Sources.Select(s => (s.Type, s.Value)).Distinct().Count());
         Assert.Equal(SeedData.Pronunciations.Count, SeedData.Pronunciations.Select(p => p.Term).Distinct().Count());
     }

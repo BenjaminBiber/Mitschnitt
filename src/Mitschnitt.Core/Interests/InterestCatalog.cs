@@ -20,20 +20,21 @@ public sealed class InterestCatalog(InterestRepository interests)
     /// <summary>Alle Themen: vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID.</summary>
     public IReadOnlyList<Interest> List() => [.. _interests.List().OrderByDescending(i => i.Predefined).ThenBy(i => i.Id)];
 
-    /// <summary>Legt ein eigenes Thema an; es ist zunächst ausgewählt.</summary>
+    /// <summary>Legt ein eigenes Thema an, auf Wunsch in einem Themenbereich; es ist zunächst ausgewählt.</summary>
     /// <exception cref="BridgeException"><c>VALIDATION</c> bei leerem, zu langem oder doppeltem Namen.</exception>
-    public Interest Add(string? name, string? description)
+    public Interest Add(string? name, string? description, string? area = null)
     {
         var cleanName = CleanName(name);
         var cleanDescription = CleanDescription(description);
+        var cleanArea = CleanArea(area);
         EnsureUnique(cleanName, exceptId: null);
-        var interest = new Interest { Name = cleanName, Description = cleanDescription, Selected = true };
+        var interest = new Interest { Name = cleanName, Description = cleanDescription, Selected = true, Area = cleanArea };
         return interest with { Id = _interests.Add(interest) };
     }
 
-    /// <summary>Ändert Name und Beschreibung eines eigenen Themas.</summary>
+    /// <summary>Ändert Name, Beschreibung und Bereich eines eigenen Themas.</summary>
     /// <exception cref="BridgeException"><c>NOT_FOUND</c>, <c>CONFLICT</c> bei vorgegebenen Kacheln, <c>VALIDATION</c> bei ungültigem Namen.</exception>
-    public Interest Update(long id, string? name, string? description)
+    public Interest Update(long id, string? name, string? description, string? area = null)
     {
         var current = Require(id);
         if (current.Predefined)
@@ -43,8 +44,9 @@ public sealed class InterestCatalog(InterestRepository interests)
 
         var cleanName = CleanName(name);
         var cleanDescription = CleanDescription(description);
+        var cleanArea = CleanArea(area);
         EnsureUnique(cleanName, exceptId: id);
-        var updated = current with { Name = cleanName, Description = cleanDescription };
+        var updated = current with { Name = cleanName, Description = cleanDescription, Area = cleanArea };
         _interests.Update(updated);
         return updated;
     }
@@ -95,6 +97,16 @@ public sealed class InterestCatalog(InterestRepository interests)
         }
 
         return clean;
+    }
+
+    private static string? CleanArea(string? area)
+    {
+        if (string.IsNullOrWhiteSpace(area))
+        {
+            return null;
+        }
+
+        return TopicAreas.Find(area)?.Key ?? throw new BridgeException(BridgeErrorCodes.Validation, "Diesen Themenbereich gibt es nicht.");
     }
 
     private static string? CleanDescription(string? description)

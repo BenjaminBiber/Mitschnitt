@@ -128,7 +128,8 @@ public static class PipelineServices
             Claude(sp),
             Prompts(sp),
             sp.GetRequiredService<IPreviewImageResolver>(),
-            Work(paths, "analyze")));
+            Work(paths, "analyze"),
+            interests: sp.GetRequiredService<InterestRepository>()));
         services.AddSingleton<IRunStep>(sp => new SuggestStep(
             Settings(sp),
             sp.GetRequiredService<ProjectRepository>(),
@@ -142,7 +143,8 @@ public static class PipelineServices
             sp.GetRequiredService<EpisodeTopicRepository>(),
             Claude(sp),
             Prompts(sp),
-            Work(paths, "script")));
+            Work(paths, "script"),
+            interests: sp.GetRequiredService<InterestRepository>()));
         services.AddSingleton<IRunStep>(sp => new SpeechStep(
             Settings(sp),
             sp.GetRequiredService<EpisodeRepository>(),

@@ -40,7 +40,7 @@ const store = createStore({
   settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
   preview: null, previewText: null, claudeCheck: null, folderPick: null,
   // claudeProfiles startet mit null: Einstellungen laden nur, solange nichts geladen ist; der Assistent lädt über loadInto.
-  onboarding: null, onboardingState: idle(), claudeProfiles: null, voices: idle(),
+  onboarding: null, onboardingState: idle(), claudeProfiles: null, voices: idle(), elevenVoices: idle(),
 });
 
 const tabsNav = document.getElementById("tabs");
@@ -129,6 +129,22 @@ const actions = {
       return error.message;
     }
   },
+
+  /** Trägt die fehlenden Quellen aus dem Paket eines Themenbereichs ein. */
+  async addSourcePack(area) {
+    try {
+      const { added } = await bridge.request("sources.addPack", { area: area.key });
+      notify("idle", added === 0 ? `Die Quellen für ${area.name} sind schon alle eingetragen.`
+        : `${added} ${added === 1 ? "Quelle" : "Quellen"} für ${area.name} hinzugefügt – zu sehen unter Quellen.`);
+      actions.loadInterests();
+      if (store.get().sources?.data) actions.loadSources();
+    } catch (error) {
+      notify("error", `Quellen-Paket nicht hinzugefügt: ${error.message}`);
+    }
+  },
+
+  /** Lädt die Stimmen aus dem ElevenLabs-Konto für die Auswahl der Sprecher. */
+  loadElevenVoices: () => loadInto(store, "elevenVoices", () => bridge.request("speech.elevenVoices")),
 
   async toggleSource(id, enabled) {
     try {
@@ -255,9 +271,10 @@ const actions = {
   },
 
   /** Legt ein eigenes Thema an (id null) oder ändert es; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
-  async saveInterest({ id, name, description }) {
+  async saveInterest({ id, name, description, area }) {
     try {
-      const { item } = await bridge.request(id === null ? "interests.add" : "interests.update", id === null ? { name, description } : { id, name, description });
+      const fields = area === undefined ? { name, description } : { name, description, area };
+      const { item } = await bridge.request(id === null ? "interests.add" : "interests.update", id === null ? fields : { id, ...fields });
       replaceInterest(item);
       notify("idle", id === null ? `Thema „${item.name}“ angelegt.` : `Thema „${item.name}“ gespeichert.`);
       return null;

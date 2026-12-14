@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Mitschnitt.Core.Claude;
+using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Prompts;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Sources;
@@ -39,9 +40,13 @@ public sealed class AnalyzeStep : IRunStep
     private readonly PromptLibrary _prompts;
     private readonly IPreviewImageResolver _images;
     private readonly string _workingDirectory;
+    private readonly InterestRepository? _interests;
     private readonly TimeSpan _timeout;
 
-    /// <summary>Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe.</summary>
+    /// <summary>
+    /// Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe. Aus
+    /// <paramref name="interests"/> entsteht das Hörerprofil des Prompts.
+    /// </summary>
     public AnalyzeStep(
         SettingsStore settings,
         CandidateRepository candidates,
@@ -52,8 +57,10 @@ public sealed class AnalyzeStep : IRunStep
         PromptLibrary prompts,
         IPreviewImageResolver images,
         string workingDirectory,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        InterestRepository? interests = null)
     {
+        _interests = interests;
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _candidates = candidates ?? throw new ArgumentNullException(nameof(candidates));
@@ -129,6 +136,7 @@ public sealed class AnalyzeStep : IRunStep
         var isTip = candidate.Origin == CandidateOrigin.Tip;
         var values = new Dictionary<string, string>
         {
+            ["profile"] = _interests is null ? TopicAreas.EmptyProfile : TopicAreas.Profile(_interests.List()),
             ["title"] = QuoteBlock.Escape(topic.Title),
             ["tip"] = isTip ? " (Tipp des Hörers)" : "",
             ["sources"] = SourceBlocks(findings),

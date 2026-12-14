@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SETTINGS_TABS, settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, tabOfPath, serverErrors, isDirty,
+  SETTINGS_TABS, settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, voiceOptions, tabOfPath, serverErrors, isDirty,
   secretStatusLabel, claudeCheckText,
 } from "../wwwroot/js/settings-form.js";
 
@@ -103,4 +103,12 @@ test("Ergebnis der Claude-Prüfung", () => {
   assert.equal(claudeCheckText({ kind: "Auth", message: "Nicht angemeldet" }).text, "Nicht angemeldet");
   assert.equal(claudeCheckText({ ok: false }).ok, false);
   assert.equal(claudeCheckText(null).ok, false);
+});
+
+test("voiceOptions: Stimmen des Kontos mit Details, unbekannte ID bleibt wählbar", () => {
+  const voices = { items: [{ id: "a1", name: "Anna", details: "female · german" }, { id: "b2", name: "Zoe", details: null }] };
+  assert.deepEqual(voiceOptions(voices, "b2"), [{ id: "a1", label: "Anna – female · german" }, { id: "b2", label: "Zoe" }]);
+  assert.deepEqual(voiceOptions(voices, " x9 ")[0], { id: "x9", label: "Eigene Voice-ID (x9)" });
+  assert.equal(voiceOptions(voices, "").length, 2);
+  assert.deepEqual(voiceOptions(null, ""), []);
 });

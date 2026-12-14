@@ -13,6 +13,13 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Symbol in der Menüleiste, Schlüssel im Schlüsselbund, Autostart als LaunchAgent, ad hoc signiertes Bündel.
 - Die Avalonia-Hülle läuft auch unter Windows (Toast-Benachrichtigungen, gleicher Datenordner, gleiche Schlüssel).
   Ausgeliefert wird unter Windows weiter die WPF-App, bis die neue Hülle dort geprüft ist.
+- Themenbereiche: Neben KI gibt es die Bereiche Tech und Landwirtschaft mit je zwölf Themenkacheln. Eigene Themen
+  lassen sich einem Bereich zuordnen. Bestehende Installationen bekommen die neuen Kacheln beim nächsten Start, keine
+  davon ist ausgewählt.
+- Quellen-Pakete: Jeder Bereich bringt empfohlene Quellen mit, die ein Knopf unter Themen einträgt. Vorhandene
+  Quellen bleiben unverändert.
+- Stimmen: Sprecher A und B lassen sich aus den Stimmen des eigenen ElevenLabs-Kontos auswählen; die Voice-ID bleibt
+  direkt eintragbar.
 
 ### Fixed
 
@@ -22,6 +29,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Changed
 
+- Die Prompts für Vorfilter, Analyse und Skript nennen kein Fachgebiet mehr. Worum es in einer Folge geht, bestimmt
+  das Hörerprofil aus den gewählten Bereichen und Themen.
 - Die App heißt jetzt „Mitschnitt“: Fenstertitel, Tray, Meldungen, Texte der Oberfläche, MP3-Dateiname
   (`Mitschnitt YYYY-MM-DD – Titel.mp3`) und Interpret im ID3-Tag.
 - Auch technisch heißt alles „Mitschnitt“: Programmdatei `Mitschnitt.exe`, Installer `Mitschnitt-win-Setup.exe`,

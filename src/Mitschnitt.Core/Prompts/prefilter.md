@@ -1,7 +1,11 @@
 ---
-version: 1
+version: 2
 ---
-Bewerte die folgenden Kandidaten für einen privaten deutschen KI-Podcast eines Entwicklers vor.
+Bewerte die folgenden Kandidaten für einen privaten deutschen Nachrichten-Podcast vor. Worum es in dem Podcast geht,
+bestimmt allein das Hörerprofil; Kandidaten außerhalb seiner Bereiche und Themen bekommen einen niedrigen Score.
+
+Hörerprofil:
+{{profile}}
 
 Interessenthemen (ID, Name, Gewicht; „abgewählt“ heißt: interessiert gerade nicht):
 {{interests}}
@@ -16,8 +20,9 @@ Kandidaten:
 {{candidates}}
 
 Liefere für jeden Kandidaten genau einen Eintrag mit seiner `id`:
-- `score` 0–100 nach Relevanz für die Interessen, Neuigkeitswert und Inspiration für eigene Projekte.
-- `kind`: TOOL, MODEL, RESEARCH, ANNOUNCEMENT, SHOWCASE (Projekt, das jemand mit KI gebaut hat) oder OTHER.
+- `score` 0–100 nach Relevanz für die Interessen, Neuigkeitswert und Nutzen für die eigene Praxis des Hörers.
+- `kind`: TOOL (Werkzeug, Produkt, Maschine), MODEL (neues KI-Modell), RESEARCH (Studie, Forschung), ANNOUNCEMENT
+  (Ankündigung, Beschluss, Marktmeldung), SHOWCASE (etwas, das jemand selbst gebaut oder umgesetzt hat und vorzeigt) oder OTHER.
 - `interestIds`: IDs aller passenden Interessenthemen, auch abgewählter; leer, wenn keines passt.
 - `duplicateOfId`: nur wenn derselbe Inhalt schon als anderer Kandidat dieser Liste vorliegt – die ID des
   aussagekräftigeren Kandidaten.
