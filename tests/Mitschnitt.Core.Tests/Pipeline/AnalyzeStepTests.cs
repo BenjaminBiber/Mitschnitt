@@ -34,6 +34,10 @@ public sealed class AnalyzeStepTests : TempDatabase
 
     private TipRepository Tips => new(Database);
 
+    private SourceBlockRepository Blocks => new(Database);
+
+    private void Block(SourceBlockKind kind, string value) => Blocks.Add(new SourceBlock { Kind = kind, Value = value, CreatedAt = T0 });
+
     private RunCheckpointStore Checkpoints => new(new RunStepRepository(Database), _time);
 
     private async Task<(RunStartResult Result, List<long> Ids, long EpisodeId)> RunAsync(IClaudeRunner runner)
@@ -69,7 +73,7 @@ public sealed class AnalyzeStepTests : TempDatabase
 
             return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { episodeId, kind = "FULL", chars = 6200, topics = ids })));
         });
-        var analyze = new AnalyzeStep(_settings, Candidates, Findings, EpisodeTopics, Tips, runner, new PromptLibrary(), _images, _work);
+        var analyze = new AnalyzeStep(_settings, Candidates, Findings, EpisodeTopics, Tips, runner, new PromptLibrary(), _images, _work, blocks: Blocks);
         var orchestrator = new RunOrchestrator([select, analyze], Runs, Checkpoints, new RunLock(Runs), new ProgressReporter(), time: _time);
         var result = await orchestrator.StartAsync(new RunRequest { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-7) }, Token)
             .WaitAsync(TimeSpan.FromSeconds(10), Token);
@@ -172,5 +176,66 @@ public sealed class AnalyzeStepTests : TempDatabase
 
         Assert.Equal(CandidateStatus.Dropped, Candidates.Get(ids[0])!.Status);
         Assert.Single(EpisodeTopics.ListByEpisode(episodeId));
+    }
+
+    [Fact]
+    public async Task Sperrliste_geht_in_Prompt_und_Abrufverbot_und_sortiert_Belege_Links_und_Bild_aus()
+    {
+        _topics.Add(CandidateOrigin.Auto);
+        Block(SourceBlockKind.Domain, "gesperrt.de");
+        Block(SourceBlockKind.GithubOwner, "spam");
+        const string answer = """
+            {"usable":true,"summary":"S","facts":[
+              {"text":"Gut","sourceUrl":"https://example.com/beleg"},
+              {"text":"Schlecht","sourceUrl":"https://www.gesperrt.de/a"}],
+             "openQuestions":[],
+             "links":[{"type":"REPO","url":"https://github.com/spam/tool","label":"Repo"},{"type":"DOCS","url":"https://docs.example.com/","label":"Docs"}],
+             "imageUrl":"https://cdn.gesperrt.de/bild.png"}
+            """;
+        var runner = new FakeClaudeRunner().RespondWith(_ => FakeClaudeRunner.Ok(answer));
+
+        var (result, _, episodeId) = await RunAsync(runner);
+
+        var request = Assert.Single(runner.Requests);
+        Assert.Equal(["gesperrt.de"], request.DeniedDomains);
+        Assert.Contains("gesperrt.de, github.com/spam", request.Prompt, StringComparison.Ordinal);
+        var topic = Assert.Single(EpisodeTopics.ListByEpisode(episodeId));
+        Assert.Contains("example.com/beleg", topic.Facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("gesperrt.de", topic.Facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("github.com/spam", topic.Links, StringComparison.Ordinal);
+        Assert.DoesNotContain("gesperrt.de", topic.SourceUrls, StringComparison.Ordinal);
+        Assert.Equal("https://example.com/og.png", topic.ImageUrl);
+        Assert.Contains(AnalyzeStep.BlockedNote(topic.Title, 3), RunNotes.Read(Runs.Get(result.RunId!.Value)!.Notes));
+    }
+
+    [Fact]
+    public async Task Thema_nur_mit_gesperrten_Belegen_wird_verworfen()
+    {
+        _topics.Add(CandidateOrigin.Auto);
+        _topics.Add(CandidateOrigin.Auto);
+        Block(SourceBlockKind.Domain, "gesperrt.de");
+        var runner = new FakeClaudeRunner().RespondWith(r => FakeClaudeRunner.Ok(r.ItemKey.EndsWith(":1", StringComparison.Ordinal)
+            ? Usable.Replace("https://example.com/beleg", "https://gesperrt.de/beleg", StringComparison.Ordinal)
+            : Usable));
+
+        var (result, ids, episodeId) = await RunAsync(runner);
+
+        Assert.Equal(RunStatus.Partial, result.FinalStatus);
+        Assert.Equal(CandidateStatus.Dropped, Candidates.Get(ids[0])!.Status);
+        Assert.Equal(AnalyzeStep.AllEvidenceBlocked, Candidates.Get(ids[0])!.RejectReason);
+        Assert.Equal([ids[1]], EpisodeTopics.ListByEpisode(episodeId).Select(t => t.CandidateId!.Value));
+    }
+
+    [Fact]
+    public async Task Ohne_Sperren_steht_keine_im_Prompt()
+    {
+        _topics.Add(CandidateOrigin.Auto);
+        var runner = new FakeClaudeRunner().RespondWith(_ => FakeClaudeRunner.Ok(Usable));
+
+        await RunAsync(runner);
+
+        var request = Assert.Single(runner.Requests);
+        Assert.Empty(request.DeniedDomains);
+        Assert.Contains("Gesperrte Quellen (einschließlich Unterdomains): (keine).", request.Prompt, StringComparison.Ordinal);
     }
 }

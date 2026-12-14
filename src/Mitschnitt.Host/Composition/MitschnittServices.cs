@@ -94,6 +94,8 @@ public static class MitschnittServices
         services.AddSingleton<RunDetails>();
         services.AddSingleton<SourceRepository>();
         services.AddSingleton<FindingRepository>();
+        services.AddSingleton<SourceBlockRepository>();
+        services.AddSingleton(sp => new SourceBlockCatalog(sp.GetRequiredService<SourceBlockRepository>(), sp.GetRequiredService<SourceRepository>()));
         services.AddSingleton<SourceCatalog>();
         services.AddSingleton<EpisodeArchive>();
         services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));

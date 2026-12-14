@@ -76,7 +76,8 @@ public static class PipelineServices
             sp.GetRequiredService<FindingRepository>(),
             sp.GetServices<ISource>(),
             sp.GetRequiredService<RedditApiSource>(),
-            Time(sp)));
+            Time(sp),
+            sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new CollectWebStep(
             Settings(sp),
             sp.GetRequiredService<SourceRepository>(),
@@ -85,7 +86,8 @@ public static class PipelineServices
             Prompts(sp),
             Work(paths, "collect-web"),
             sp.GetRequiredService<RedditApiSource>(),
-            Time(sp)));
+            Time(sp),
+            sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new CollectXApiStep(
             Settings(sp),
             sp.GetRequiredService<SourceRepository>(),
@@ -93,13 +95,15 @@ public static class PipelineServices
             Http(sp),
             sp.GetRequiredService<ISecretStore>(),
             sp.GetRequiredService<UsageLedger>(),
-            Time(sp)));
+            Time(sp),
+            sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new MergeStep(
             sp.GetRequiredService<SourceRepository>(),
             sp.GetRequiredService<FindingRepository>(),
             sp.GetRequiredService<CandidateRepository>(),
             sp.GetRequiredService<TipRepository>(),
-            Time(sp)));
+            Time(sp),
+            sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new PrefilterStep(
             Settings(sp),
             sp.GetRequiredService<CandidateRepository>(),
@@ -110,7 +114,8 @@ public static class PipelineServices
             Claude(sp),
             Prompts(sp),
             Work(paths, "prefilter"),
-            Time(sp)));
+            Time(sp),
+            blocks: sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new SelectStep(
             Settings(sp),
             sp.GetRequiredService<CandidateRepository>(),
@@ -130,7 +135,8 @@ public static class PipelineServices
             Prompts(sp),
             sp.GetRequiredService<IPreviewImageResolver>(),
             Work(paths, "analyze"),
-            interests: sp.GetRequiredService<InterestRepository>()));
+            interests: sp.GetRequiredService<InterestRepository>(),
+            blocks: sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new SuggestStep(
             Settings(sp),
             sp.GetRequiredService<ProjectRepository>(),

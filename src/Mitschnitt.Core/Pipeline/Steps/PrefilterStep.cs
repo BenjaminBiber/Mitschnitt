@@ -5,6 +5,7 @@ using Mitschnitt.Core.Claude;
 using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Prompts;
 using Mitschnitt.Core.Settings;
+using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
 
 namespace Mitschnitt.Core.Pipeline.Steps;
@@ -46,6 +47,7 @@ public sealed class PrefilterStep : IRunStep
     private readonly string _workingDirectory;
     private readonly TimeProvider _time;
     private readonly TimeSpan _timeout;
+    private readonly SourceBlockRepository? _blocks;
 
     /// <summary>Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe.</summary>
     public PrefilterStep(
@@ -59,8 +61,10 @@ public sealed class PrefilterStep : IRunStep
         PromptLibrary prompts,
         string workingDirectory,
         TimeProvider? time = null,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        SourceBlockRepository? blocks = null)
     {
+        _blocks = blocks;
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _candidates = candidates ?? throw new ArgumentNullException(nameof(candidates));
@@ -272,9 +276,11 @@ public sealed class PrefilterStep : IRunStep
     private string CandidateBlocks(IReadOnlyList<Candidate> batch)
     {
         var builder = new StringBuilder();
+        var blocklist = SourceBlocklist.Load(_blocks);
         foreach (var candidate in batch)
         {
-            var findings = _findings.ListByCandidate(candidate.Id);
+            // Gesperrte Fundstellen (Sperre während eines angehaltenen Laufs) sieht das Sprachmodell nicht.
+            var findings = _findings.ListByCandidate(candidate.Id).Where(f => blocklist.Match(f) is null);
             var text = new StringBuilder();
             foreach (var finding in findings)
             {

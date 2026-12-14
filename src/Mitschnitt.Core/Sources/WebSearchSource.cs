@@ -27,10 +27,13 @@ public sealed class WebSearchSource
     private readonly PromptLibrary _prompts;
     private readonly string _model;
     private readonly TimeSpan _timeout;
+    private readonly IReadOnlyList<string> _deniedDomains;
 
-    /// <summary>Erstellt die Quelle; <paramref name="model"/> aus <c>settings.models.webSearch</c>.</summary>
-    public WebSearchSource(IClaudeRunner runner, PromptLibrary prompts, string model = "sonnet", TimeSpan? timeout = null)
+    /// <summary>Erstellt die Quelle; <paramref name="model"/> aus <c>settings.models.webSearch</c>, <paramref name="deniedDomains"/> darf die Websuche nicht abrufen.</summary>
+    public WebSearchSource(
+        IClaudeRunner runner, PromptLibrary prompts, string model = "sonnet", TimeSpan? timeout = null, IReadOnlyList<string>? deniedDomains = null)
     {
+        _deniedDomains = deniedDomains ?? [];
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(prompts);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -76,6 +79,7 @@ public sealed class WebSearchSource
             ItemKey = $"source:{source.Id}",
             Model = _model,
             Tools = ClaudeTools.Web,
+            DeniedDomains = _deniedDomains,
             SystemPrompt = _prompts.SystemRules(includeStyle: false),
             Prompt = prompt,
             JsonSchema = _prompts.GetSchema(PromptName).Json,

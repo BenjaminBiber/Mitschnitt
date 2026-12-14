@@ -162,7 +162,7 @@ Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON,
   `github.com/<o>`). Eine Quelle ist gesperrt über ihr Konto (Reddit, X-Account), die Domain ihrer Adresse (Feed,
   Seitenbeobachtung) oder die Domain ihres Dienstes (`reddit.com`, `x.com`/`twitter.com`, `github.com`, `youtube.com`,
   `news.ycombinator.com`). Ein Fundstück ist gesperrt über seine `url`, seine Quelle, bei X den Absender, bei der
-  GitHub-Suche den Owner und bei Reddit und X die Links im `text`. Kurzlinks werden nicht aufgelöst (research.md › R15).
+  GitHub-Suche den Owner und bei Reddit und X die Links im `text`. Kurzlinks werden nicht aufgelöst (research.md › R16).
 
 ## Zustandsübergänge
 

@@ -1,5 +1,5 @@
 ---
-version: 3
+version: 4
 ---
 Analysiere das folgende Thema für einen privaten deutschen Nachrichten-Podcast anhand der Originalquellen.
 
@@ -12,6 +12,7 @@ Fundstellen:
 {{sources}}
 
 Lies die Originalquellen nach; nutze dafür höchstens 6 Web-Aufrufe (Websuche und Abruf zusammen).
+Gesperrte Quellen (einschließlich Unterdomains): {{blocked}}. Rufe sie nicht ab und nenne sie nicht als Beleg, Link oder Bild.
 Liefere:
 - `summary`: 3–6 Sätze. Der erste Satz sagt in Alltagssprache, was das Ding konkret tut: wer damit was macht und
   was danach anders ist, verständlich auch ohne Fachwissen. Danach worum es genau geht und warum es für diesen Hörer

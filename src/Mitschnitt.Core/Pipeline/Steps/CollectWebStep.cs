@@ -23,8 +23,12 @@ public sealed class CollectWebStep : IRunStep
     private readonly string _workingDirectory;
     private readonly RedditApiSource? _reddit;
     private readonly TimeProvider _time;
+    private readonly SourceBlockRepository? _blocks;
 
-    /// <summary>Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe.</summary>
+    /// <summary>
+    /// Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe. Gesperrte Quellen
+    /// aus <paramref name="blocks"/> werden übersprungen, gesperrte Domains darf die Websuche nicht abrufen.
+    /// </summary>
     public CollectWebStep(
         SettingsStore settings,
         SourceRepository sources,
@@ -33,9 +37,11 @@ public sealed class CollectWebStep : IRunStep
         PromptLibrary prompts,
         string workingDirectory,
         RedditApiSource? reddit = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        SourceBlockRepository? blocks = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
+        _blocks = blocks;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _sources = sources ?? throw new ArgumentNullException(nameof(sources));
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -54,16 +60,17 @@ public sealed class CollectWebStep : IRunStep
     {
         ArgumentNullException.ThrowIfNull(context);
         var redditViaApi = _reddit is { IsConfigured: true };
-        var targets = _sources.ListEnabled()
-            .Where(s => WebSearchSource.Supports(s.Type) && !(s.Type == SourceType.Reddit && redditViaApi))
-            .ToList();
+        var blocklist = SourceBlocklist.Load(_blocks);
+        var targets = SourceItems.WithoutBlocked(
+            _sources.ListEnabled().Where(s => WebSearchSource.Supports(s.Type) && !(s.Type == SourceType.Reddit && redditViaApi)),
+            blocklist, context);
         if (targets.Count == 0)
         {
             return StepResult.Skipped("Keine Reddit- oder X-Quelle für die Websuche.");
         }
 
         Directory.CreateDirectory(_workingDirectory);
-        var web = new WebSearchSource(_runner, _prompts, _settings.Load().Models.WebSearch);
+        var web = new WebSearchSource(_runner, _prompts, _settings.Load().Models.WebSearch, deniedDomains: blocklist.Domains());
         for (var index = 0; index < targets.Count; index++)
         {
             var source = targets[index];

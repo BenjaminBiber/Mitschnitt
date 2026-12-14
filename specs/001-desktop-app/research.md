@@ -302,6 +302,24 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
   (mehr Angriffsfläche, kein Bedarf); Bericht als Datei-Anhang (auf dem Handy umständlicher zu lesen);
   Telegram-Bibliothek (Abhängigkeit für drei Aufrufe).
 
+## R16 – Sperrliste für Quellen (Issue #4)
+
+- **Decision**: Eine globale Sperrliste `source_blocks` (Domain samt Unterdomains, X-Konto, Subreddit,
+  GitHub-Nutzer/-Organisation). Geprüft wird im Code (`SourceBlocklist`): Sammelschritte fragen gesperrte Quellen nicht
+  ab, `MERGE` lässt gesperrte Fundstücke unzugeordnet und lehnt Tipps mit gesperrter Adresse ab, `PREFILTER` und
+  `ANALYZE` zeigen gesperrte Fundstellen nicht, `ANALYZE` sortiert Belege, Links und Bilder gesperrter Quellen nach dem
+  Aufruf aus. Zusätzlich bekommt der Claude-Aufruf Abrufverbote (`--disallowedTools "WebFetch(domain:d)"`, Platzhalter
+  `*.d` für Unterdomains; die CLI 2.1.346 nennt `WebFetch(domain:*.google.com)` selbst als gültige Form) und die Liste als
+  Regel im Prompt. Bleibt einem Thema kein Beleg, wird es verworfen; sonst läuft es mit den übrigen Belegen weiter.
+  Kurzlinks und Weiterleitungen werden nicht aufgelöst; geprüft wird, was die Quellen ohnehin liefern (bei X die
+  expandierten Links im Text, bei Reddit der verlinkte Beitrag, bei HN die Ziel-URL).
+- **Rationale**: Abschalten oder Löschen einer Quelle verhindert nicht, dass dieselben Inhalte über HN, Reddit, X, die
+  Websuche oder Quellen-Pakete zurückkommen. Die Prüfung im Code ist verlässlich; der Prompt allein wäre es nicht.
+  Unzugeordnete Fundstücke statt gelöschter erlauben, eine Sperre im Aktualitätsfenster folgenlos aufzuheben.
+  Global statt je Themenbereich hält Oberfläche und Abgleich einfach; eine Spalte `area` lässt sich nachrüsten.
+- **Alternatives considered**: Sperre nur per Prompt (nicht prüfbar); Kurzlinks auflösen (zusätzlicher Netzverkehr zu
+  beliebigen Hosts, langsamer Lauf); Stichwort-Sperren im Titel (später möglich); Sperre je Themenbereich.
+
 ## Offene Risiken
 
 - Verhalten der CLI-Flags kann sich mit CLI-Updates ändern → `ClaudeArguments` zentral, Vorprüfung

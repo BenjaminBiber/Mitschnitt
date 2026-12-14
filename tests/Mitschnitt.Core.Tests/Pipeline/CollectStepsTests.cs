@@ -76,6 +76,14 @@ public sealed class CollectStepsTests : TempDatabase
 
     private TipRepository Tips => new(Database);
 
+    private SourceBlockRepository Blocks => new(Database);
+
+    private SourceBlock Block(SourceBlockKind kind, string value)
+    {
+        var block = new SourceBlock { Kind = kind, Value = value, CreatedAt = T0 };
+        return block with { Id = Blocks.Add(block)!.Value };
+    }
+
     private RunCheckpointStore Checkpoints => new(new RunStepRepository(Database), _time);
 
     private static ClaudeOutcome WebHit(string url) => FakeClaudeRunner.Ok($$"""
@@ -95,10 +103,10 @@ public sealed class CollectStepsTests : TempDatabase
         var reddit = new RedditApiSource(new HttpClient(_redditHttp), _secrets, _time);
         IRunStep[] steps =
         [
-            new CollectDirectStep(Sources, Findings, [_direct], reddit, _time),
-            new CollectWebStep(_settings, Sources, Findings, _runner, new PromptLibrary(), _work, reddit, _time),
-            new CollectXApiStep(_settings, Sources, Findings, new HttpClient(_xHttp), _secrets, ledger, _time),
-            new MergeStep(Sources, Findings, Candidates, Tips, _time),
+            new CollectDirectStep(Sources, Findings, [_direct], reddit, _time, Blocks),
+            new CollectWebStep(_settings, Sources, Findings, _runner, new PromptLibrary(), _work, reddit, _time, Blocks),
+            new CollectXApiStep(_settings, Sources, Findings, new HttpClient(_xHttp), _secrets, ledger, _time, Blocks),
+            new MergeStep(Sources, Findings, Candidates, Tips, _time, Blocks),
             _next,
         ];
         var orchestrator = new RunOrchestrator(steps, Runs, Checkpoints, new RunLock(Runs), _progress, time: _time);
@@ -337,5 +345,69 @@ public sealed class CollectStepsTests : TempDatabase
         Assert.Equal([candidateId], MergedCandidates(second));
         Assert.Equal(CandidateStatus.New, Candidates.Get(candidateId)!.Status);
         Assert.Single(Findings.ListByCandidate(candidateId));
+    }
+
+    [Fact]
+    public async Task Sperrliste_ueberspringt_gesperrte_Quellen_und_verwirft_gesperrte_Fundstuecke()
+    {
+        var feed = AddSource(SourceType.Feed, "a");
+        var reddit = AddSource(SourceType.Reddit, "LocalLLaMA");
+        var x = AddSource(SourceType.XSearch, "claude");
+        var subreddit = Block(SourceBlockKind.Subreddit, "localllama");
+        Block(SourceBlockKind.Domain, "beispiel.de");
+        var account = Block(SourceBlockKind.XAccount, "spammer");
+        _runner.RespondWith(_ => WebHit("https://x.com/Spammer/status/1"));
+
+        var result = await RunAsync();
+
+        Assert.Equal(RunStatus.Partial, result.FinalStatus);
+        var request = Assert.Single(_runner.Requests);
+        Assert.Equal($"source:{x.Id}", request.ItemKey);
+        Assert.Equal(["beispiel.de"], request.DeniedDomains);
+        Assert.Null(Item(result, PipelineSteps.CollectWeb, reddit));
+        Assert.Contains(SourceItems.BlockedNote(reddit, subreddit), Notes(result));
+        Assert.Contains(MergeStep.BlockedNote(1), Notes(result));
+        var candidate = Assert.Single(MergedCandidates(result));
+        Assert.Equal(feed.Id, Assert.Single(Findings.ListByCandidate(candidate)).SourceId);
+        Assert.Null(Findings.Find(x.Id, "https://x.com/Spammer/status/1")!.CandidateId);
+
+        // Nach dem Aufheben verhält sich die Quelle wie zuvor: das zurückgehaltene Fundstück kommt dazu.
+        Blocks.Delete(account.Id);
+        Blocks.Delete(subreddit.Id);
+        _time.Advance(TimeSpan.FromHours(1));
+
+        var second = await RunAsync();
+
+        Assert.DoesNotContain(MergeStep.BlockedNote(1), Notes(second));
+        Assert.Contains(_runner.Requests, r => r.ItemKey == $"source:{reddit.Id}");
+        Assert.Contains(MergedCandidates(second), id => Findings.ListByCandidate(id).Any(f => f.Url == "https://x.com/Spammer/status/1"));
+    }
+
+    [Fact]
+    public async Task Tipp_mit_gesperrter_Adresse_wird_abgelehnt()
+    {
+        AddSource(SourceType.Feed, "a");
+        var block = Block(SourceBlockKind.Domain, "beispiel.de");
+        var tipId = Tips.Add(new Tip { Url = "https://www.beispiel.de/tipp", CreatedAt = T0 });
+
+        var result = await RunAsync();
+
+        var tip = Tips.Get(tipId)!;
+        Assert.Equal(TipStatus.Rejected, tip.Status);
+        Assert.Equal(MergeStep.TipBlockedReason(block), tip.Reason);
+        Assert.All(MergedCandidates(result), id => Assert.Equal(CandidateOrigin.Auto, Candidates.Get(id)!.Origin));
+    }
+
+    [Fact]
+    public async Task Sind_alle_Quellen_gesperrt_gilt_keine_als_eingeschaltet()
+    {
+        AddSource(SourceType.Reddit, "LocalLLaMA");
+        Block(SourceBlockKind.Domain, "reddit.com");
+
+        var result = await RunAsync();
+
+        Assert.Equal(RunStatus.Failed, result.FinalStatus);
+        Assert.Empty(_runner.Requests);
+        Assert.Contains($"{PipelineSteps.Merge}: {MergeStep.NoSources}", Notes(result));
     }
 }
