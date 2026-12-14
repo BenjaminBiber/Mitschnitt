@@ -15,6 +15,7 @@ public sealed class SelectStepTests : TempDatabase
     private readonly SettingsStore _settings = new(Path.Combine(Path.GetTempPath(), "mitschnitt-tests", Guid.NewGuid().ToString("N"), "settings.json"));
     private readonly List<(CandidateOrigin Origin, int Score, CandidateKind Kind)> _toMerge = [];
     private Action<RunStepContext>? _afterMerge;
+    private readonly Dictionary<int, string> _interestIds = [];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -38,7 +39,7 @@ public sealed class SelectStepTests : TempDatabase
             foreach (var (origin, score, kind) in _toMerge)
             {
                 var id = Candidates.Add(new Candidate { TopicKey = $"key:{Guid.NewGuid():N}", RunId = context.RunId, Kind = kind, Origin = origin });
-                Candidates.SetPrefilter(id, score, kind, "[]", null, CandidateStatus.Scored, null);
+                Candidates.SetPrefilter(id, score, kind, _interestIds.GetValueOrDefault(ids.Count, "[]"), null, CandidateStatus.Scored, null);
                 var findingId = Findings.AddIfNew(new Finding
                 {
                     ExternalId = $"ext:{id}", Url = $"https://example.com/{id}", Title = $"Thema {id}", Text = "Text",
@@ -157,5 +158,32 @@ public sealed class SelectStepTests : TempDatabase
 
         Assert.Equal(EpisodeKind.Nothing, Episodes.GetByRun(result.RunId!.Value)!.Kind);
         Assert.NotNull(Checkpoints.Get(result.RunId.Value, PipelineSteps.Select, SelectStep.BudgetItem));
+    }
+    [Fact]
+    public async Task GivesEachSelectedAreaASlot()
+    {
+        var interests = new InterestRepository(Database);
+        var agrar = interests.Add(new Interest { Name = "Test-Agrar", Area = "agrar", Selected = true });
+        var agrarOff = interests.Add(new Interest { Name = "Test-Agrar aus", Area = "agrar", Selected = false });
+        for (var score = 95; score > 65; score -= 5)
+        {
+            // Je ein eigenes Thema, damit die Grenze je Hauptthema nicht greift.
+            var ki = interests.Add(new Interest { Name = $"Test-KI {score}", Area = "ki", Selected = true });
+            _interestIds[_toMerge.Count] = $"[{ki}]";
+            _toMerge.Add((CandidateOrigin.Auto, score, CandidateKind.Tool));
+        }
+
+        _interestIds[_toMerge.Count] = $"[{agrarOff}]";
+        _toMerge.Add((CandidateOrigin.Auto, 64, CandidateKind.Other));
+        _interestIds[_toMerge.Count] = $"[{agrar}]";
+        _toMerge.Add((CandidateOrigin.Auto, 62, CandidateKind.Other));
+
+        var (result, ids) = await RunAsync();
+
+        var episode = Episodes.GetByRun(result.RunId!.Value)!;
+        var chosen = EpisodeTopics.ListByEpisode(episode.Id).Select(t => t.CandidateId!.Value).ToList();
+        Assert.Equal(6, chosen.Count);
+        Assert.Contains(ids[7], chosen);
+        Assert.DoesNotContain(ids[6], chosen);
     }
 }

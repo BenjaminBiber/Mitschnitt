@@ -25,4 +25,10 @@ public sealed record SelectableCandidate
 
     /// <summary>Art; <see cref="CandidateKind.Showcase"/> bekommt feste Plätze.</summary>
     public CandidateKind? Kind { get; init; }
+
+    /// <summary>
+    /// Themenbereiche (<c>TopicAreas</c>-Schlüssel) der gewählten zugeordneten Themen; jeder Bereich mit einem Kandidaten
+    /// ab <c>minScore</c> bekommt einen Platz.
+    /// </summary>
+    public IReadOnlyCollection<string> Areas { get; init; } = [];
 }

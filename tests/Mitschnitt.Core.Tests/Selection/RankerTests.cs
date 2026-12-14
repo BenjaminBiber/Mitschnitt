@@ -20,6 +20,8 @@ public sealed class RankerTests
 
     private SelectableCandidate Showcase(int score) => Auto(score) with { Kind = CandidateKind.Showcase };
 
+    private SelectableCandidate InArea(int score, params string[] areas) => Auto(score) with { Areas = areas };
+
     private static long[] Ids(IEnumerable<SelectableCandidate> candidates) => candidates.Select(c => c.Id).ToArray();
 
     private static long[] Run(SelectableCandidate[] candidates, int maxTopics = 5, int minScore = 50,
@@ -152,5 +154,56 @@ public sealed class RankerTests
         var t = Tip(10);
         var show = Showcase(65);
         Assert.Equal([t.Id, show.Id], RunSlots([Auto(95), show, t], maxTopics: 2));
+    }
+    [Fact]
+    public void Gibt_einem_schwaecheren_Bereich_einen_Platz()
+    {
+        var ki1 = InArea(90, "ki");
+        var ki2 = InArea(88, "ki");
+        var ki3 = InArea(86, "ki");
+        var agrar = InArea(70, "agrar");
+        Assert.Equal([ki1.Id, ki2.Id, agrar.Id], Run([ki1, ki2, ki3, agrar], maxTopics: 3));
+    }
+
+    [Fact]
+    public void Bereich_ohne_Kandidat_ab_minScore_bekommt_keinen_Platz()
+    {
+        var ki1 = InArea(90, "ki");
+        var ki2 = InArea(88, "ki");
+        var agrar = InArea(49, "agrar");
+        Assert.Equal([ki1.Id, ki2.Id], Run([ki1, ki2, agrar], maxTopics: 2));
+    }
+
+    [Fact]
+    public void Bei_zu_wenigen_Plaetzen_gewinnen_die_staerksten_Bereiche()
+    {
+        var ki = InArea(90, "ki");
+        var ki2 = InArea(89, "ki");
+        var tech = InArea(80, "tech");
+        var agrar = InArea(70, "agrar");
+        Assert.Equal([ki.Id, tech.Id], Run([ki, ki2, tech, agrar], maxTopics: 2));
+    }
+
+    [Fact]
+    public void Ein_Kandidat_deckt_alle_seine_Bereiche_ab()
+    {
+        var ki = InArea(90, "ki");
+        var ki2 = InArea(85, "ki");
+        var both = InArea(75, "tech", "agrar");
+        var agrar = InArea(72, "agrar");
+        Assert.Equal([ki.Id, ki2.Id, both.Id], Run([ki, ki2, both, agrar], maxTopics: 3));
+    }
+
+    [Fact]
+    public void Showcase_und_Tipp_decken_ihren_Bereich_ab()
+    {
+        var tip = Tip(10) with { Areas = ["agrar"] };
+        var showcase = Showcase(70) with { Areas = ["tech"] };
+        var ki = InArea(90, "ki");
+        var ki2 = InArea(88, "ki");
+        var agrar = InArea(65, "agrar");
+        var tech = InArea(64, "tech");
+        Assert.Equal([tip.Id, ki.Id, ki2.Id, showcase.Id],
+            RunSlots([tip, showcase, ki, ki2, agrar, tech], maxTopics: 4, showcaseSlots: 1));
     }
 }

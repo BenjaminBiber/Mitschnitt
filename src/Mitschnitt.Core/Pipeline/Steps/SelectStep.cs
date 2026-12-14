@@ -99,13 +99,15 @@ public sealed class SelectStep : IRunStep
         var interests = _interests.List();
         var selectedWeights = interests.Where(i => i.Selected).ToDictionary(i => i.Id, i => i.Weight);
         var deselected = interests.Where(i => !i.Selected).Select(i => i.Id).ToHashSet();
+        var selectedAreas = interests.Where(i => i.Selected && !string.IsNullOrEmpty(i.Area)).ToDictionary(i => i.Id, i => i.Area!);
 
         var scored = MergedCandidates(context.GetOutput(PipelineSteps.Merge))
             .Select(_candidates.Get).OfType<Candidate>().Where(c => c.Status == CandidateStatus.Scored).ToDictionary(c => c.Id);
         var firstFindings = scored.Values.ToDictionary(c => c.Id, c => _findings.ListByCandidate(c.Id).OrderBy(f => f.FirstSeenAt).FirstOrDefault());
         var selectable = scored.Values.Select(c =>
         {
-            var assignment = InterestWeights.InterestOf(ParseIds(c.InterestIds), selectedWeights, deselected);
+            var interestIds = ParseIds(c.InterestIds).ToList();
+            var assignment = InterestWeights.InterestOf(interestIds, selectedWeights, deselected);
             return new SelectableCandidate
             {
                 Id = c.Id,
@@ -115,6 +117,7 @@ public sealed class SelectStep : IRunStep
                 MainTopicId = assignment.MainTopicId,
                 FirstSeenAt = firstFindings[c.Id]?.FirstSeenAt ?? DateTimeOffset.MaxValue,
                 Kind = c.Kind,
+                Areas = interestIds.Where(selectedAreas.ContainsKey).Select(id => selectedAreas[id]).Distinct(StringComparer.Ordinal).ToList(),
             };
         });
         var picked = Ranker.Select(selectable, settings.MaxTopics, settings.MinScore, budget, settings.ShowcaseSlots);

@@ -249,8 +249,9 @@ Entscheidungen für [plan.md](plan.md). Referenz für übernommene Logik: Biber-
     TOOL/MODEL/RESEARCH/ANNOUNCEMENT/SHOWCASE/OTHER; Themenzuordnung (auch abgewählte); Tipps werden
     nie verworfen.
   - **Auswahl**: Tipps zuerst; sonst `score × gewicht` ab `minScore` 60; `limit = min(maxTopics 6,
-    floor(podcastZeichen / 600))`; bis zu `showcaseSlots` 2 feste Showcase-Plätze; höchstens 2 Themen
-    je Hauptthema. Gewicht = höchstes Gewicht der gewählten zugeordneten Themen, nur abgewählte → 0,5,
+    floor(podcastZeichen / 600))`; bis zu `showcaseSlots` 2 feste Showcase-Plätze; danach ein Platz je
+    Themenbereich (`TopicAreas`), der über ein gewähltes zugeordnetes Thema vertreten ist und noch keinen Platz hat –
+    in Rangfolge, Tipps und Showcases zählen mit; höchstens 2 Themen je Hauptthema. Gewicht = höchstes Gewicht der gewählten zugeordneten Themen, nur abgewählte → 0,5,
     ohne Thema → 1,0; Daumen hoch +0,1, runter −0,15 auf alle zugeordneten Themen, begrenzt 0,2–2,0,
     geänderte Bewertung nimmt die alte Wirkung zurück.
   - **Aktualität**: 7 Tage, ohne Datum nie zu alt, Tipps ausgenommen; Fundstücke nach 90 Tagen löschen.

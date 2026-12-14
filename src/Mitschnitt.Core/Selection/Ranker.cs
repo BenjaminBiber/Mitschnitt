@@ -16,8 +16,9 @@ public static class Ranker
         Math.Max(0, Math.Min(maxTopics, podcastChars / MinCharsPerTopic));
 
     /// <summary>
-    /// Tipps zuerst (nach Eingang), dann bis zu <paramref name="showcaseSlots"/> Showcases, dann die übrigen nach
-    /// <c>score × gewicht</c> ab <paramref name="minScore"/>; höchstens zwei je Hauptthema, solange andere bleiben.
+    /// Tipps zuerst (nach Eingang), dann bis zu <paramref name="showcaseSlots"/> Showcases, dann je Themenbereich, der
+    /// noch fehlt, sein bester Kandidat, dann die übrigen nach <c>score × gewicht</c> ab <paramref name="minScore"/>;
+    /// höchstens zwei je Hauptthema, solange andere bleiben.
     /// </summary>
     public static IReadOnlyList<SelectedTopic> Select(
         IEnumerable<SelectableCandidate> candidates, int maxTopics, int minScore, int podcastChars, int showcaseSlots)
@@ -35,13 +36,19 @@ public static class Ranker
         // Tipps werden zuletzt gestrichen: sie belegen die Plätze zuerst.
         var picked = tips.Take(limit).ToList();
         var perMain = new Dictionary<long, int>();
+        var coveredAreas = new HashSet<string>(StringComparer.Ordinal);
         void Count(SelectableCandidate c)
         {
             if (c.MainTopicId is { } main)
             {
                 perMain[main] = perMain.GetValueOrDefault(main) + 1;
             }
+
+            coveredAreas.UnionWith(c.Areas);
         }
+
+        bool MainFull(SelectableCandidate c) =>
+            c.MainTopicId is { } main && perMain.GetValueOrDefault(main) >= MaxPerMainTopic;
 
         picked.ForEach(Count);
 
@@ -50,6 +57,22 @@ public static class Ranker
         {
             chosen.Add(c.Id);
             Count(c);
+        }
+
+        // Ein Platz je Themenbereich: sonst verdrängt ein Bereich mit vielen gewählten Themen die anderen ganz.
+        // In Rangfolge, damit bei zu wenigen Plätzen der Bereich mit dem stärksten Kandidaten zum Zug kommt.
+        foreach (var c in autos)
+        {
+            if (picked.Count + chosen.Count >= limit)
+            {
+                break;
+            }
+
+            if (!chosen.Contains(c.Id) && !MainFull(c) && c.Areas.Any(a => !coveredAreas.Contains(a)))
+            {
+                chosen.Add(c.Id);
+                Count(c);
+            }
         }
 
         var deferred = new List<SelectableCandidate>();
@@ -65,7 +88,7 @@ public static class Ranker
                 continue;
             }
 
-            if (c.MainTopicId is { } main && perMain.GetValueOrDefault(main) >= MaxPerMainTopic)
+            if (MainFull(c))
             {
                 deferred.Add(c);
                 continue;
