@@ -151,7 +151,7 @@ function dress(view, row, id, seen = false, pour = false) {
     const over = el("img", { class: "k3", alt: "", draggable: "false", src: url });
     row.tape.append(over);
     const done = () => { row.img.src = url; over.remove(); };
-    over.animate([{ clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: view.tape3d.pourMs ?? 1700, easing: "cubic-bezier(.45,0,.55,1)" }).finished.then(done, done);
+    over.animate([{ clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: view.tape3d.pourMs ?? 4600, easing: "cubic-bezier(.3,.15,.7,.85)" }).finished.then(done, done);
     return;
   }
   row.img.src = url;

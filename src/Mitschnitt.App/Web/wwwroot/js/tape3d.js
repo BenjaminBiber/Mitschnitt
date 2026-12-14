@@ -16,23 +16,28 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 THREE.ColorManagement.enabled = false;       // flache Farben, genau wie im CSS
 
 /* Flächen sind reines Papier und dienen nur dazu, verdeckte Linien zu verdecken. */
-/* Füllstand zwischen Zeichnung (0) und Material-Ansicht (1): Beim Einschalten steigt das Material wie eingegossene Farbe von unten
-   hoch. Unter einer welligen Linie im Bild steht das Material, darüber die Zeichnung; die Linie selbst ist orange. Alle Werkstoffe
-   und Linien fragen dieselbe Linie ab (fillEdge < 0: unterhalb), gerechnet im Bild, damit Bühne, Standbild und Schaustück gleich laufen. */
-const FILL = { value: 0 }, FILL_T = { value: 0 }, FILL_RES = { value: new THREE.Vector2(1, 1) };
-const FILL_GLSL = `uniform float uFill; uniform float uFillT; uniform vec2 uFillRes;
+/* Füllstand zwischen Zeichnung (0) und Material-Ansicht (1): Beim Einschalten füllt sich das Modell langsam wie ein Gefäß mit
+   Flüssigkeit. Der Spiegel ist eine waagrechte Fläche im Raum, die von unten nach oben steigt: darunter steht das Material, darüber
+   die Zeichnung. Er schwappt anfangs hin und her, kräuselt sich und beruhigt sich; neigt sich das Schaustück, bleibt er waagrecht.
+   Alle Werkstoffe und Linien fragen denselben Spiegel ab (fillEdge: Millimeter über dem Spiegel).
+   FILL_BOX: unterer und oberer Rand des Gefäßes im Raum, je Bild gesetzt; FILL_SLOSH: wie unruhig der Spiegel gerade ist (0–1). */
+const FILL = { value: 0 }, FILL_T = { value: 0 }, FILL_BOX = { value: new THREE.Vector2(-42, 42) }, FILL_SLOSH = { value: 0 };
+const FILL_GLSL = `uniform float uFill; uniform float uFillT; uniform vec2 uFillBox; uniform float uFillSlosh; varying vec3 vFillPos;
 float fillEdge() {
-  vec2 p = gl_FragCoord.xy / uFillRes;
-  float wave = 0.016 * sin( p.x * 21.0 + uFillT * 5.0 ) + 0.01 * sin( p.x * 47.0 - uFillT * 7.5 );
-  return p.y - ( uFill * 1.12 - 0.06 + wave );
+  float level = mix( uFillBox.x - 9.0, uFillBox.y + 9.0, uFill );
+  float slosh = 0.075 * vFillPos.x * sin( uFillT * 5.2 ) + 0.04 * vFillPos.z * sin( uFillT * 4.1 + 1.0 );                                   // die ganze Fläche kippt hin und her
+  float ripple = 1.2 * sin( vFillPos.x * 0.19 + uFillT * 6.0 ) + 0.6 * sin( vFillPos.x * 0.43 - uFillT * 8.5 + vFillPos.z * 0.3 );          // Wellen laufen darüber
+  return vFillPos.y - ( level + uFillSlosh * ( slosh + ripple ) + 0.22 * sin( vFillPos.x * 0.31 + uFillT * 2.6 ) );
 }
 `;
 const KEEP_REAL = "if ( uFill < 1.0 && fillEdge() > 0.0 ) discard;", KEEP_PAPER = "if ( uFill > 0.0 && fillEdge() <= 0.0 ) discard;";
-/** Baut die Abfrage des Füllstands in einen Werkstoff von three.js ein: keep lässt nur die eine Seite der Linie stehen. */
+/** Baut die Abfrage des Füllstands in einen Werkstoff von three.js ein: keep lässt nur die eine Seite des Spiegels stehen. */
 function fillCut(shader, keep) {
   shader.uniforms.uFill = FILL;
   shader.uniforms.uFillT = FILL_T;
-  shader.uniforms.uFillRes = FILL_RES;
+  shader.uniforms.uFillBox = FILL_BOX;
+  shader.uniforms.uFillSlosh = FILL_SLOSH;
+  shader.vertexShader = "varying vec3 vFillPos;\n" + shader.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvFillPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
   shader.fragmentShader = FILL_GLSL + shader.fragmentShader.replace("void main() {", "void main() {\n" + keep);
 }
 const paperOnly = (material) => { material.onBeforeCompile = (shader) => fillCut(shader, KEEP_PAPER); return material; };
@@ -43,7 +48,7 @@ const M = { paper: fillMat(PAPER), orange: fillMat(ORANGE) };
    Körper mit Farbe und Werkstoff (LITS); gezeigt wird je nach Schalter das eine oder das andere. Die Farbverwaltung von
    three.js bleibt für die flache Zeichnung aus; die beleuchteten Werkstoffe rechnen deshalb selbst linear (Farben werden beim
    Bauen umgerechnet) und wandeln ihr Ergebnis am Ende nach sRGB. So sehen Bühne und Standbild (Zwischenbild) gleich aus. */
-const SRGB_OUT = "if ( uFill < 1.0 && fillEdge() > -0.013 ) gl_FragColor.rgb = vec3( 0.807, 0.089, 0.012 );" +   // die Linie des Füllstands, orange
+const SRGB_OUT = "if ( uFill < 1.0 ) { float below = -fillEdge(); gl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.807, 0.089, 0.012 ), below < 0.8 ? 1.0 : 0.55 * exp( -( below - 0.8 ) / 4.5 ) ); }" +   // der Spiegel ist orange, darunter klingt die Farbe über ein paar Millimeter ab
   "gl_FragColor.rgb = mix(gl_FragColor.rgb * 12.92, 1.055 * pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), gl_FragColor.rgb));";
 function encoded(material) {
   material.onBeforeCompile = (shader) => { fillCut(shader, KEEP_REAL); shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", SRGB_OUT); };
@@ -273,9 +278,10 @@ const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#b4b1aa", tape: "#4a3
    der Strich wird also mit der Kassette größer und kleiner; ein Standbild und der fliegende Körper sehen dadurch gleich aus. */
 const RES = { value: new THREE.Vector2(1, 1) }, PXR = { value: 1 };
 const lineMat = (width, color, depth, cut = false) => new THREE.ShaderMaterial({
-  uniforms: { uRes: RES, uPx: PXR, uZ: depth, uW: { value: width }, uColor: { value: new THREE.Color(color) }, uCut: { value: cut ? 1 : 0 }, uFill: FILL, uFillT: FILL_T, uFillRes: FILL_RES }, side: THREE.DoubleSide,
-  vertexShader: `attribute vec3 iA; attribute vec3 iB; uniform vec2 uRes; uniform float uW; uniform float uPx; uniform float uZ;
+  uniforms: { uRes: RES, uPx: PXR, uZ: depth, uW: { value: width }, uColor: { value: new THREE.Color(color) }, uCut: { value: cut ? 1 : 0 }, uFill: FILL, uFillT: FILL_T, uFillBox: FILL_BOX, uFillSlosh: FILL_SLOSH }, side: THREE.DoubleSide,
+  vertexShader: `attribute vec3 iA; attribute vec3 iB; uniform vec2 uRes; uniform float uW; uniform float uPx; uniform float uZ; varying vec3 vFillPos;
     void main(){
+      vFillPos = (modelMatrix * vec4(mix(iA, iB, position.x), 1.0)).xyz;
       vec4 va = modelViewMatrix * vec4(iA, 1.0), vb = modelViewMatrix * vec4(iB, 1.0);
       va.z += 0.16 * uZ; vb.z += 0.16 * uZ;                          // knapp vor die eigene Fläche
       vec4 a = projectionMatrix * va, b = projectionMatrix * vb;
@@ -808,7 +814,7 @@ const SHOT_KEYS = ["yaw", "pitch", "zoom", "x", "y"];
 const SNAP_W = 960, SNAP_H = 600, SNAP_MM = 101.2;                // Standbild: Breite in Pixeln und in Millimetern
 const SHOW_FOV = 11, SHOW_PAD = 1.2, SHOW_YAW = 0.42, SHOW_PITCH = 0.3;   // Schaustück: Brennweite, Rand um das Standbild, größte Neigung
 const RISE_IN = RISE + 30;                                        // so hoch über dem Schachtboden kommt die Kassette beim Einlegen an: frei über Klappe und Tasten
-const POUR_MS = 1700;                                             // so lange steigt das Material beim Einschalten hoch
+const POUR_MS = 4600;                                             // so lange steigt das Material beim Einschalten hoch
 const LIST_Z = 60;                                                // Abstand der Listen-Ebene vor der Front des Spielers
 const LANE = 70;                                                  // so viel näher zur Kamera fliegt die neue Kassette beim Wechsel
 const FLAT = 0.05;                                                // Dicke der Kassette beim Abheben und Landen in der Liste
@@ -855,7 +861,7 @@ export function createTape3d() {
     snapTape.setInfo(info);
     snapTape.setTape(p);
     RES.value.set(SNAP_W, SNAP_H);
-    FILL_RES.value.set(SNAP_W, SNAP_H);
+    FILL_BOX.value.set(-42, 42);
     PXR.value = 1;
     const level = FILL.value;                 // ein Standbild ist immer ganz Zeichnung oder ganz Material, auch mitten im Übergang
     FILL.value = lit ? 1 : 0;
@@ -933,7 +939,7 @@ export function createTape3d() {
     fit = Math.max(106 / 2 / tan, 140 / 2 / (tan * camera.aspect));
     aim(view);
     renderer.getDrawingBufferSize(RES.value);
-    FILL_RES.value.copy(RES.value);
+    FILL_BOX.value.set(-4, 110);              // Gefäß der Bühne: vom Boden des Spielers bis über die Tasten
     PXR.value = boost;
   }
 
@@ -1317,7 +1323,7 @@ export function createTape3d() {
       model.group.rotation.set(-at.y * SHOW_PITCH, at.x * SHOW_YAW, -at.x * at.y * 0.04);
       const keepPx = PXR.value, keepRes = RES.value.clone();   // die Bühne teilt sich diese Werte mit dem Schaustück
       gl.getDrawingBufferSize(RES.value);
-      FILL_RES.value.copy(RES.value);
+      FILL_BOX.value.set(-42, 42);            // Gefäß des Schaustücks: die Kassette samt Neigung
       PXR.value = 1;
       gl.render(room, eye);
       RES.value.copy(keepRes);
@@ -1394,13 +1400,16 @@ export function createTape3d() {
     };
     if (calm() || ms <= 0 || from === level) {
       FILL.value = level;
+      FILL_SLOSH.value = 0;
       paint();
       return;
     }
     const step = (now) => {
       const t = clamp((now - t0) / ms, 0, 1);
-      FILL.value = from + (level - from) * t * t * (3 - 2 * t);
-      FILL_T.value = now / 1000;
+      // Gleichmäßiger Zulauf mit weichem Anfang und Ende; der Spiegel schwappt beim Einlaufen und kommt zum Ende hin zur Ruhe.
+      FILL.value = from + (level - from) * (0.55 * t + 0.45 * t * t * (3 - 2 * t));
+      FILL_SLOSH.value = level > from ? Math.min(1, t * 7) * Math.pow(1 - t, 1.3) : 0.3 * Math.sin(Math.PI * t);
+      FILL_T.value = (now - t0) / 1000;
       paint();
       if (t < 1) pouring = requestAnimationFrame(step);
     };
@@ -1419,7 +1428,7 @@ export function createTape3d() {
     if (wanted !== Boolean(on) || wanted === lit) return;
     lit = wanted;
     shots.clear();
-    pour(lit ? 1 : 0, lit ? POUR_MS : 450);
+    pour(lit ? 1 : 0, lit ? POUR_MS : 900);
   }
 
   return { snapshot, stage, showpiece, setMaterial, pourMs: POUR_MS };
