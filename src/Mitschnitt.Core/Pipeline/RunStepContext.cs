@@ -60,15 +60,27 @@ public sealed class RunStepContext
     /// <c>SKIPPED</c>, wird <paramref name="work"/> nicht aufgerufen und das gespeicherte Ergebnis geliefert.
     /// Andere Ausnahmen als Pause, Blockade und Abbruch werden zu <see cref="StepResultKind.Failed"/>.
     /// </summary>
-    public async Task<StepResult> RunItemAsync(string itemKey, Func<CancellationToken, Task<StepResult>> work, CancellationToken cancellationToken)
+    /// <param name="itemKey">Schlüssel des Elements.</param>
+    /// <param name="work">Die Arbeit.</param>
+    /// <param name="cancellationToken">Abbruch.</param>
+    /// <param name="reuse">
+    /// Prüft die gespeicherte Ausgabe eines <c>DONE</c>-Checkpoints; liefert sie false, wird das Element neu ausgeführt
+    /// (z. B. Abschnitt der Vertonung mit geändertem Text). Null: immer wiederverwenden.
+    /// </param>
+    public async Task<StepResult> RunItemAsync(
+        string itemKey,
+        Func<CancellationToken, Task<StepResult>> work,
+        CancellationToken cancellationToken,
+        Func<string?, bool>? reuse = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(itemKey);
         ArgumentNullException.ThrowIfNull(work);
 
         var existing = _checkpoints.Get(RunId, Step, itemKey);
-        if (RunCheckpointStore.IsCompleted(existing))
+        if (RunCheckpointStore.IsCompleted(existing)
+            && (existing!.Status != RunStepStatus.Done || reuse is null || reuse(existing.Output)))
         {
-            return existing!.Status == RunStepStatus.Done ? StepResult.Done(existing.Output) : StepResult.Skipped(existing.Error);
+            return existing.Status == RunStepStatus.Done ? StepResult.Done(existing.Output) : StepResult.Skipped(existing.Error);
         }
 
         var checkpointId = _checkpoints.Start(RunId, Step, itemKey);

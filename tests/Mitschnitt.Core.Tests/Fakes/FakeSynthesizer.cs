@@ -3,7 +3,10 @@ using Mitschnitt.Core.Tests.Speech;
 
 namespace Mitschnitt.Core.Tests.Fakes;
 
-/// <summary>Liefert je Abschnitt zwei MP3-Frames mit <paramref name="fill"/> als Kennung; ab <see cref="FailFromCall"/> eine Ausnahme.</summary>
+/// <summary>
+/// Liefert je Abschnitt einen Info-Kopf-Frame wie LAME und zwei MP3-Frames mit <paramref name="fill"/> als Kennung (mit
+/// <see cref="FillFromText"/> das erste Zeichen des Abschnitts); ab <see cref="FailFromCall"/> eine Ausnahme.
+/// </summary>
 public sealed class FakeSynthesizer(byte fill, double credits) : ISpeechSynthesizer
 {
     public List<IReadOnlyList<DialogueTurn>> Chunks { get; } = [];
@@ -17,6 +20,9 @@ public sealed class FakeSynthesizer(byte fill, double credits) : ISpeechSynthesi
     public int? CancelOnCall { get; set; }
 
     public CancellationTokenSource? Cancellation { get; set; }
+
+    /// <summary>Kennung der Frames ist das erste Zeichen des Abschnitts, damit sich Abschnitte in der Folge wiederfinden lassen.</summary>
+    public bool FillFromText { get; set; }
 
     public Task<SpeechChunkResult> SynthesizeAsync(IReadOnlyList<DialogueTurn> chunk, long? runId = null, CancellationToken cancellationToken = default)
     {
@@ -32,6 +38,7 @@ public sealed class FakeSynthesizer(byte fill, double credits) : ISpeechSynthesi
             throw Failure;
         }
 
-        return Task.FromResult(new SpeechChunkResult(Mp3Fixture.Frames(2, fill), credits));
+        var mark = FillFromText ? (byte)chunk[0].Text[0] : fill;
+        return Task.FromResult(new SpeechChunkResult([.. Mp3Fixture.HeaderFrame(), .. Mp3Fixture.Frames(2, mark)], credits));
     }
 }

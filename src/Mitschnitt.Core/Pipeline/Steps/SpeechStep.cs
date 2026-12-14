@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Mitschnitt.Core.Episodes;
 using Mitschnitt.Core.Settings;
@@ -35,6 +37,9 @@ public sealed class SpeechStep : IRunStep
 
     /// <summary>Hinweis, wenn ElevenLabs unterwegs scheitert und die Folge mit der Ersatzstimme vertont wird.</summary>
     public const string FallbackNote = "Die Folge wurde mit der Ersatzstimme (Windows) vertont.";
+
+    /// <summary>Hinweis, wenn ein gemerkter Abschnitt nicht mehr zum Text passt und neu vertont wird.</summary>
+    public const string RevoicedNoteFormat = "Abschnitt {0} der Vertonung neu angefordert: Skript, Aussprache oder Stimme haben sich seit dem letzten Versuch geändert.";
 
     /// <summary>Hinweis, wenn keine Stimme verfügbar ist.</summary>
     public const string NoVoiceNote = "Keine Stimme verfügbar – die Folge hat keine Audio, das Skript steht als Text in der App.";
@@ -124,7 +129,7 @@ public sealed class SpeechStep : IRunStep
 
         if (MediaUrl.FullPath(_mediaFolder, episode.AudioFile) is { } existing && File.Exists(existing))
         {
-            return StepResult.Done(Output(episode.AudioVoice, episode.AudioFile, episode.DurationSeconds ?? 0, 0));
+            return StepResult.Done(Output(episode.AudioVoice, episode.AudioFile, episode.DurationSeconds ?? 0, 0, []));
         }
 
         var turns = Turns(episode.Script);
@@ -145,15 +150,16 @@ public sealed class SpeechStep : IRunStep
         var voice = fallback is null ? ReadVoice(choice.Output) : ReadVoice(fallback);
 
         byte[]? mp3 = null;
+        var parts = new List<(int Chars, double Seconds)>();
         if (voice is AudioVoice chosen)
         {
-            mp3 = await SynthesizeAsync(context, chosen, settings.Speech, lexicon, chunks, workFolder, cancellationToken).ConfigureAwait(false);
+            mp3 = await SynthesizeAsync(context, chosen, settings.Speech, lexicon, chunks, workFolder, parts, cancellationToken).ConfigureAwait(false);
             if (mp3 is null && chosen == AudioVoice.Elevenlabs)
             {
                 voice = await FallBackAsync(context, cancellationToken).ConfigureAwait(false);
                 mp3 = voice is null
                     ? null
-                    : await SynthesizeAsync(context, AudioVoice.Windows, settings.Speech, lexicon, chunks, workFolder, cancellationToken).ConfigureAwait(false);
+                    : await SynthesizeAsync(context, AudioVoice.Windows, settings.Speech, lexicon, chunks, workFolder, parts, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -162,7 +168,7 @@ public sealed class SpeechStep : IRunStep
             context.AddNote(NoVoiceNote);
             _episodes.SetAudio(episode.Id, null, null, null);
             DeleteWorkFolder(workFolder);
-            return StepResult.Done(Output(null, null, 0, chunks.Count));
+            return StepResult.Done(Output(null, null, 0, chunks.Count, []));
         }
 
         var relative = $"{MediaSubfolder}/{episode.Id.ToString(CultureInfo.InvariantCulture)}.mp3";
@@ -172,7 +178,37 @@ public sealed class SpeechStep : IRunStep
         var seconds = Mp3Duration.Seconds(mp3);
         _episodes.SetAudio(episode.Id, relative, voice, seconds);
         DeleteWorkFolder(workFolder);
-        return StepResult.Done(Output(voice, relative, seconds, chunks.Count));
+        return StepResult.Done(Output(voice, relative, seconds, chunks.Count, parts));
+    }
+
+    /// <summary>
+    /// Prüfsumme eines Abschnitts über Stimme, Stimmen-IDs, Sprechweise und den gesendeten Text (nach Aussprache-Liste).
+    /// Ein gemerkter Abschnitt wird nur wiederverwendet, wenn sie passt (Issue #6).
+    /// </summary>
+    public static string ChunkHash(AudioVoice voice, SpeechSettings speech, IReadOnlyList<DialogueTurn> chunk, PronunciationLexicon lexicon)
+    {
+        ArgumentNullException.ThrowIfNull(speech);
+        ArgumentNullException.ThrowIfNull(chunk);
+        ArgumentNullException.ThrowIfNull(lexicon);
+        var builder = new StringBuilder()
+            .Append(VoiceName(voice)).Append('\n')
+            .Append(DbValue.FromEnum(speech.Style)).Append('\n')
+            .Append(voice == AudioVoice.Elevenlabs ? speech.VoiceA : speech.WindowsVoiceA).Append('\n')
+            .Append(voice == AudioVoice.Elevenlabs ? speech.VoiceB : speech.WindowsVoiceB).Append('\n');
+        foreach (var turn in chunk)
+        {
+            builder.Append(turn.Speaker).Append('\t').Append(lexicon.Apply(turn.Text)).Append('\n');
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())))[..16];
+    }
+
+    /// <summary>Zeichen (wie gesendet) eines Abschnitts.</summary>
+    public static int ChunkChars(IReadOnlyList<DialogueTurn> chunk, PronunciationLexicon lexicon)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
+        ArgumentNullException.ThrowIfNull(lexicon);
+        return chunk.Sum(t => lexicon.Apply(t.Text).Length);
     }
 
     private AudioVoice? Choose(RunStepContext context, AppSettings settings, PronunciationLexicon lexicon, IReadOnlyList<IReadOnlyList<DialogueTurn>> chunks)
@@ -237,8 +273,10 @@ public sealed class SpeechStep : IRunStep
         PronunciationLexicon lexicon,
         IReadOnlyList<IReadOnlyList<DialogueTurn>> chunks,
         string workFolder,
+        List<(int Chars, double Seconds)> stats,
         CancellationToken cancellationToken)
     {
+        stats.Clear();
         ISpeechSynthesizer synthesizer;
         try
         {
@@ -257,11 +295,14 @@ public sealed class SpeechStep : IRunStep
             context.ReportItem(index + 1, chunks.Count);
             var chunk = chunks[index];
             var number = index + 1;
+            var chars = ChunkChars(chunk, lexicon);
             if (!useCheckpoints)
             {
                 try
                 {
-                    parts.Add((await synthesizer.SynthesizeAsync(chunk, context.RunId, cancellationToken).ConfigureAwait(false)).Mp3);
+                    var audio = (await synthesizer.SynthesizeAsync(chunk, context.RunId, cancellationToken).ConfigureAwait(false)).Mp3;
+                    parts.Add(audio);
+                    stats.Add((chars, Seconds(audio)));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
@@ -272,22 +313,37 @@ public sealed class SpeechStep : IRunStep
                 continue;
             }
 
+            var hash = ChunkHash(voice, speech, chunk, lexicon);
+            var changed = false;
             var result = await context.RunItemAsync($"chunk:{number.ToString(CultureInfo.InvariantCulture)}", async token =>
             {
                 try
                 {
+                    if (changed)
+                    {
+                        context.AddNote(string.Format(CultureInfo.InvariantCulture, RevoicedNoteFormat, number));
+                    }
+
                     var audio = await synthesizer.SynthesizeAsync(chunk, context.RunId, token).ConfigureAwait(false);
                     Directory.CreateDirectory(workFolder);
                     var file = $"chunk-{number.ToString(CultureInfo.InvariantCulture)}.mp3";
                     await File.WriteAllBytesAsync(Path.Combine(workFolder, file), audio.Mp3, token).ConfigureAwait(false);
-                    return StepResult.Done(JsonSerializer.Serialize(new { file, voice = VoiceName(voice), credits = audio.Credits }));
+                    return StepResult.Done(JsonSerializer.Serialize(new
+                    {
+                        file, voice = VoiceName(voice), credits = audio.Credits, hash, chars, seconds = Seconds(audio.Mp3),
+                    }));
                 }
                 catch (Exception ex) when (ex is not (RunPauseException or RunBlockedException)
                                            && (ex is not OperationCanceledException || !token.IsCancellationRequested))
                 {
                     return StepResult.Failed(Describe(voice, ex));
                 }
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken, output =>
+            {
+                // Checkpoints ohne Prüfsumme (ältere Version) gelten als passend, damit nichts doppelt bezahlt wird.
+                changed = ReadString(output, "hash") is { } stored && stored != hash;
+                return !changed;
+            }).ConfigureAwait(false);
 
             if (result.Kind == StepResultKind.Failed)
             {
@@ -302,7 +358,9 @@ public sealed class SpeechStep : IRunStep
                 return null;
             }
 
-            parts.Add(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
+            var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            parts.Add(bytes);
+            stats.Add((chars, Seconds(bytes)));
         }
 
         return Mp3Concatenator.Concatenate(parts.Where(p => p.Length > 0));
@@ -340,14 +398,21 @@ public sealed class SpeechStep : IRunStep
             : null;
     }
 
-    private static string ReadFile(string? output)
+    private static string ReadFile(string? output) => ReadString(output, "file") is { } file ? Path.GetFileName(file) : "";
+
+    private static string? ReadString(string? output, string name)
     {
         using var document = JsonDocument.Parse(output ?? "{}");
-        return document.RootElement.TryGetProperty("file", out var f) && f.ValueKind == JsonValueKind.String ? Path.GetFileName(f.GetString()!) : "";
+        return document.RootElement.ValueKind == JsonValueKind.Object
+               && document.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
     }
 
-    private static string Output(AudioVoice? voice, string? file, int seconds, int chunks) =>
-        JsonSerializer.Serialize(new { voice = VoiceName(voice), file, seconds, chunks });
+    private static double Seconds(byte[] mp3) => Math.Round(Mp3Duration.Exact(mp3), 1);
+
+    private static string Output(AudioVoice? voice, string? file, int seconds, int chunks, IReadOnlyList<(int Chars, double Seconds)> parts) =>
+        JsonSerializer.Serialize(new { voice = VoiceName(voice), file, seconds, chunks, parts = parts.Select(p => new { chars = p.Chars, seconds = p.Seconds }) });
 
     private static string Text(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
