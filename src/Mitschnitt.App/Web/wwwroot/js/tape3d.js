@@ -38,8 +38,146 @@ const MAT = {
   tape: solid({ roughness: 0.36, metalness: 0.2 }),
 };
 const LEADER = solid({ vertexColors: false, color: linear(ORANGE), roughness: 0.5 });   // Vorspannband
-/* Klare Scheibe: lässt alles durch und legt nur ihre Spiegelung darüber (ohne Wandlung nach sRGB, sonst läge ein Schleier auf dem Bild). */
-const GLASS = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+/* ───────── Gebrauchsspuren (Material-Ansicht): zur Laufzeit gezeichnet, immer gleich, ohne Bilddateien ───────── */
+
+/** Zufall mit festem Anfang, damit Spuren bei jedem Start gleich aussehen. */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const seedOf = (text) => { let h = 2166136261; for (const ch of String(text ?? "")) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
+/** Fingerabdruck: Bögen um einen Wirbel, nach außen blasser; size ist die halbe Länge in Pixeln. */
+function fingerprint(ctx, r, x, y, size, alpha, ink = "255,255,255") {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(r() * TAU);
+  ctx.scale(0.72, 1);
+  ctx.strokeStyle = "rgb(" + ink + ")";
+  ctx.lineWidth = size / 12;
+  for (let i = 1; i <= 9; i++) {
+    const f = i / 9;
+    ctx.globalAlpha = alpha * (1 - (i / 10) ** 3) * (0.55 + 0.45 * r());
+    ctx.beginPath();
+    ctx.ellipse(0, f * size * 0.18, f * size, f * size * 1.15, 0, Math.PI * (0.04 + 0.12 * r()), Math.PI * (1.96 - 0.12 * r()));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+const WEAR_MM = 128, WEAR_PX = 1024;       // eine Kachel der Spuren deckt 128 mm und wiederholt sich nahtlos
+/**
+ * Spuren für Kunststoff und Metall als vier Bilder: rough (heller = matter: Wischer, Fingerabdrücke, Kratzer, Staub),
+ * bump (Korn des Kunststoffs, Kratzer als Rillen), soil (dieselben Spuren als schwacher heller Schleier, damit man sie auf
+ * dunklem Kunststoff auch ohne Spiegelung sieht) und grime (dieselben Spuren dunkel auf Weiß: Schmutz auf hellem Kunststoff).
+ */
+function wearMaps() {
+  const N = WEAR_PX, r = rng(20261214);
+  const sheet = (base, grain) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const ctx = c.getContext("2d"), img = ctx.createImageData(N, N), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = base + (r() - 0.5) * 2 * grain; d[i + 3] = 255; }
+    ctx.putImageData(img, 0, 0);
+    return ctx;
+  };
+  const rough = sheet(140, 9), bump = sheet(128, 15), soil = sheet(0, 0), grime = sheet(255, 0), DIRT = "84,66,46";
+  const around = (draw) => { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) draw(dx, dy); };   // über den Rand hinaus, damit die Kachel nahtlos ist
+  for (let i = 0; i < 14; i++) { // Wischer: matte Flecken
+    const x = r() * N, y = r() * N, size = 60 + r() * 160, alpha = 0.1 + r() * 0.16;
+    around((dx, dy) => {
+      for (const [ctx, k, ink] of [[rough, 1, "255,255,255"], [soil, 0.35, "255,255,255"], [grime, 0.75, DIRT]]) {
+        const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, size);
+        g.addColorStop(0, "rgba(" + ink + "," + alpha * k + ")"); g.addColorStop(1, "rgba(" + ink + ",0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(x + dx - size, y + dy - size, 2 * size, 2 * size);
+      }
+    });
+  }
+  for (let i = 0; i < 7; i++) { // Fingerabdrücke
+    const x = r() * N, y = r() * N, size = 48 + r() * 22, seed = Math.floor(r() * 1e9);
+    around((dx, dy) => { fingerprint(rough, rng(seed), x + dx, y + dy, size, 0.55); fingerprint(soil, rng(seed), x + dx, y + dy, size, 0.5); fingerprint(grime, rng(seed), x + dx, y + dy, size, 0.2, DIRT); });
+  }
+  for (let i = 0; i < 200; i++) { // Kratzer: viele Haarlinien, wenige lange
+    const long = i < 14, x = r() * N, y = r() * N, len = long ? 200 + r() * 420 : 12 + r() * 70, a = r() * TAU, bend = (r() - 0.5) * len * 0.25, alpha = long ? 0.55 : 0.2 + r() * 0.35;
+    const mx = x + Math.cos(a) * len / 2 - Math.sin(a) * bend, my = y + Math.sin(a) * len / 2 + Math.cos(a) * bend, ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+    around((dx, dy) => {
+      for (const [ctx, ink, k] of [[rough, "255,255,255", 1], [bump, "0,0,0", 1], [soil, "255,255,255", 0.6], [grime, DIRT, 0.7]]) {
+        ctx.strokeStyle = "rgba(" + ink + "," + alpha * k + ")";
+        ctx.lineWidth = long ? 1.2 : 0.8;
+        ctx.beginPath();
+        ctx.moveTo(x + dx, y + dy);
+        ctx.quadraticCurveTo(mx + dx, my + dy, ex + dx, ey + dy);
+        ctx.stroke();
+      }
+    });
+  }
+  for (let i = 0; i < 520; i++) { // Staub
+    const x = r() * N, y = r() * N, size = 1 + r() * 1.5, alpha = 0.2 + r() * 0.4;
+    for (const [ctx, k, ink] of [[rough, 1, "255,255,255"], [soil, 0.5, "255,255,255"], [grime, 0.7, DIRT]]) { ctx.fillStyle = "rgba(" + ink + "," + alpha * k + ")"; ctx.fillRect(x, y, size, size); }
+  }
+  return [rough, bump, soil, grime].map((ctx) => {
+    const texture = new THREE.CanvasTexture(ctx.canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 4;
+    return texture;
+  });
+}
+/** Legt die Spuren auf die Werkstoffe; erst beim ersten Einschalten der Material-Ansicht. */
+function weather() {
+  if (MAT.gloss.roughnessMap) return;
+  const [rough, bump, soil, grime] = wearMaps();
+  grime.colorSpace = THREE.SRGBColorSpace;
+  MAT.plastic.map = grime;                   // heller Kunststoff: Schmutz dunkelt ab
+  for (const [kind, groove, veil] of [["gloss", 0.9, 0.085], ["plastic", 0.75, 0.03], ["metal", 0.5, 0], ["tape", 0, 0]]) {
+    const m = MAT[kind];
+    m.roughnessMap = rough;
+    m.roughness /= 140 / 255;                // der Grund des Bilds lässt den Werkstoff so rau wie zuvor
+    if (groove) { m.bumpMap = bump; m.bumpScale = groove; }
+    if (veil) { m.emissive.set(0xffffff); m.emissiveMap = soil; m.emissiveIntensity = veil; }
+    m.needsUpdate = true;
+  }
+}
+/** Flächen-Koordinaten für die Spuren: je Dreieck von der Seite gesehen, auf die es am ehesten zeigt (1 Kachel = WEAR_MM). */
+function wearUv(pos) {
+  const uv = new Float32Array((pos.length / 3) * 2);
+  for (let i = 0; i < pos.length; i += 9) {
+    const ux = pos[i + 3] - pos[i], uy = pos[i + 4] - pos[i + 1], uz = pos[i + 5] - pos[i + 2], vx = pos[i + 6] - pos[i], vy = pos[i + 7] - pos[i + 1], vz = pos[i + 8] - pos[i + 2];
+    const nx = Math.abs(uy * vz - uz * vy), ny = Math.abs(uz * vx - ux * vz), nz = Math.abs(ux * vy - uy * vx);
+    const a = nz >= nx && nz >= ny ? [0, 1] : ny >= nx ? [0, 2] : [1, 2];
+    for (let k = 0; k < 3; k++) { uv[((i / 3) + k) * 2] = pos[i + k * 3 + a[0]] / WEAR_MM + 0.5; uv[((i / 3) + k) * 2 + 1] = pos[i + k * 3 + a[1]] / WEAR_MM + 0.5; }
+  }
+  return uv;
+}
+/** Spuren auf einer Scheibe: Fingerabdrücke, ein Wischer, feine Kratzer; hell auf Schwarz, die Scheibe legt sie als Schleier über das Bild. */
+function smears(ctx, w, h, r, prints, size) {
+  for (let i = 0; i < prints; i++) fingerprint(ctx, r, w * (0.12 + 0.76 * r()), h * (0.18 + 0.64 * r()), size * (0.85 + 0.3 * r()), 0.42);
+  const wipe = ctx.createLinearGradient(0, h * 0.2, w, h * 0.75);
+  wipe.addColorStop(0.25, "rgba(255,255,255,0)"); wipe.addColorStop(0.5, "rgba(255,255,255,.1)"); wipe.addColorStop(0.7, "rgba(255,255,255,0)");
+  ctx.fillStyle = wipe;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) {
+    const x = r() * w, y = r() * h, a = r() * TAU, len = 8 + r() * (i < 3 ? w * 0.4 : 30);
+    ctx.strokeStyle = "rgba(255,255,255," + (0.12 + r() * 0.3) + ")";
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
+  }
+}
+/* Klare Scheibe: lässt alles durch und legt nur ihre Spiegelung und ihre Spuren darüber (ohne Wandlung nach sRGB, sonst läge ein Schleier auf dem Bild). */
+const pane = (map, glow) => new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: glow, emissiveMap: map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+function doorGlass() {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 336;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, 512, 336);
+  smears(ctx, 512, 336, rng(7), 3, 46);
+  return pane(new THREE.CanvasTexture(c), 0.16);
+}
+const GLASS = doorGlass();
 /** Lichtreflex auf der Scheibe der Kassette: zwei schräge helle Streifen. */
 function streaks() {
   const c = document.createElement("canvas");
@@ -54,9 +192,11 @@ function streaks() {
     ctx.fillStyle = band;
     ctx.fillRect(x, 0, w, 96);
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  smears(ctx, 256, 96, rng(11), 2, 24);
   return new THREE.CanvasTexture(c);
 }
-const SHINE = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, envMapIntensity: 1.6, emissive: 0xffffff, emissiveIntensity: 0.13, emissiveMap: streaks(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+const SHINE = pane(streaks(), 0.15);
 /** Weicher Fleck unter dem Spieler: der Schatten, mit dem er auf dem Papier steht. */
 function contactShadow(width, depth) {
   const c = document.createElement("canvas");
@@ -268,6 +408,7 @@ class Kit {
       solidGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
       solidGeo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
       solidGeo.setAttribute("normal", new THREE.BufferAttribute(creased(pos), 3));
+      solidGeo.setAttribute("uv", new THREE.BufferAttribute(wearUv(pos), 2));
       g.userData.solid = litMesh(solidGeo, kinds.map((kind) => MAT[kind]));
       g.userData.solid.userData.mats = g.userData.solid.material;
       g.add(g.userData.fill, g.userData.solid);
@@ -329,6 +470,20 @@ function paintLabel(canvas, info) {
   shade.addColorStop(0, "rgba(255,255,255,.3)"); shade.addColorStop(0.45, "rgba(255,255,255,0)"); shade.addColorStop(1, "rgba(80,52,24,.2)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 640, 400);
+  const r = rng(seedOf(info.no) ^ 0x5bd1e995);
+  for (let i = 0; i < 1100; i++) { // Papierfasern
+    ctx.fillStyle = "rgba(" + (r() < 0.5 ? "96,70,38" : "255,255,255") + "," + (0.05 + r() * 0.09) + ")";
+    ctx.fillRect(36 + r() * 568, 20 + r() * 284, 0.5 + r() * 2.2, 0.45);
+  }
+  for (const [width, alpha] of [[16, 0.05], [7, 0.07], [2.5, 0.09]]) { // vergilbter Rand
+    ctx.strokeStyle = "rgba(128,88,36," + alpha + ")";
+    ctx.lineWidth = width;
+    ctx.strokeRect(36, 20, 568, 284);
+  }
+  { const x = 80 + r() * 480, y = 60 + r() * 200, size = 26 + r() * 40, stain = ctx.createRadialGradient(x, y, size * 0.5, x, y, size);   // ein Fleck mit dunklerem Rand
+    stain.addColorStop(0, "rgba(120,84,40,.035)"); stain.addColorStop(0.85, "rgba(120,84,40,.09)"); stain.addColorStop(1, "rgba(120,84,40,0)");
+    ctx.fillStyle = stain;
+    ctx.fillRect(x - size, y - size, 2 * size, 2 * size); }
   const say = (text, x, y, cap, align = "left", weight = 700) => { // cap: Höhe der Großbuchstaben
     ctx.font = weight + " " + cap / 0.69 + "px Archivo, sans-serif";
     if ("letterSpacing" in ctx) ctx.letterSpacing = cap * 0.07 + "px";
@@ -349,6 +504,13 @@ function paintLabel(canvas, info) {
   ctx.fillStyle = ORANGE;
   ctx.fillRect(503, 40, 10, 10);
   say(info.category, 519, 49.5, 8);
+  ctx.letterSpacing = "0px";
+  for (let i = 0; i < 9; i++) { // Schrammen: Der Druck ist stellenweise abgerieben
+    const x = 40 + r() * 560, y = 24 + r() * 276, a = r() * TAU, len = 14 + r() * 70;
+    ctx.strokeStyle = "rgba(246,238,220," + (0.35 + r() * 0.4) + ")";
+    ctx.lineWidth = 0.5 + r() * 0.9;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
+  }
 }
 
 function makeHub(lm) {
@@ -418,7 +580,8 @@ function makeCassette(lm = LM) {
   const face = litOnly(new THREE.Mesh(paper, encoded(new THREE.MeshStandardMaterial({ map: print, roughness: 0.92, metalness: 0, envMapIntensity: 0.62 }))));
   face.position.z = 6.36;
   face.receiveShadow = true;
-  group.add(k.build(), tag, pane, face);
+  const shell = k.build(), wearAt = shell.userData.solid.geometry.attributes.uv, wearBase = wearAt.array.slice();
+  group.add(shell, tag, pane, face);
 
   const reels = {};
   for (const side of ["L", "R"]) {
@@ -457,6 +620,9 @@ function makeCassette(lm = LM) {
       group.add(texts);
       relit();
       shown = info;
+      const r = rng(seedOf(info.no)), ox = r(), oy = r();   // jedes Band trägt seine Spuren an anderer Stelle
+      for (let i = 0; i < wearBase.length; i += 2) { wearAt.array[i] = wearBase[i] + ox; wearAt.array[i + 1] = wearBase[i + 1] + oy; }
+      wearAt.needsUpdate = true;
       paintLabel(art, info);
       print.needsUpdate = true;
     },
@@ -581,6 +747,7 @@ function makePlayer() {
   for (const s of [-1, 1]) dk.segs(circleSegs(s * 54.2, 3.8, 0.9, 0.02, 12));
   dk.text("MITSCHNITT", -52, 68.2, 3.6, { w: "mid", z: 0.02 });
   const door = dk.build(), pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(opening(new THREE.Shape()), 6), GLASS));
+  for (let i = 0, at = pane.geometry.attributes.position, uv = pane.geometry.attributes.uv; i < at.count; i++) uv.setXY(i, (at.getX(i) + 47.5) / 95, (at.getY(i) - 1.4) / 62.6);
   pane.position.z = -0.75;
   door.add(pane);
   door.position.set(0, DOOR_Y, 0);
@@ -1185,6 +1352,7 @@ export function createTape3d() {
     for (const lamp of LAMPS) lamp.visible = lit;
     for (const run of RELIT) run();
     if (!lit) return;
+    weather();
     for (const [gl, room] of rooms) {
       if (!envs.has(gl)) envs.set(gl, surroundings(gl));
       room.environment = envs.get(gl);
