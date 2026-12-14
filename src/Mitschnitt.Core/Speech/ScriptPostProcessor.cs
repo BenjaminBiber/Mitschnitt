@@ -17,6 +17,9 @@ public static partial class ScriptPostProcessor
     public static IReadOnlyList<string> AllowedTags { get; } =
         ["excited", "amused", "curious", "skeptical", "thoughtful", "surprised", "laughs", "sighs"];
 
+    /// <summary>Ab dieser Länge (normalisiert) gilt ein wiederholter Beitrag als Dublette; kurze wie „Genau.“ dürfen sich wiederholen.</summary>
+    public const int RepeatMinChars = 40;
+
     /// <summary>Letzter Beitrag jeder Folge.</summary>
     public static DialogueTurn ClosingSentence { get; } = new(DialogueSpeaker.B, "Die Links findest du in der App.");
 
@@ -137,6 +140,43 @@ public static partial class ScriptPostProcessor
     }
 
     /// <summary>
+    /// Entfernt wiederholte Beiträge (Issue #6): einen Dialogbeitrag, der einem früheren gleicht, und einen Eintrag des
+    /// Schlussblocks, der einem Dialogbeitrag oder früheren Eintrag gleicht. Verglichen wird ohne Regiehinweise,
+    /// Satzzeichen und Groß-/Kleinschreibung, erst ab <see cref="RepeatMinChars"/> Zeichen.
+    /// </summary>
+    public static (IReadOnlyList<DialogueTurn> Dialogue, IReadOnlyList<string> Closing, int Removed) RemoveRepeats(
+        IReadOnlyList<DialogueTurn> dialogue,
+        IReadOnlyList<string> closing)
+    {
+        ArgumentNullException.ThrowIfNull(dialogue);
+        ArgumentNullException.ThrowIfNull(closing);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var removed = 0;
+        bool Keep(string text)
+        {
+            var key = Normalize(text);
+            if (key.Length < RepeatMinChars || seen.Add(key))
+            {
+                return true;
+            }
+
+            removed++;
+            return false;
+        }
+
+        var keptDialogue = dialogue.Where(t => Keep(t.Text)).ToList();
+        var keptClosing = closing.Where(Keep).ToList();
+        return (keptDialogue, keptClosing, removed);
+    }
+
+    /// <summary>Zahl der Beiträge, die <see cref="RemoveRepeats"/> aus dem Entwurf entfernt.</summary>
+    public static int CountRepeats(ScriptDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        return RemoveRepeats(draft.Dialogue, draft.Closing).Removed;
+    }
+
+    /// <summary>
     /// Wendet die ganze Nachbearbeitung an. Der Schlussblock (Stimme A) zählt zum Budget und bleibt nur mit
     /// <paramref name="hasSuggestions"/>; der Dialog endet immer mit <see cref="ClosingSentence"/>.
     /// </summary>
@@ -151,6 +191,10 @@ public static partial class ScriptPostProcessor
         var closing = hasSuggestions
             ? draft.Closing.Select(StripTags).Where(t => t.Length > 0).ToList()
             : [];
+
+        var unique = RemoveRepeats(dialogue, closing);
+        dialogue = [.. unique.Dialogue];
+        closing = [.. unique.Closing];
 
         // Ein vom Modell selbst geschriebener Schlusssatz wird durch den festen ersetzt.
         while (dialogue.Count > 0 && IsClosingSentence(dialogue[^1]))
@@ -173,6 +217,12 @@ public static partial class ScriptPostProcessor
 
     private static bool IsClosingSentence(DialogueTurn turn) =>
         StripTags(turn.Text).TrimEnd('.', '!').Equals(ClosingSentence.Text.TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
+
+    private static string Normalize(string text)
+    {
+        var letters = StripTags(text).ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray();
+        return SpacePattern().Replace(new string(letters), " ").Trim();
+    }
 
     [GeneratedRegex(@"\[([^\]]*)\]")]
     private static partial Regex TagPattern();
