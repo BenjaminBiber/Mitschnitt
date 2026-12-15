@@ -6,7 +6,7 @@ import { buildRoute } from "../router.js";
 import { formatDate, formatDateTime, formatElapsed, formatNumber, formatUsd } from "../format.js";
 import { runStatusLabel, stepLabel } from "../run-status.js";
 import {
-  costByStep, costColumns, formatAmount, hasNextMonth, meterLevel, meterWidth, monthLabel, percentText, serviceLabel, shiftMonth,
+  costByStep, costColumns, formatAmount, hasNextMonth, kindLabel, kindRows, meterLevel, meterWidth, monthLabel, percentText, serviceLabel, shiftMonth,
 } from "../usage-format.js";
 
 const monthOf = (route) => route.params[0] ?? null;
@@ -86,25 +86,40 @@ function claudeBlock(claude) {
       kpi({ label: "Tokens ein / aus", value: `${formatNumber(claude.inputTokens)} / ${formatNumber(claude.outputTokens)}`, sub: "Eingabe / Ausgabe" }),
       kpi({ label: "Websuchen", value: formatNumber(claude.webSearches), sub: perRun(`${formatNumber(claude.webSearches / Math.max(1, runs), { decimals: 1 })} je Lauf`) }),
       kpi({ label: "Dauer", value: formatElapsed(claude.durationMs), sub: perRun(`${formatElapsed(claude.durationMs / Math.max(1, runs))} je Lauf`) })),
+    kindTable(kindRows(claude.byKind), claude),
     columns.length > 0 && steps.length > 0 ? el("div", { class: "charts" }, columnChart(columns), stepChart(steps)) : null);
+}
+
+/** Podcast und Überblick getrennt, darunter beide zusammen. */
+function kindTable(rows, claude) {
+  if (rows.length === 0) return null;
+  const cells = (row) => [formatNumber(row.calls), `${formatNumber(row.inputTokens)} / ${formatNumber(row.outputTokens)}`, formatNumber(row.webSearches), costText(row.reportedCostUsd)];
+  return el("table", { class: "table", "data-section": "by-kind" },
+    el("thead", {}, el("tr", {}, ["Laufart", "Läufe", "Aufrufe", "Tokens ein/aus", "Websuchen", "Kosten", "Kosten je Lauf"].map((name) => el("th", {}, name)))),
+    el("tbody", {}, rows.map((row) => el("tr", {},
+      [row.label, row.runs > 0 ? formatNumber(row.runs) : "–", ...cells(row), costText(row.costPerRun)].map((text) => el("td", {}, text))))),
+    el("tfoot", {}, el("tr", {},
+      ["Zusammen", formatNumber(rows.reduce((sum, row) => sum + row.runs, 0)), ...cells(claude), ""].map((text) => el("th", {}, text)))));
 }
 
 /** Kosten je Lauf als Säulen, ältester links. Abgebrochene Läufe sind schraffiert, Flauten nur umrandet. */
 function columnChart(columns) {
   const kinds = new Set(columns.map((column) => column.kind));
   const legend = (kind, label) => (kinds.has(kind) ? el("span", {}, el("i", { class: kind === "ok" ? null : `is-${kind}` }), label) : null);
+  const dense = columns.length > 14;
+  const minor = (column) => (column.runKind === "PODCAST" ? "" : " col--minor");
   return el("figure", { class: "chart" },
     el("figcaption", { class: "chart__head" }, el("span", { class: "label" }, "Kosten je Lauf"), el("span", { class: "muted" }, "in US-Dollar, vom Claude-Prozess gemeldet")),
-    el("div", { class: "cols", role: "list" }, columns.map((column, i) => {
-      const title = [column.runId === null ? "Außerhalb eines Laufs" : `Lauf ${column.runId}`, column.status ? runStatusLabel(column.status) : null,
+    el("div", { class: `cols${dense ? " cols--dense" : ""}`, role: "list" }, columns.map((column, i) => {
+      const title = [column.runId === null ? "Außerhalb eines Laufs" : `Lauf ${column.runId} (${kindLabel(column.runKind)})`, column.status ? runStatusLabel(column.status) : null,
         column.startedAt ? formatDateTime(column.startedAt) : null, formatUsd(column.cost), `${formatNumber(column.calls)} Aufrufe`].filter(Boolean).join(" · ");
-      const attributes = { class: `col${column.kind === "ok" ? "" : ` col--${column.kind}`}`, role: "listitem", title };
+      const attributes = { class: `col${column.kind === "ok" ? "" : ` col--${column.kind}`}${minor(column)}`, role: "listitem", title };
       const content = [el("span", { class: "col__val" }, formatNumber(column.cost, { decimals: 2 })), el("span", { class: "col__bar" })];
       const node = column.runId === null ? el("span", attributes, content) : el("a", { ...attributes, href: buildRoute("overview", "run", column.runId) }, content);
       return cssVars(node, { "--v": column.share.toFixed(4), "--i": i });
     })),
-    el("div", { class: "cols-x", "aria-hidden": "true" }, columns.map((column) =>
-      el("span", {}, el("b", {}, column.runId === null ? "–" : String(column.runId)), column.startedAt ? formatDate(column.startedAt).replace(/^\D+/, "").slice(0, 6) : ""))),
+    el("div", { class: `cols-x${dense ? " cols-x--dense" : ""}`, "aria-hidden": "true" }, columns.map((column) =>
+      el("span", { class: minor(column).trim() || null }, el("b", {}, column.runId === null ? "–" : String(column.runId)), el("small", {}, column.startedAt ? formatDate(column.startedAt).replace(/^\D+/, "").slice(0, 6) : "")))),
     el("p", { class: "legend" }, legend("ok", "abgeschlossen"), legend("failed", "abgebrochen"), legend("nothing", "Flaute")));
 }
 
@@ -124,7 +139,7 @@ function runFold(run) {
   const statusKind = run.status === "FAILED" || run.status === "BLOCKED" ? "warn" : "muted";
   return el("details", { class: "run-fold" },
     el("summary", {},
-      el("span", { class: "run-fold__id" }, outside ? "Außerhalb eines Laufs" : `Lauf ${run.runId}`),
+      el("span", { class: "run-fold__id" }, outside ? "Außerhalb eines Laufs" : `Lauf ${run.runId} · ${kindLabel(run.kind)}`),
       run.status ? badge({ label: runStatusLabel(run.status), kind: statusKind }) : el("span", { class: "run-fold__gap" }),
       el("span", { class: "run-fold__when" }, run.startedAt ? formatDateTime(run.startedAt) : ""),
       el("span", { class: "run-fold__num" }, `${formatNumber(run.calls)} Aufrufe`),

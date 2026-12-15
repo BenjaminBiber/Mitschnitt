@@ -180,8 +180,8 @@ function claudeStep(state, ctx, wizard) {
 
 function interestsStep(state, ctx, wizard, data) {
   return { title: "Themen auswählen", content: [
-    el("p", {}, `Wähle mindestens ${data.minInterests} Themen, über die du hören möchtest. Eigene Themen legst du als Freitext an.`),
-    interestsView.render(state, ctx),
+    el("p", {}, `Wähle mindestens ${data.minInterests} Themen, über die du hören möchtest. Jeder Kanal mit mindestens einem gewählten Thema wird eingeschaltet; eigene Kanäle und Themen legst du als Freitext an.`),
+    interestsView.render(state, ctx, { setup: true }),
   ] };
 }
 

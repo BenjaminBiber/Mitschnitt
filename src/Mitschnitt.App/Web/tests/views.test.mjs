@@ -514,9 +514,9 @@ test("Quellen als Kacheln je Typ mit Abruf, Fehler, Abrufweg; Schalten, Löschen
 test("Quellen: Vorschläge für meine Themen im Dialog anhaken und übernehmen", async () => {
   const calls = [];
   const items = [
-    { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", area: "ki", tiles: ["Lokale Modelle"], access: "free", reason: "lokal", checked: true, isShowcaseSource: false, exists: false },
-    { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", area: "ki", tiles: ["Lokale Modelle"], access: "paid", reason: "teuer", checked: false, isShowcaseSource: false, exists: false },
-    { type: "HN_STORIES", value: "100", label: "Hacker News", area: "ki", tiles: [], access: "free", reason: "allgemein", checked: true, isShowcaseSource: false, exists: true },
+    { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", channelIds: [1], tiles: ["Lokale Modelle"], access: "free", reason: "lokal", checked: true, isShowcaseSource: false, exists: false },
+    { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", channelIds: [1], tiles: ["Lokale Modelle"], access: "paid", reason: "teuer", checked: false, isShowcaseSource: false, exists: false },
+    { type: "HN_STORIES", value: "100", label: "Hacker News", channelIds: [1], tiles: [], access: "free", reason: "allgemein", checked: true, isShowcaseSource: false, exists: true },
   ];
   const c = {
     actions: {
@@ -538,8 +538,8 @@ test("Quellen: Vorschläge für meine Themen im Dialog anhaken und übernehmen",
   assert.match(dialogHost.textContent, /2 angehakt/);
   await submitDialog();
   assert.deepEqual(calls, [{ items: [
-    { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", isShowcaseSource: false },
-    { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", isShowcaseSource: false },
+    { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", isShowcaseSource: false, channelIds: [1] },
+    { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", isShowcaseSource: false, channelIds: [1] },
   ] }]);
   dismissDialog();
 });
@@ -640,9 +640,9 @@ test("Quellen: Sperrliste ansehen, hinzufügen, aufheben; gesperrte Kachel und Q
 test("Quellen: Vorschläge von Claude – Thema, Prüfstatus, nur Angehaktes übernehmen", async () => {
   const calls = [];
   const found = [
-    { type: "FEED", value: "https://milch.example/feed", label: "Milch-Blog", area: "", tiles: [], access: "free", reason: "Fachblog", checked: true,
+    { type: "FEED", value: "https://milch.example/feed", label: "Milch-Blog", channelIds: [], tiles: [], access: "free", reason: "Fachblog", checked: true,
       isShowcaseSource: false, exists: false, probe: { ok: true, message: "Feed lesbar, 3 Einträge." } },
-    { type: "PAGE_WATCH", value: "https://kaputt.example/", label: "Kaputt", area: "", tiles: [], access: "free", reason: "weg", checked: false,
+    { type: "PAGE_WATCH", value: "https://kaputt.example/", label: "Kaputt", channelIds: [], tiles: [], access: "free", reason: "weg", checked: false,
       isShowcaseSource: false, exists: false, probe: { ok: false, message: "Adresse nicht gefunden (404)." } },
   ];
   let fail = true;
@@ -676,7 +676,7 @@ test("Quellen: Vorschläge von Claude – Thema, Prüfstatus, nur Angehaktes üb
   assert.match(dialogHost.querySelector("button[type=submit]").textContent, /Auswahl übernehmen/);
   assert.equal(dialogHost.open, true);
   await submitDialog();
-  assert.deepEqual(calls[2], ["adopt", { items: [{ type: "FEED", value: "https://milch.example/feed", label: "Milch-Blog", isShowcaseSource: false }] }]);
+  assert.deepEqual(calls[2], ["adopt", { items: [{ type: "FEED", value: "https://milch.example/feed", label: "Milch-Blog", isShowcaseSource: false, channelIds: [] }] }]);
   dismissDialog();
 });
 
@@ -684,8 +684,8 @@ test("Themen: eigenes Thema öffnet die Vorschläge von Claude mit dem Thema", a
   const { ctx: c } = interestCtx();
   const calls = [];
   c.actions.suggestWithClaude = async (input) => { calls.push(input); return []; };
-  const items = [{ id: 7, name: "Kartoffelroder", description: null, predefined: false, selected: true, weight: 1, area: null }];
-  const node = interestsView.render(interestState({ interests: ready({ items }) }), c);
+  const items = [{ id: 7, name: "Kartoffelroder", description: null, predefined: false, selected: true, weight: 1, channelId: 1 }];
+  const node = interestsView.render(interestState({ interests: ready({ items, channels }) }), c);
   node.querySelectorAll("button").find((b) => "data-interest-claude" in b.attributes).click();
   assert.match(dialogHost.textContent, /Thema: „Kartoffelroder“/);
   assert.equal(dialogHost.querySelector("textarea"), null);
@@ -762,10 +762,12 @@ test("Projekte: Karte mit Steckbrief und Fußleiste, Notizen und Hinzufügen im 
 });
 
 const interestItems = [
-  { id: 1, name: "MCP-Server", description: "Model Context Protocol", predefined: true, selected: true, weight: 1.15 },
-  { id: 2, name: "Neue Modelle", description: null, predefined: true, selected: false, weight: 1 },
-  { id: 3, name: "Barrierefreiheit", description: "Screenreader", predefined: false, selected: false, weight: 0.5 },
+  { id: 1, name: "MCP-Server", description: "Model Context Protocol", predefined: true, selected: true, weight: 1.15, channelId: 1 },
+  { id: 2, name: "Neue Modelle", description: null, predefined: true, selected: false, weight: 1, channelId: 1 },
+  { id: 3, name: "Barrierefreiheit", description: "Screenreader", predefined: false, selected: false, weight: 0.5, channelId: 1 },
 ];
+const channel = (extra) => ({ perspective: null, priority: "NORMAL", active: true, unsupplied: false, searchEnabled: false, suggestTotal: 0, suggestMissing: 0, ...extra });
+const channels = [channel({ id: 1, name: "KI", perspective: "Modelle und Agenten" })];
 const interestCtx = () => {
   const calls = [];
   const record = (name) => (...args) => { calls.push([name, ...args]); };
@@ -777,7 +779,7 @@ const interestCtx = () => {
   };
   return { calls, result, ctx: { actions } };
 };
-const interestState = (extra = {}) => ({ route: { tab: "interests", params: [] }, interests: ready({ items: interestItems }), ...extra });
+const interestState = (extra = {}) => ({ route: { tab: "interests", params: [] }, interests: ready({ items: interestItems, channels }), ...extra });
 
 test("Themen: Kacheln mit Zustand, Gewicht und Umschalten", () => {
   const { calls, ctx: c } = interestCtx();
@@ -792,49 +794,94 @@ test("Themen: Kacheln mit Zustand, Gewicht und Umschalten", () => {
   assert.deepEqual(calls, [["toggle", 2, true], ["toggle", 1, false]]);
 });
 
-test("Themen: Bereiche mit Kacheln, Quellenvorschlägen und Bereichswahl im Dialog", async () => {
+test("Themen: Kanäle mit Kacheln, Quellenvorschlägen, Wichtigkeit und Kennzeichen", async () => {
   const { calls, ctx: c } = interestCtx();
-  c.actions.adoptAreaSuggestions = (area) => calls.push(["suggest", area.key]);
-  const areas = [
-    { key: "ki", name: "KI", description: "Modelle und Agenten", suggestTotal: 21, suggestMissing: 0 },
-    { key: "agrar", name: "Landwirtschaft", description: "Hof und Feld", priority: "HIGH", suggestTotal: 6, suggestMissing: 6 },
+  const call = (name) => (item, value) => calls.push([name, item.id, value]);
+  Object.assign(c.actions, {
+    adoptChannelSuggestions: call("suggest"), setChannelPriority: call("priority"), setChannelActive: call("active"), deleteChannel: call("delete"),
+  });
+  const list = [
+    channel({ id: 1, name: "KI", perspective: "Modelle und Agenten", suggestTotal: 21, suggestMissing: 0 }),
+    channel({ id: 2, name: "Hof", priority: "HIGH", active: false, unsupplied: true, suggestTotal: 6, suggestMissing: 6 }),
   ];
-  c.actions.setAreaPriority = (area, priority) => calls.push(["priority", area.key, priority]);
   const items = [
-    { ...interestItems[0], area: "ki" }, { ...interestItems[1], area: "ki" },
-    { id: 4, name: "Landtechnik", description: "Traktoren", predefined: true, selected: true, weight: 1, area: "agrar" },
-    { ...interestItems[2], area: "agrar" },
+    interestItems[0], interestItems[1],
+    { id: 4, name: "Landtechnik", description: "Traktoren", predefined: true, selected: true, weight: 1, channelId: 2 },
+    { ...interestItems[2], channelId: 2 },
   ];
-  const node = interestsView.render(interestState({ interests: ready({ items, areas }) }), c);
-  const sections = node.querySelectorAll("section").filter((s) => "data-area" in s.attributes);
-  assert.deepEqual(sections.map((s) => s.attributes["data-area"]), ["ki", "agrar"]);
-  assert.match(sections[0].textContent, /KI · 1 von 2/);
-  assert.match(sections[1].textContent, /Landwirtschaft · 1 von 1/);
-  assert.match(sections[1].textContent, /Hof und Feld/);
-  assert.equal(sections[0].querySelectorAll("button[role=switch]").length, 2);
-  const [kiPack, agrarPack] = node.querySelectorAll("button").filter((b) => "data-area-suggest" in b.attributes);
-  assert.match(kiPack.textContent, /Vorschläge übernommen/);
-  assert.ok("disabled" in kiPack.attributes);
-  assert.ok(!("disabled" in agrarPack.attributes));
-  assert.match(agrarPack.textContent, /Alle Vorschläge für meine Themen übernehmen \(6\)/);
-  agrarPack.click();
-  assert.deepEqual(calls, [["suggest", "agrar"]]);
+  const node = interestsView.render(interestState({ interests: ready({ items, channels: list }) }), c);
+  const sections = node.querySelectorAll("section").filter((s) => "data-channel" in s.attributes);
+  assert.equal(sections.length, 2);
+  assert.match(sections[0].textContent, /KI · 1 von 2.*Modelle und Agenten/);
+  assert.doesNotMatch(sections[0].textContent, /Pausiert|Unversorgt/);
+  assert.match(sections[1].textContent, /Hof · 1 von 2PausiertUnversorgt.*Ohne Blickwinkel/);
+  assert.match(sections[1].textContent, /Suchauftrag/);
+  const by = (section, name) => section.querySelectorAll("button").find((b) => name in b.attributes);
+  assert.match(by(sections[0], "data-channel-suggest").textContent, /Vorschläge übernommen/);
+  assert.ok("disabled" in by(sections[0], "data-channel-suggest").attributes);
+  by(sections[1], "data-channel-suggest").click();
+  by(sections[0], "data-channel-active").click();
+  by(sections[1], "data-channel-active").click();
+  by(sections[1], "data-channel-delete").click();
+  assert.deepEqual(calls, [["suggest", 2, undefined], ["active", 1, false], ["active", 2, true], ["delete", 2, undefined]]);
   const pressed = (s) => s.querySelectorAll("button").filter((b) => b.attributes["aria-pressed"] === "true").map((b) => b.textContent);
-  assert.deepEqual(pressed(sections[0]), ["Normal"]);
   assert.deepEqual(pressed(sections[1]), ["Wichtig"]);
   sections[0].querySelectorAll("button").find((b) => b.attributes["data-value"] === "LOW").click();
-  assert.deepEqual(calls.at(-1), ["priority", "ki", "LOW"]);
-  assert.match(node.querySelector("li").textContent, /Landwirtschaft/);
+  assert.deepEqual(calls.at(-1), ["priority", 1, "LOW"]);
 
-  node.querySelector("button[data-action=interest-add]").click();
+  by(sections[1], "data-interest-add").click();
   const select = dialogHost.querySelector("select");
-  assert.deepEqual(select.querySelectorAll("option").map((o) => o.textContent), ["Ohne Bereich", "KI", "Landwirtschaft"]);
+  assert.deepEqual(select.querySelectorAll("option").map((o) => [o.textContent, "selected" in o.attributes]), [["KI", false], ["Hof", true]]);
   dialogHost.querySelector("input").value = "Kartoffelroder";
-  select.value = "agrar";
   dialogHost.querySelector("textarea").value = "";
   await submitDialog();
-  assert.deepEqual(calls.at(-1), ["save", { id: null, name: "Kartoffelroder", description: "", area: "agrar" }]);
+  assert.deepEqual(calls.at(-1), ["save", { id: null, channelId: 2, name: "Kartoffelroder", description: "" }]);
   dismissDialog();
+});
+
+test("Themen: Kanal anlegen aus Vorlage oder frei, bearbeiten mit Schwellen", async () => {
+  const { calls, ctx: c } = interestCtx();
+  Object.assign(c.actions, {
+    fetchChannelTemplates: async () => [{ key: "agrar", name: "Landwirtschaft", exists: false }, { key: "ki", name: "KI", exists: true }],
+    addChannel: async (input) => { calls.push(["add", input]); return null; },
+    saveChannel: async (input) => { calls.push(["update", input]); return "Es gibt schon einen Kanal „Hof“."; },
+  });
+  const node = interestsView.render(interestState(), c);
+  node.querySelector("button[data-action=channel-add]").click();
+  await Promise.resolve();
+  await Promise.resolve();
+  const select = dialogHost.querySelector("select");
+  assert.deepEqual(select.querySelectorAll("option").map((o) => o.textContent), ["Ohne Vorlage", "Landwirtschaft", "KI (schon angelegt)"]);
+  await submitDialog();
+  assert.match(dialogError().textContent, /Bitte einen Namen/);
+  select.value = "agrar";
+  await submitDialog();
+  assert.deepEqual(calls, [["add", { name: "", perspective: null, templateKey: "agrar" }]]);
+  dismissDialog();
+
+  node.querySelectorAll("button").find((b) => "data-channel-edit" in b.attributes).click();
+  await Promise.resolve();
+  const [name, minScore, days, , briefs, search] = dialogHost.querySelectorAll("input");
+  name.value = "Hof";
+  minScore.value = "70";
+  days.value = "";
+  briefs.value = "0";
+  dialogHost.querySelector("textarea").value = " Praxis ";
+  search.listeners.change[0]({ target: { checked: true } });
+  await submitDialog();
+  assert.deepEqual(calls.at(-1), ["update", {
+    id: 1, name: "Hof", perspective: "Praxis", searchEnabled: true, minScore: 70, freshnessDays: null, maxOverviewItems: null, maxBriefs: 0,
+  }]);
+  assert.match(dialogError().textContent, /schon einen Kanal/);
+  dismissDialog();
+});
+
+test("Themen: in der Ersteinrichtung fehlen Verwaltung und Kennzeichen", () => {
+  const { ctx: c } = interestCtx();
+  const paused = [channel({ id: 1, name: "KI", active: false, unsupplied: true })];
+  const node = interestsView.render(interestState({ interests: ready({ items: interestItems, channels: paused }) }), c, { setup: true });
+  assert.doesNotMatch(node.textContent, /Pausiert|Unversorgt|Fortsetzen/);
+  assert.ok(node.querySelector("button[data-action=channel-add]"));
 });
 
 test("Themen: eigene Themen bearbeiten im Dialog, löschen in der Liste, leerer Zustand", async () => {
@@ -844,7 +891,6 @@ test("Themen: eigene Themen bearbeiten im Dialog, löschen in der Liste, leerer 
   assert.equal(own.length, 1);
   assert.match(own[0].textContent, /Barrierefreiheit/);
   assert.match(own[0].textContent, /Aus/);
-  assert.match(node.textContent, /1 eigenes/);
   const [edit, remove] = own[0].querySelectorAll("button").slice(-2);
   remove.click();
   assert.deepEqual(calls, [["delete", interestItems[2]]]);
@@ -858,19 +904,21 @@ test("Themen: eigene Themen bearbeiten im Dialog, löschen in der Liste, leerer 
   input.value = "Zugänglichkeit";
   dialogHost.querySelector("textarea").value = "x";
   await submitDialog();
-  assert.deepEqual(calls.at(-1), ["save", { id: 3, name: "Zugänglichkeit", description: "x" }]);
+  assert.deepEqual(calls.at(-1), ["save", { id: 3, channelId: 1, name: "Zugänglichkeit", description: "x" }]);
   assert.ok(dialogHost.classList.contains("is-closing"));
   dismissDialog();
 
-  const empty = interestsView.render(interestState({ interests: ready({ items: [interestItems[0]] }) }), c);
-  assert.match(empty.textContent, /Noch keine eigenen Themen/);
+  const empty = interestsView.render(interestState({ interests: ready({ items: [], channels: [] }) }), c);
+  assert.match(empty.textContent, /Noch kein Kanal/);
+  const bare = interestsView.render(interestState({ interests: ready({ items: [], channels }) }), c);
+  assert.match(bare.textContent, /Noch keine Themen/);
 });
 
 test("Themen: Dialog zum Anlegen prüft den Namen, zeigt die Ablehnung der App und behält die Eingaben", async () => {
   const { calls, result, ctx: c } = interestCtx();
   const node = interestsView.render(interestState(), c);
   assert.equal(node.querySelector("form"), null);
-  node.querySelector("button[data-action=interest-add]").click();
+  node.querySelectorAll("button").find((b) => "data-interest-add" in b.attributes).click();
   assert.match(dialogHost.textContent, /Eigenes Thema anlegen/);
   const input = dialogHost.querySelector("input");
 
@@ -883,7 +931,7 @@ test("Themen: Dialog zum Anlegen prüft den Namen, zeigt die Ablehnung der App u
   input.value = "MCP-Server";
   dialogHost.querySelector("textarea").value = "x";
   await submitDialog();
-  assert.deepEqual(calls, [["save", { id: null, name: "MCP-Server", description: "x" }]]);
+  assert.deepEqual(calls, [["save", { id: null, channelId: 1, name: "MCP-Server", description: "x" }]]);
   assert.match(dialogError().textContent, /Es gibt schon ein Thema/);
   assert.equal(dialogError().attributes.hidden, undefined);
   assert.equal(dialogHost.open, true);
@@ -892,7 +940,7 @@ test("Themen: Dialog zum Anlegen prüft den Namen, zeigt die Ablehnung der App u
   result.save = null;
   input.value = "Neu";
   await submitDialog();
-  assert.deepEqual(calls.at(-1), ["save", { id: null, name: "Neu", description: "x" }]);
+  assert.deepEqual(calls.at(-1), ["save", { id: null, channelId: 1, name: "Neu", description: "x" }]);
   assert.ok(dialogHost.classList.contains("is-closing"));
   dismissDialog();
   assert.equal(dialogHost.open, false);
@@ -913,7 +961,7 @@ const onboardingData = {
 };
 const wizardOf = (extra = {}) => ({ step: 0, profile: "standard", check: null, checking: false, speechProvider: "windows", outputFolder: null, busy: false, error: null, ...extra });
 const onboardingState = (wizard, extra = {}) => ({
-  onboarding: wizard, onboardingState: ready(onboardingData), interests: ready({ items: interestItems }), interestForm: null,
+  onboarding: wizard, onboardingState: ready(onboardingData), interests: ready({ items: interestItems, channels }), interestForm: null,
   claudeProfiles: ready({ items: [{ key: "standard", label: "Standard-Anmeldung", isStandard: true }, { key: "privat", label: "privat", isStandard: false }], selected: "standard" }),
   voices: ready({ windows: [{ id: "v1", name: "Microsoft Katja", language: "de-DE" }], elevenLabsConfigured: false }),
   ...extra,
@@ -971,14 +1019,14 @@ test("Ersteinrichtung: Themen erst ab drei ausgewählten weiter", () => {
   assert.equal(button(node, "onboarding-next").attributes.disabled, "");
 
   const all = interestItems.map((item) => ({ ...item, selected: true }));
-  node = onboardingView.render(onboardingState(wizardOf({ step: 1 }), { interests: ready({ items: all }) }), c);
+  node = onboardingView.render(onboardingState(wizardOf({ step: 1 }), { interests: ready({ items: all, channels }) }), c);
   assert.equal(button(node, "onboarding-next").attributes.disabled, undefined);
 });
 
 const suggestionItems = [
-  { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", area: "ki", tiles: ["Lokale Modelle"], access: "free", reason: "lokal", checked: true, isShowcaseSource: false, exists: false },
-  { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", area: "ki", tiles: ["Lokale Modelle"], access: "paid", reason: "teuer", checked: false, isShowcaseSource: false, exists: false },
-  { type: "HN_STORIES", value: "100", label: "Hacker News", area: "ki", tiles: [], access: "free", reason: "allgemein", checked: true, isShowcaseSource: false, exists: true },
+  { type: "REDDIT", value: "LocalLLaMA", label: "r/LocalLLaMA", channelIds: [1], tiles: ["Lokale Modelle"], access: "free", reason: "lokal", checked: true, isShowcaseSource: false, exists: false },
+  { type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", channelIds: [1], tiles: ["Lokale Modelle"], access: "paid", reason: "teuer", checked: false, isShowcaseSource: false, exists: false },
+  { type: "HN_STORIES", value: "100", label: "Hacker News", channelIds: [1], tiles: [], access: "free", reason: "allgemein", checked: true, isShowcaseSource: false, exists: true },
 ];
 
 test("Ersteinrichtung: Quellen wählen aus den Vorschlägen zu den Themen", () => {

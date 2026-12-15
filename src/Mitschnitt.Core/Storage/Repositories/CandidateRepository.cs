@@ -5,7 +5,8 @@ namespace Mitschnitt.Core.Storage.Repositories;
 /// <summary>Zugriff auf <c>candidates</c>.</summary>
 public sealed class CandidateRepository(Database database) : RepositoryBase(database)
 {
-    private const string Columns = "id, topic_key, run_id, kind, origin, score, interest_ids, update_of_candidate_id, status, reject_reason";
+    private const string Columns = "id, topic_key, run_id, kind, origin, score, interest_ids, update_of_candidate_id, status, reject_reason, " +
+        "sentence, scored_at, scored_run_id, scored_channel_ids, duplicate_of_candidate_id";
 
     /// <summary>Fügt einen Kandidaten ein und gibt seine ID zurück.</summary>
     public long Add(Candidate candidate) => Insert(
@@ -28,13 +29,23 @@ public sealed class CandidateRepository(Database database) : RepositoryBase(data
         Map, ("$run", runId), ("$status", status));
 
     /// <summary>
-    /// Bewertete, nicht gewählte Kandidaten früherer Läufe ab <paramref name="minScore"/>, beste zuerst, höchstens
-    /// <paramref name="limit"/>; Kandidaten zum Nachholen (research.md › R14).
+    /// Automatisch gefundene Meldungen im Zustand <paramref name="status"/> mit mindestens einem Fundstück, das ab
+    /// <paramref name="since"/> erschien (ohne Datum: erstmals gesehen wurde), neueste zuerst.
     /// </summary>
-    public IReadOnlyList<Candidate> ListLeftovers(long currentRunId, int minScore, int limit) => Query(
-        $"SELECT {Columns} FROM candidates WHERE status = 'SCORED' AND origin = 'AUTO' AND run_id <> $run AND score >= $min " +
-        "ORDER BY score DESC, id DESC LIMIT $limit;",
-        Map, ("$run", currentRunId), ("$min", minScore), ("$limit", limit));
+    public IReadOnlyList<Candidate> ListFresh(CandidateStatus status, DateTimeOffset since, int limit = int.MaxValue) => Query(
+        $"SELECT {Columns} FROM candidates c WHERE c.status = $status AND c.origin = 'AUTO' AND EXISTS (SELECT 1 FROM findings f " +
+        "WHERE f.candidate_id = c.id AND ifnull(f.published_at, f.first_seen_at) >= $since) ORDER BY c.id DESC LIMIT $limit;",
+        Map, ("$status", status), ("$since", since), ("$limit", limit));
+
+    /// <summary>Noch offener Update-Kandidat (<c>key#u…</c>) zu einem behandelten Themenschlüssel oder null.</summary>
+    public Candidate? GetOpenUpdate(string topicKey) => QuerySingle(
+        $"SELECT {Columns} FROM candidates WHERE substr(topic_key, 1, length($prefix)) = $prefix AND status IN ('NEW', 'SCORED') " +
+        "ORDER BY id DESC LIMIT 1;", Map, ("$prefix", topicKey + "#u"));
+
+    /// <summary>Zahl der Meldungen, die Überblicks-Läufe ab <paramref name="since"/> eingeordnet haben (Tagesobergrenze).</summary>
+    public int CountScoredByOverviewSince(DateTimeOffset since) => Convert.ToInt32(Scalar(
+        "SELECT COUNT(*) FROM candidates c JOIN runs r ON r.id = c.scored_run_id WHERE r.kind = 'OVERVIEW' AND c.scored_at >= $since;",
+        ("$since", since)), System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Setzt die Punktzahl, die Interessen und den Zustand <see cref="CandidateStatus.Scored"/>.</summary>
     public bool SetScore(long id, int score, string interestIds) => Execute(
@@ -46,12 +57,25 @@ public sealed class CandidateRepository(Database database) : RepositoryBase(data
         "UPDATE candidates SET status = $status, reject_reason = $reason WHERE id = $id;",
         ("$status", status), ("$reason", rejectReason), ("$id", id)) == 1;
 
-    /// <summary>Übernimmt das Ergebnis des Vorsortierens (Punktzahl, Art, Interessen, Update-Verweis, Zustand).</summary>
-    public bool SetPrefilter(long id, int score, CandidateKind kind, string interestIds, long? updateOf, CandidateStatus status, string? rejectReason) => Execute(
-        "UPDATE candidates SET score = $score, kind = $kind, interest_ids = $interests, " +
-        "update_of_candidate_id = coalesce($updateOf, update_of_candidate_id), status = $status, reject_reason = $reason WHERE id = $id;",
-        ("$score", score), ("$kind", kind), ("$interests", interestIds), ("$updateOf", updateOf), ("$status", status),
-        ("$reason", rejectReason), ("$id", id)) == 1;
+    /// <summary>
+    /// Speichert die Einordnung: Zustand <c>SCORED</c>; Punktzahl, Stichworte, Satz und Update-Verweis aus
+    /// <paramref name="candidate"/>. <see cref="Candidate.ScoredChannelIds"/> muss alle bisher bewerteten Kanäle enthalten.
+    /// </summary>
+    public bool SetClassification(Candidate candidate) => Execute(
+        "UPDATE candidates SET status = 'SCORED', reject_reason = NULL, kind = $kind, score = $score, interest_ids = $interests, " +
+        "update_of_candidate_id = $updateOf, sentence = $sentence, scored_at = $at, scored_run_id = $run, scored_channel_ids = $channels WHERE id = $id;",
+        ("$kind", candidate.Kind), ("$score", candidate.Score), ("$interests", candidate.InterestIds), ("$updateOf", candidate.UpdateOfCandidateId),
+        ("$sentence", candidate.Sentence), ("$at", candidate.ScoredAt), ("$run", candidate.ScoredRunId),
+        ("$channels", IdList.Format(candidate.ScoredChannelIds)), ("$id", candidate.Id)) == 1;
+
+    /// <summary>
+    /// Verwirft eine Meldung als Dublette von <paramref name="originalId"/> und hängt ihre Fundstücke an das Original, damit
+    /// es alle Quellen nennt. Die Einordnung zählt für die Tagesobergrenze mit.
+    /// </summary>
+    public void MarkDuplicate(long id, long originalId, DateTimeOffset scoredAt, long runId) => Execute(
+        "UPDATE candidates SET status = 'REJECTED', reject_reason = $reason, duplicate_of_candidate_id = $original, scored_at = $at, " +
+        "scored_run_id = $run WHERE id = $id; UPDATE findings SET candidate_id = $original WHERE candidate_id = $id;",
+        ("$reason", $"Dublette von Kandidat {originalId}."), ("$original", originalId), ("$at", scoredAt), ("$run", runId), ("$id", id));
 
     /// <summary>Setzt die Herkunft.</summary>
     public bool SetOrigin(long id, CandidateOrigin origin) => Execute(
@@ -69,5 +93,10 @@ public sealed class CandidateRepository(Database database) : RepositoryBase(data
         UpdateOfCandidateId = reader.LongOrNull("update_of_candidate_id"),
         Status = reader.Enum<CandidateStatus>("status"),
         RejectReason = reader.TextOrNull("reject_reason"),
+        Sentence = reader.TextOrNull("sentence"),
+        ScoredAt = reader.TimeOrNull("scored_at"),
+        ScoredRunId = reader.LongOrNull("scored_run_id"),
+        ScoredChannelIds = IdList.Parse(reader.Text("scored_channel_ids")),
+        DuplicateOfCandidateId = reader.LongOrNull("duplicate_of_candidate_id"),
     };
 }

@@ -5,14 +5,16 @@ import { createStore, idle, loadInto } from "./state.js";
 import { el, emptyState, loadingState, errorState } from "./ui.js";
 import { applyFinished, applyProgress } from "./run-status.js";
 import { withoutEpisode, withTopicRating } from "./episode-format.js";
-import { withAreaPriority, withInterest, withoutInterest } from "./interest-format.js";
+import { deleteChannelMessage, withChannel, withInterest, withoutInterest } from "./interest-format.js";
 import { createPlayerCache } from "./player.js";
 import { confirmDialog, dismissDialog } from "./dialog.js";
 import { closeLightbox } from "./lightbox.js";
 import { enhance } from "./motion.js";
-import { setMaterialMode } from "./tape-art.js";
+import { setMaterialMode, setTape3dMode } from "./tape-art.js";
 import { renderHeader } from "./views/header.js";
 import { overviewView } from "./views/overview.js";
+import { digestView } from "./views/digest.js";
+import { digestActivity, withItemRating, withItemTipped } from "./digest-format.js";
 import { episodesView } from "./views/episodes.js";
 import { usageView } from "./views/usage.js";
 import { warningAffects, warningText } from "./usage-format.js";
@@ -30,7 +32,7 @@ import { tipsView } from "./views/tips.js";
 import { tipUrlError, withTip, withoutTip } from "./tip-format.js";
 
 const VIEWS = {
-  overview: overviewView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView, usage: usageView,
+  overview: overviewView, digest: digestView, episodes: episodesView, projects: projectsView, interests: interestsView, sources: sourcesView, usage: usageView,
   settings: settingsView, tips: tipsView,
 };
 const NOTICE_MS = 6000;
@@ -38,8 +40,9 @@ const NOTICE_MS = 6000;
 const bridge = createBridge(selectTransport(window));
 const store = createStore({
   route: null, version: idle(), status: idle(), starting: false, notice: null, episodes: idle(), episode: idle(), run: idle(),
+  digest: idle(), digestActivity: "idle", digestStarting: false,
   projects: idle(),
-  interests: idle(), sources: idle(), sourceSuggestions: idle(), blocks: idle(),
+  interests: idle(), sources: idle(), coverage: idle(), sourceSuggestions: idle(), blocks: idle(),
   tips: idle(),
   usage: idle(), update: idle(),
   settings: idle(), settingsDraft: null, settingsSave: null, settingsMessage: null, secrets: idle(), pronunciations: idle(),
@@ -60,12 +63,28 @@ function notify(kind, text) {
   noticeTimer = setTimeout(() => store.set({ notice: null }), NOTICE_MS);
 }
 
+/** Lädt die Abdeckung neu, solange die Quellen-Ansicht offen ist; sonst holt sie sie beim Öffnen. */
+function refreshCoverage() {
+  if (store.get().route?.tab === "sources") actions.loadCoverage();
+}
+
 /** Nach einer neuen Sperre: Liste ergänzen, Quellen neu laden (Markierung „gesperrt“) und melden. */
 function afterBlock(block) {
   store.set((s) => ({ blocks: { ...s.blocks, data: s.blocks.data ? withBlock(s.blocks.data, block) : s.blocks.data } }));
   if (store.get().sources?.data) actions.loadSources();
+  refreshCoverage();
   if (store.get().sourceSuggestions?.data) actions.loadSuggestions(); // Gesperrtes wird nicht mehr vorgeschlagen
   notify("idle", `${blockLabel(block)} gesperrt – Läufe überspringen alles, was darauf verweist.`);
+}
+
+/** Ändert einen Kanal und übernimmt die Antwort in die Liste; bei Fehler Meldung und frischer Stand. */
+async function changeChannel(type, payload, failure) {
+  try {
+    replaceChannel((await bridge.request(type, payload)).item);
+  } catch (error) {
+    notify("error", `${failure}: ${error.message}`);
+    actions.loadInterests();
+  }
 }
 
 const actions = {
@@ -90,6 +109,50 @@ const actions = {
     } finally {
       store.set({ starting: false });
       actions.loadStatus();
+    }
+  },
+
+  loadDigest: () => loadInto(store, "digest", () => bridge.request("overview.get")),
+
+  /** Startet einen Überblicks-Lauf von Hand. */
+  async startDigest() {
+    if (store.get().digestStarting) return;
+    store.set({ digestStarting: true });
+    try {
+      await bridge.request("overview.start");
+      notify("running", "Überblick wird aktualisiert – der Fortschritt steht hier unten.");
+    } catch (error) {
+      notify("error", error.code === "CONFLICT" ? error.message : `Überblick nicht gestartet: ${error.message}`);
+    } finally {
+      store.set({ digestStarting: false });
+      actions.loadStatus();
+    }
+  },
+
+  /** Bewertet eine Meldung im Überblick ("UP", "DOWN" oder null), zu "DOWN" mit freiwilligem Grund. */
+  async rateItem(candidateId, channelId, value, reason = null) {
+    try {
+      const saved = await bridge.request("overview.rate", { candidateId, channelId, value, reason });
+      store.set((s) => ({ digest: { ...s.digest, data: withItemRating(s.digest.data, candidateId, saved.rating, saved.ratingReason) } }));
+      if (reason) notify("idle", "Grund gespeichert. Er gilt ab dem nächsten Lauf.");
+    } catch (error) {
+      notify("error", `Bewertung nicht gespeichert: ${error.message}`);
+      if (error.code === "NOT_FOUND") actions.loadDigest();
+    }
+  },
+
+  /** Merkt eine Meldung als Tipp für die nächste Folge vor. */
+  async tipItem(candidateId) {
+    try {
+      const { item } = await bridge.request("overview.tip", { candidateId });
+      store.set((s) => ({
+        digest: { ...s.digest, data: withItemTipped(s.digest.data, candidateId) },
+        tips: s.tips.data ? { ...s.tips, data: withTip(s.tips.data, item) } : s.tips,
+      }));
+      notify("idle", "Vorgemerkt – die Meldung kommt als Tipp in die nächste Folge.");
+    } catch (error) {
+      if (error.code === "CONFLICT") store.set((s) => ({ digest: { ...s.digest, data: withItemTipped(s.digest.data, candidateId) } }));
+      notify("error", error.code === "CONFLICT" ? error.message : `Nicht vorgemerkt: ${error.message}`);
     }
   },
 
@@ -155,7 +218,40 @@ const actions = {
         if (store.get().blocks?.data) actions.loadBlocks();
       }
       store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      refreshCoverage();
       notify("idle", "Quelle hinzugefügt – sie wird beim nächsten Lauf abgerufen.");
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  },
+
+  loadCoverage: () => loadInto(store, "coverage", () => bridge.request("sources.coverage")),
+  fetchSources: async () => (await bridge.request("sources.list")).items ?? [],
+  fetchChannelNames: async () => (await bridge.request("channels.list")).items ?? [],
+
+  /** Ordnet eine Quelle genau diesen Kanälen zu (leer = alle); gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
+  async setSourceChannels(id, channelIds) {
+    try {
+      const source = await bridge.request("sources.setChannels", { id, channelIds });
+      store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      actions.loadCoverage();
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  },
+
+  /** Ordnet einem Kanal genau diese Quellen zu; Meldung bei Ablehnung, sonst null. */
+  async setChannelSources(channel, sourceIds) {
+    try {
+      const { item } = await bridge.request("channels.setSources", { id: channel.id, sourceIds });
+      if (store.get().interests?.data) replaceChannel(item);
+      if (store.get().route?.tab === "sources") {
+        actions.loadSources();
+        actions.loadCoverage();
+      }
+      notify("idle", `Quellen für „${channel.name}“ zugeordnet.`);
       return null;
     } catch (error) {
       return error.message;
@@ -193,6 +289,7 @@ const actions = {
       await bridge.request("blocks.remove", { id });
       store.set((s) => ({ blocks: { ...s.blocks, data: withoutBlock(s.blocks.data, id) } }));
       notify("idle", `Sperre für ${label} aufgehoben.`);
+      refreshCoverage();
       if (store.get().sources?.data) actions.loadSources();
       if (store.get().sourceSuggestions?.data) actions.loadSuggestions();
     } catch (error) {
@@ -205,6 +302,7 @@ const actions = {
     try {
       const source = await bridge.request("sources.addPrivateFeed", { url, label }, { timeoutMs: 60000 });
       store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      refreshCoverage();
       notify("idle", `Privater Feed „${source.label}“ hinzugefügt – die Adresse liegt verschlüsselt und wird nicht mehr angezeigt.`);
       return null;
     } catch (error) {
@@ -217,6 +315,7 @@ const actions = {
     try {
       const source = await bridge.request("sources.replacePrivateFeed", { id, url }, { timeoutMs: 60000 });
       store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      refreshCoverage();
       notify("idle", `Adresse von „${source.label}“ ersetzt.`);
       return null;
     } catch (error) {
@@ -225,7 +324,7 @@ const actions = {
   },
 
   /**
-   * Lässt Claude Quellen zu { topic } oder { interestId } vorschlagen; die App prüft sie, legt aber nichts an. Gibt die
+   * Lässt Claude Quellen zu { topic }, { interestId } oder { channelId } vorschlagen; die App prüft sie, legt aber nichts an. Gibt die
    * Vorschläge zurück und wirft bei Ablehnung. Der Aufruf kann Minuten dauern.
    */
   suggestWithClaude: async (input) => (await bridge.request("sources.suggestWithClaude", input, { timeoutMs: 6 * 60 * 1000 })).items ?? [],
@@ -234,11 +333,11 @@ const actions = {
   loadSuggestions: () => loadInto(store, "sourceSuggestions", () => bridge.request("sources.suggestions")),
 
   /** Holt die Vorschläge direkt (für den Dialog); wirft bei Fehler. */
-  fetchSuggestions: async (area) => (await bridge.request("sources.suggestions", area ? { area } : undefined)).items ?? [],
+  fetchSuggestions: async (channelId) => (await bridge.request("sources.suggestions", channelId ? { channelId } : undefined)).items ?? [],
 
   /**
    * Legt die angehakten Vorschläge an (Nutzdaten wie sources.addMany). Gibt bei Ablehnung die Meldung zurück, sonst null;
-   * danach werden Themen (Stand je Bereich), Quellen und Vorschläge neu geladen.
+   * danach werden Themen (Stand je Kanal), Quellen und Vorschläge neu geladen.
    */
   async adoptSources(payload) {
     if (!payload?.items?.length) return null;
@@ -247,6 +346,7 @@ const actions = {
       notify("idle", `${addedMessage(result)} Zu sehen unter Quellen.`);
       if (store.get().interests?.data) actions.loadInterests();
       if (store.get().sources?.data) actions.loadSources();
+      refreshCoverage();
       if (store.get().sourceSuggestions?.data) actions.loadSuggestions();
       return null;
     } catch (error) {
@@ -254,13 +354,13 @@ const actions = {
     }
   },
 
-  /** „Alle Vorschläge für meine Themen übernehmen“ eines Themenbereichs. */
-  async adoptAreaSuggestions(area) {
+  /** „Alle Vorschläge für meine Themen übernehmen“ eines Kanals; die Quellen sind ihm danach zugeordnet. */
+  async adoptChannelSuggestions(channel) {
     try {
-      const items = await actions.fetchSuggestions(area.key);
+      const items = await actions.fetchSuggestions(channel.id);
       const payload = addAllPayload(items);
       if (payload.items.length === 0) {
-        notify("idle", `Die Vorschläge für ${area.name} sind schon alle eingetragen.`);
+        notify("idle", `Die Vorschläge für ${channel.name} sind schon alle eingetragen.`);
         return;
       }
       const message = await actions.adoptSources(payload);
@@ -277,6 +377,7 @@ const actions = {
     try {
       const source = await bridge.request("sources.toggle", { id, enabled });
       store.set((s) => ({ sources: { ...s.sources, data: withSource(s.sources.data, source) } }));
+      refreshCoverage();
     } catch (error) {
       notify("error", `Umschalten fehlgeschlagen: ${error.message}`);
     }
@@ -290,6 +391,7 @@ const actions = {
     try {
       await bridge.request("sources.delete", { id });
       store.set((s) => ({ sources: { ...s.sources, data: withoutSource(s.sources.data, id) } }));
+      refreshCoverage();
       notify("idle", `Quelle „${name}“ gelöscht.`);
     } catch (error) {
       notify("error", `Löschen fehlgeschlagen: ${error.message}`);
@@ -408,28 +510,64 @@ const actions = {
     try {
       const { item: updated } = await bridge.request("interests.toggle", { id: item.id, selected });
       replaceInterest(updated);
-      actions.loadInterests(); // Stand der Quellenvorschläge je Bereich hängt an der Auswahl
+      actions.loadInterests(); // Stand der Quellenvorschläge je Kanal hängt an der Auswahl
     } catch (error) {
       notify("error", `Thema nicht geändert: ${error.message}`);
       if (error.code === "NOT_FOUND") actions.loadInterests();
     }
   },
 
-  /** Setzt die Wichtigkeit eines Themenbereichs (LOW, NORMAL, HIGH). */
-  async setAreaPriority(area, priority) {
+  fetchChannelTemplates: async () => (await bridge.request("channels.list")).templates ?? [],
+
+  /** Legt einen Kanal an; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
+  async addChannel(input) {
     try {
-      const saved = await bridge.request("interests.setAreaPriority", { area: area.key, priority });
-      store.set((s) => ({ interests: { ...s.interests, data: withAreaPriority(s.interests.data, saved.area, saved.priority) } }));
-    } catch (error) {
-      notify("error", `Wichtigkeit nicht gespeichert: ${error.message}`);
+      const { item } = await bridge.request("channels.add", input);
+      notify("idle", `Kanal „${item.name}“ angelegt.`);
       actions.loadInterests();
+      return null;
+    } catch (error) {
+      return error.message;
     }
   },
 
-  /** Legt ein eigenes Thema an (id null) oder ändert es; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
-  async saveInterest({ id, name, description, area }) {
+  /** Speichert Name, Blickwinkel, Schwellen und Suchauftrag eines Kanals; Meldung bei Ablehnung, sonst null. */
+  async saveChannel(input) {
     try {
-      const fields = area === undefined ? { name, description } : { name, description, area };
+      const { item } = await bridge.request("channels.update", input);
+      replaceChannel(item);
+      notify("idle", `Kanal „${item.name}“ gespeichert.`);
+      return null;
+    } catch (error) {
+      if (error.code === "NOT_FOUND") actions.loadInterests();
+      return error.message;
+    }
+  },
+
+  /** Setzt die Wichtigkeit eines Kanals (LOW, NORMAL, HIGH). */
+  setChannelPriority: (channel, priority) => changeChannel("channels.setPriority", { id: channel.id, priority }, "Wichtigkeit nicht gespeichert"),
+
+  /** Pausiert einen Kanal oder setzt ihn fort. */
+  setChannelActive: (channel, active) => changeChannel("channels.setActive", { id: channel.id, active }, active ? "Kanal nicht fortgesetzt" : "Kanal nicht pausiert"),
+
+  async deleteChannel(channel) {
+    if (!(await confirmDialog({
+      title: "Kanal löschen", message: deleteChannelMessage(channel), confirmLabel: "Löschen", confirmIcon: "delete", danger: true,
+    }))) return;
+    try {
+      await bridge.request("channels.delete", { id: channel.id });
+      notify("idle", `Kanal „${channel.name}“ gelöscht.`);
+    } catch (error) {
+      notify("error", `Löschen fehlgeschlagen: ${error.message}`);
+    }
+    actions.loadInterests();
+    if (store.get().sources?.data) actions.loadSources();
+  },
+
+  /** Legt ein eigenes Thema an (id null) oder ändert es; gibt bei Ablehnung die Meldung für den Dialog zurück, sonst null. */
+  async saveInterest({ id, channelId, name, description }) {
+    try {
+      const fields = { channelId, name, description };
       const { item } = await bridge.request(id === null ? "interests.add" : "interests.update", id === null ? fields : { id, ...fields });
       replaceInterest(item);
       notify("idle", id === null ? `Thema „${item.name}“ angelegt.` : `Thema „${item.name}“ gespeichert.`);
@@ -556,7 +694,8 @@ const actions = {
 };
 
 const replaceUpdate = (data) => store.set({ update: { status: "ready", data, error: null } });
-const replaceInterest =(item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
+const replaceChannel = (item) => store.set((s) => ({ interests: { ...s.interests, data: withChannel(s.interests.data, item) } }));
+const replaceInterest = (item) => store.set((s) => ({ interests: { ...s.interests, data: withInterest(s.interests.data, item) } }));
 
 const players = createPlayerCache();
 // Eingaben, die beim Tippen nicht neu zeichnen sollen (Schlüssel der Ersteinrichtung); er geht nur Richtung Host.
@@ -598,7 +737,12 @@ bridge.on("run.finished", (payload) => {
   if (state.status.data) store.set({ status: { ...state.status, data: applyFinished(state.status.data, payload) } });
   // Neue Folge, Hinweise und Schritte nachladen, soweit sichtbar.
   actions.loadStatus();
-  if (state.route?.tab === "episodes") actions.loadEpisodes();
+  if (state.route?.tab === "episodes" && payload?.kind !== "OVERVIEW") actions.loadEpisodes();
+  if (state.route?.tab === "digest") actions.loadDigest();
+  if (state.route?.tab === "sources") {
+    actions.loadSources();
+    actions.loadCoverage();
+  }
   if (state.route?.tab === "overview" && state.run.data?.id === payload?.runId) actions.loadRun(payload.runId);
 });
 
@@ -690,16 +834,26 @@ function loadVersion() {
   return loadInto(store, "version", () => bridge.request("app.version"));
 }
 
+// Der Überblick zeichnet nur neu, wenn ein Lauf beginnt oder endet, nicht bei jedem Schritt; Eingaben bleiben so stehen.
+store.subscribe((state) => {
+  const activity = digestActivity(state.status?.data, state.digestStarting);
+  if (activity !== state.digestActivity) store.set({ digestActivity: activity });
+});
 store.subscribe(render);
-// Material-Ansicht der 3D-Kassette: beim Start aus den Einstellungen, danach mit jedem gespeicherten Stand.
+// Kassettenansicht (3D oder 2D) und Material-Ansicht: beim Start aus den Einstellungen, danach mit jedem gespeicherten Stand.
+// Ohne Antwort der App gilt der Standard 3D.
+const applyTapeView = (saved) => {
+  setMaterialMode(saved?.materialMode === true);
+  setTape3dMode(saved?.cassette3d !== false);
+};
 let savedSettings = null;
 store.subscribe((state) => {
   const saved = state.settings?.data ?? null;
   if (!saved || saved === savedSettings) return;
   savedSettings = saved;
-  setMaterialMode(saved.materialMode === true);
+  applyTapeView(saved);
 });
-bridge.request("settings.get").then((saved) => { if (!savedSettings) setMaterialMode(saved?.materialMode === true); }).catch(() => {});
+bridge.request("settings.get").catch(() => null).then((saved) => { if (!savedSettings) applyTapeView(saved); });
 router.start();
 loadVersion();
 if (store.get().status.status === "idle") actions.loadStatus();

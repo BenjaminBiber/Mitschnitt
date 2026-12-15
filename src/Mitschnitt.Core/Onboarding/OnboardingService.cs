@@ -15,6 +15,7 @@ namespace Mitschnitt.Core.Onboarding;
 public sealed class OnboardingService(
     SettingsStore settings,
     InterestRepository interests,
+    ChannelRepository channels,
     SourceRepository sources,
     ProjectRepository projects,
     ISecretStore secrets,
@@ -26,6 +27,7 @@ public sealed class OnboardingService(
 
     private readonly SettingsStore _settings = settings ?? throw new ArgumentNullException(nameof(settings));
     private readonly InterestRepository _interests = interests ?? throw new ArgumentNullException(nameof(interests));
+    private readonly ChannelRepository _channels = channels ?? throw new ArgumentNullException(nameof(channels));
     private readonly SourceRepository _sources = sources ?? throw new ArgumentNullException(nameof(sources));
     private readonly ProjectRepository _projects = projects ?? throw new ArgumentNullException(nameof(projects));
     private readonly ISecretStore _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
@@ -102,6 +104,16 @@ public sealed class OnboardingService(
         if (!string.IsNullOrEmpty(key))
         {
             _secrets.Set(ElevenLabsDialogSynthesizer.SecretService, key);
+        }
+
+        if (!current.OnboardingCompleted)
+        {
+            // Die Vorlagen-Kanäle entstehen pausiert; aktiv wird, wofür der Hörer Themen gewählt hat.
+            var chosen = _interests.ListSelected().Select(i => i.ChannelId).ToHashSet();
+            foreach (var channel in _channels.List().Where(c => !c.Active && chosen.Contains(c.Id)))
+            {
+                _channels.Update(channel with { Active = true });
+            }
         }
 
         _settings.Save(updated);

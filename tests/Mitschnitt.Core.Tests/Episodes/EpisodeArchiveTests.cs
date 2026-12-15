@@ -45,6 +45,30 @@ public sealed class EpisodeArchiveTests : TempDatabase
     }
 
     [Fact]
+    public void Detail_nennt_Kanal_Art_und_fehlende_Kanaele()
+    {
+        var run = new RunRepository(Database).Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0, StartedAt = T0 });
+        var id = new EpisodeRepository(Database).Add(new Episode
+        {
+            RunId = run, Kind = EpisodeKind.Short, Title = "t", Hook = "h", Script = "{}", CreatedAt = T0, MissingChannels = ["Garten"],
+        });
+        var channel = Database.AddChannel("Hof");
+        new EpisodeTopicRepository(Database).Add(new EpisodeTopic
+        {
+            EpisodeId = id, Position = 1, Title = "a", Summary = "s", Facts = "[]", ChannelId = channel, ChannelName = "Hof", Depth = TopicDepth.Brief,
+        });
+        AddTopic(id, 2);
+
+        var detail = _archive.Get(id)!;
+        Assert.Equal(["Garten"], detail.MissingChannels);
+        Assert.Equal((channel, "Hof", "BRIEF"), (detail.Topics[0].ChannelId!.Value, detail.Topics[0].ChannelName, detail.Topics[0].Depth));
+        Assert.Equal((null, null, "DEEP"), (detail.Topics[1].ChannelId, detail.Topics[1].ChannelName, detail.Topics[1].Depth));
+
+        new ChannelRepository(Database).Delete(channel);
+        Assert.Equal((null, "Hof"), (_archive.Get(id)!.Topics[0].ChannelId, _archive.Get(id)!.Topics[0].ChannelName));
+    }
+
+    [Fact]
     public void Detail_mit_Themen_Skript_Bewertung_und_Hinweisen()
     {
         var runs = new RunRepository(Database);

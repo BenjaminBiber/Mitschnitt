@@ -53,6 +53,14 @@ test("Warntext nach ui-contract und Wirkung nur im aktuellen Monat", () => {
   assert.equal(warningAffects(null, { service: "X_API", percent: 80 }), false);
 });
 
+test("Verbrauch je Laufart mit Kosten je Lauf; mit nur einer Art keine Tabelle", async () => {
+  const { kindRows } = await import("../wwwroot/js/usage-format.js");
+  const rows = kindRows([{ kind: "PODCAST", runs: 2, reportedCostUsd: 5 }, { kind: "OVERVIEW", runs: 10, reportedCostUsd: 1 }, { kind: null, runs: 0, reportedCostUsd: 2 }]);
+  assert.deepEqual(rows.map((r) => [r.label, r.costPerRun]), [["Podcast", 2.5], ["Überblick", 0.1], ["Außerhalb eines Laufs", null]]);
+  assert.deepEqual(kindRows([{ kind: "PODCAST", runs: 2, reportedCostUsd: 5 }]), []);
+  assert.deepEqual(kindRows(undefined), []);
+});
+
 test("Säulen „Kosten je Lauf“: ältester zuerst, Aufrufe außerhalb am Ende, Zustand als Füllung", async () => {
   const { costColumns } = await import("../wwwroot/js/usage-format.js");
   const runs = [

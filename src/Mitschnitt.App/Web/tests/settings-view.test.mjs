@@ -11,6 +11,7 @@ const { SETTINGS_TABS } = await import("../wwwroot/js/settings-form.js");
 const SETTINGS = {
   schemaVersion: 1, enabled: true, autostart: true, onboardingCompleted: true,
   schedule: { days: ["Tuesday", "Friday"], time: "06:00", leadMinutes: 60 },
+  overview: { enabled: true, days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], time: "05:00", maxClassificationsPerDay: 300, maxItems: 10 }, maxBriefs: 3,
   freshnessDays: 7, maxTopics: 6, showcaseSlots: 2, minScore: 60, maxDialogueSeconds: 360, maxClosingSeconds: 60, maxEpisodeChars: 6200,
   models: { prefilter: "haiku", webSearch: "sonnet", analyze: "sonnet", suggest: "sonnet", brief: "sonnet", script: "opus" },
   claude: { profile: "standard", executablePath: null },
@@ -53,9 +54,9 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const byId = (node, id) => node.querySelector(`input[id=${id}]`);
 const types = (bridge) => bridge.requests.map((r) => r.type);
 
-test("alle neun Bereiche lassen sich zeichnen, sind verlinkt und nennen ihre Kurzfassung", async () => {
+test("alle zehn Bereiche lassen sich zeichnen, sind verlinkt und nennen ihre Kurzfassung", async () => {
   const summaries = {
-    general: "Aktiv · Autostart", schedule: "Di, Fr · 06:00", episode: "6 Themen · ≤ 7:00 min", claude: "standard",
+    general: "Aktiv · Autostart", schedule: "Di, Fr · 06:00", overview: "täglich · 05:00", episode: "6 Themen · ≤ 7:00 min", claude: "standard",
     speech: "ElevenLabs · Lebhaft", access: "1 von 2 hinterlegt", telegram: "Nicht verbunden", limits: "Warnung ab 80 %", about: "Version 1.2.3",
   };
   for (const tab of SETTINGS_TABS) {
@@ -122,6 +123,24 @@ test("Allgemein: Entwurf ändern zeichnet nicht neu, Speichern schickt den Entwu
   assert.equal(save.payload.outputFolder, "C:\\Podcasts");
   assert.equal(store.get().settings.data.enabled, false);
   assert.match(render().textContent, /Gespeichert/);
+});
+
+test("Allgemein: Kassettenansicht steht ohne Angabe auf 3D und lässt sich auf 2D stellen", async () => {
+  const { bridge, store, ctx, render } = setup("general", { "settings.save": (payload) => payload });
+  settingsView.enter(ctx, store.get().route);
+  await flush();
+  const node = render();
+  const view = (id) => node.querySelectorAll("button").find((b) => b.attributes["data-value"] === id);
+  assert.equal(view("3d").attributes["aria-pressed"], "true");
+  assert.match(node.textContent, /3D · Zeichnung/);
+
+  view("2d").click();
+  assert.equal(store.get().settingsDraft.cassette3d, false);
+  node.querySelector("form").dispatch("submit");
+  await flush();
+  assert.equal(bridge.requests.find((r) => r.type === "settings.save").payload.cassette3d, false);
+  const saved = render().querySelectorAll("button").find((b) => b.attributes["data-value"] === "2d");
+  assert.equal(saved.attributes["aria-pressed"], "true");
 });
 
 test("Vorprüfung verhindert Speichern und verlinkt den Reiter", async () => {

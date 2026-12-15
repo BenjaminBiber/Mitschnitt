@@ -18,8 +18,9 @@ public sealed class DatabaseSeederTests : TempDatabase
             command.CommandText = """
                 CREATE TABLE seed_state (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
                 INSERT INTO seed_state (name, applied_at) VALUES ('start-values', '2026-01-01T00:00:00Z');
-                INSERT INTO interests (name, predefined, selected, weight, area) VALUES ('Neue Modelle', 1, 1, 1.4, 'ki');
-                INSERT INTO interests (name, predefined, selected) VALUES ('Landtechnik', 0, 1);
+                INSERT INTO channels (id, name, template_key, active, position, created_at) VALUES (1, 'KI', 'ki', 1, 1, '2026-01-01T00:00:00Z'), (2, 'Weitere Themen', NULL, 1, 4, '2026-01-01T00:00:00Z');
+                INSERT INTO interests (channel_id, name, predefined, selected, weight) VALUES (1, 'Neue Modelle', 1, 1, 1.4);
+                INSERT INTO interests (channel_id, name, predefined, selected) VALUES (2, 'Landtechnik', 0, 1);
                 """;
             command.ExecuteNonQuery();
         }
@@ -33,7 +34,10 @@ public sealed class DatabaseSeederTests : TempDatabase
         Assert.True(kept.Selected);
         Assert.Equal(1.4, kept.Weight);
         Assert.False(all.Single(i => i.Name == "Landtechnik").Predefined);
-        Assert.Contains(all, i => i is { Name: "Milchwirtschaft", Area: TopicAreas.Agrar, Predefined: true, Selected: false });
+        var channels = new ChannelRepository(Database).List();
+        Assert.Equal([("KI", true), ("Weitere Themen", true), ("Tech", false), ("Landwirtschaft", false)], channels.Select(c => (c.Name, c.Active)));
+        var farm = channels.Single(c => c.TemplateKey == TopicAreas.Agrar).Id;
+        Assert.Contains(all, i => i is { Name: "Milchwirtschaft", Predefined: true, Selected: false } && i.ChannelId == farm);
         Assert.Empty(new SourceRepository(Database).List());
 
         interests.Delete(all.Single(i => i.Name == "Milchwirtschaft").Id);
@@ -93,8 +97,10 @@ public sealed class DatabaseSeederTests : TempDatabase
 
         var interests = new InterestRepository(Database).List();
         Assert.Equal(Tiles, interests.Count);
-        Assert.Equal(16, interests.Count(i => i.Area == TopicAreas.Ki));
-        Assert.All(interests, i => Assert.NotNull(TopicAreas.Find(i.Area)));
+        var channels = new ChannelRepository(Database).List();
+        Assert.Equal(TopicAreas.All.Select(a => (a.Key, a.Name, a.Audience)), channels.Select(c => (c.TemplateKey!, c.Name, c.Perspective!)));
+        Assert.All(channels, c => Assert.False(c.Active));
+        Assert.Equal(16, interests.Count(i => i.ChannelId == channels[0].Id));
         Assert.All(interests, i => Assert.True(i.Predefined));
         Assert.All(interests, i => Assert.False(i.Selected));
         Assert.All(interests, i => Assert.Equal(1.0, i.Weight));
@@ -163,7 +169,7 @@ public sealed class DatabaseSeederTests : TempDatabase
     public void Vorhandene_Eintraege_blockieren_den_Start_nicht()
     {
         new SourceRepository(Database).Add(new Source { Type = SourceType.Reddit, Value = "ClaudeAI", Label = "Eigener Name", Enabled = false });
-        new InterestRepository(Database).Add(new Interest { Name = "Neue Modelle", Selected = true });
+        new InterestRepository(Database).Add(new Interest { ChannelId = Database.AddChannel("Eigener"), Name = "Neue Modelle", Selected = true });
 
         Assert.True(new DatabaseSeeder(Database).Apply());
 
@@ -179,7 +185,7 @@ public sealed class DatabaseSeederTests : TempDatabase
     [Fact]
     public void Startwerte_sind_in_sich_eindeutig()
     {
-        Assert.Equal(Tiles, SeedData.Interests.Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(Tiles, TopicAreas.All.SelectMany(a => a.Tiles).Select(t => t.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(SeedData.Pronunciations.Count, SeedData.Pronunciations.Select(p => p.Term).Distinct().Count());
     }
 }

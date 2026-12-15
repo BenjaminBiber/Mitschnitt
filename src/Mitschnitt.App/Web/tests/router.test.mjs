@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseRoute, buildRoute, createRouter, TABS, DEFAULT_TAB } from "../wwwroot/js/router.js";
 
 test("Reiter entsprechen dem UI-Vertrag", () => {
-  assert.deepEqual(TABS.map((t) => t.label), ["Übersicht", "Folgen", "Tipps", "Quellen", "Themen", "Projekte", "Verbrauch", "Einstellungen"]);
+  assert.deepEqual(TABS.map((t) => t.label), ["Übersicht", "Überblick", "Folgen", "Tipps", "Quellen", "Themen", "Projekte", "Verbrauch", "Einstellungen"]);
 });
 
 test("leerer oder unbekannter Hash führt zur Übersicht", () => {

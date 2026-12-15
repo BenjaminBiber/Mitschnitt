@@ -1,15 +1,9 @@
-using System.Text;
-using Mitschnitt.Core.Prompts;
-using Mitschnitt.Core.Selection;
-using Mitschnitt.Core.Settings;
-using Mitschnitt.Core.Storage.Repositories;
-
 namespace Mitschnitt.Core.Interests;
 
 /// <summary>
-/// Die Themenbereiche der App. Ein Bereich bündelt Kacheln und den Blickwinkel, mit dem die Prompts Kandidaten bewerten
-/// und Folgen schreiben. Die Prompts selbst nennen kein Fachgebiet; es kommt aus <see cref="Profile"/>. Quellenvorschläge
-/// je Kachel stehen im Themenkatalog <c>source-catalog.json</c> (<see cref="SourceCatalogData"/>).
+/// Vorlagen für Themenkanäle: Name, Blickwinkel und Kacheln. Sie wirken nur beim Anlegen eines Kanals (Seeder,
+/// <c>ChannelCatalog</c>) und ordnen ihm über seinen Vorlagenschlüssel den Themenkatalog <c>source-catalog.json</c> zu
+/// (<see cref="SourceCatalogData"/>). Was zur Laufzeit gilt, steht in der Tabelle <c>channels</c>.
 /// </summary>
 public static class TopicAreas
 {
@@ -21,9 +15,6 @@ public static class TopicAreas
 
     /// <summary>Schlüssel des Bereichs Landwirtschaft.</summary>
     public const string Agrar = "agrar";
-
-    /// <summary>Text für <c>{{profile}}</c>, solange kein Thema ausgewählt ist.</summary>
-    public const string EmptyProfile = "(Der Hörer hat noch keine Themen ausgewählt; bewerte nach allgemeinem Neuigkeitswert.)";
 
     /// <summary>Alle Bereiche in Anzeigereihenfolge.</summary>
     public static IReadOnlyList<TopicArea> All { get; } =
@@ -88,57 +79,4 @@ public static class TopicAreas
     /// <summary>Bereich zum Schlüssel oder null.</summary>
     public static TopicArea? Find(string? key) =>
         string.IsNullOrWhiteSpace(key) ? null : All.FirstOrDefault(a => string.Equals(a.Key, key.Trim(), StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Alle vorgegebenen Kacheln aller Bereiche; keine ist ausgewählt.</summary>
-    public static IReadOnlyList<Interest> Tiles() =>
-    [
-        .. All.SelectMany(area => area.Tiles.Select(tile =>
-            new Interest { Name = tile.Name, Description = tile.Description, Predefined = true, Area = area.Key })),
-    ];
-
-    /// <summary>
-    /// Hörerprofil für die Prompts: je Bereich mit mindestens einem ausgewählten Thema der Blickwinkel und die gewählten
-    /// Themen; eigene Themen ohne Bereich stehen am Ende. Abgewählte Themen kommen nicht vor. Mit
-    /// <paramref name="priorities"/> stehen wichtige Bereiche zuerst und heißen Schwerpunkt, weniger wichtige zuletzt.
-    /// </summary>
-    public static string Profile(IEnumerable<Interest> interests, IReadOnlyDictionary<string, AreaPriority>? priorities = null)
-    {
-        ArgumentNullException.ThrowIfNull(interests);
-        var selected = interests.Where(i => i.Selected).ToList();
-        if (selected.Count == 0)
-        {
-            return EmptyProfile;
-        }
-
-        var text = new StringBuilder();
-        foreach (var area in All.OrderByDescending(a => AreaPriorities.Of(priorities, a.Key)))
-        {
-            var topics = selected.Where(i => Find(i.Area) == area).ToList();
-            if (topics.Count > 0)
-            {
-                text.Append("- Bereich ").Append(area.Name).Append(Marker(AreaPriorities.Of(priorities, area.Key))).Append(": ")
-                    .Append(area.Audience).Append(" Gewählte Themen: ").Append(Names(topics)).Append(".\n");
-            }
-        }
-
-        var other = selected.Where(i => Find(i.Area) is null).ToList();
-        if (other.Count > 0)
-        {
-            text.Append("- Weitere Themen des Hörers: ").Append(Names(other)).Append(".\n");
-        }
-
-        return text.ToString().TrimEnd('\n');
-    }
-
-    private static string Marker(AreaPriority priority) => priority switch
-    {
-        AreaPriority.High => " (Schwerpunkt des Hörers)",
-        AreaPriority.Low => " (nur nebenbei)",
-        _ => string.Empty,
-    };
-
-    private static string Names(IEnumerable<Interest> topics) => string.Join("; ", topics.Select(t =>
-        string.IsNullOrWhiteSpace(t.Description) || t.Predefined
-            ? QuoteBlock.Escape(t.Name)
-            : $"{QuoteBlock.Escape(t.Name)} ({QuoteBlock.Escape(t.Description)})"));
 }

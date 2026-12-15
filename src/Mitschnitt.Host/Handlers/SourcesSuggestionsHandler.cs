@@ -5,7 +5,7 @@ using Mitschnitt.Core.Sources;
 namespace Mitschnitt.Host.Handlers;
 
 /// <summary>
-/// Bridge-Anfrage <c>sources.suggestions</c> <c>{area?}</c>: Quellenvorschläge aus dem Themenkatalog für die gewählten
+/// Bridge-Anfrage <c>sources.suggestions</c> <c>{channelId?}</c>: Quellenvorschläge aus dem Themenkatalog für die gewählten
 /// Themen, je Vorschlag mit <c>exists</c>.
 /// </summary>
 public sealed class SourcesSuggestionsHandler(SourceSuggestions suggestions) : IBridgeHandler
@@ -14,6 +14,6 @@ public sealed class SourcesSuggestionsHandler(SourceSuggestions suggestions) : I
 
     public Task<object?> HandleAsync(JsonElement? payload, CancellationToken cancellationToken)
     {
-        return Task.FromResult<object?>(new { Items = suggestions.List(BridgePayload.OptionalString(payload, "area")) });
+        return Task.FromResult<object?>(new { Items = suggestions.List(BridgePayload.OptionalId(payload, "channelId")) });
     }
 }

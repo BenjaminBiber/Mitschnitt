@@ -52,8 +52,15 @@
 .tip-card--rejected{border-style:dashed}
 .tip-card--rejected .tip-card__host{color:var(--mute)}
 .tip-card--rejected .card__foot{border-top-style:dashed}
-.interest-area__head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
-.interest-area__text{display:grid;gap:6px;min-width:0}
-.interest-area__head .button{flex-shrink:0}
-.interest-area__priority{display:flex;align-items:center;gap:10px;margin-top:4px}
-.interest-area__priority>.muted{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+/* ───────── Kanäle: Kopf mit Blickwinkel und Wichtigkeit, rechts die Aktionen ───────── */
+.channel__head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:14px}
+.channel__text{display:grid;gap:6px;min-width:0;flex:1}
+.channel__text h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px;overflow-wrap:anywhere}
+.channel__perspective{max-width:72ch;overflow-wrap:anywhere}
+.channel__hint{max-width:72ch;border-left:var(--line) solid var(--orange);padding-left:10px;font-size:14px;line-height:1.45}
+.channel__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;max-width:46%}
+.channel__priority{display:flex;align-items:center;gap:10px;margin-top:4px}
+.channel__priority>.muted{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.channel--paused .interest-tiles,.channel--paused .interest-list{opacity:.55}
+.channel .interest-tiles+.interest-list{margin-top:14px}
+.channel-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Claude;
-using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Prompts;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Speech;
@@ -11,8 +11,8 @@ using Mitschnitt.Core.Storage.Repositories;
 namespace Mitschnitt.Core.Pipeline.Steps;
 
 /// <summary>
-/// Schritt 9 <c>SCRIPT</c> (contracts/pipeline-schritte.md): schreibt aus den analysierten Themen (Hauptthema zuerst)
-/// und den Vorschlägen das Dialogskript im Zeichenlimit aus <c>SELECT</c>. Ist der Dialog zu lang oder beginnt er
+/// Schritt 9 <c>SCRIPT</c> (contracts/pipeline-schritte.md): schreibt aus den Blöcken je Kanal (vertiefte Themen
+/// und Kurzmeldungen) und den Vorschlägen das Dialogskript im Zeichenlimit aus <c>SELECT</c>. Ist der Dialog zu lang oder beginnt er
 /// falsch, folgt genau ein Korrekturaufruf (<c>script-fix</c>); danach bearbeitet <see cref="ScriptPostProcessor"/>
 /// nach und entfernt wiederholte Beiträge (Zahl als <c>repeats</c> in der Ausgabe). Titel, Hook und Skript-JSON <c>{dialogue, closing?}</c> landen in der Folge.
 /// </summary>
@@ -32,12 +32,12 @@ public sealed class ScriptStep : IRunStep
     private readonly IClaudeRunner _runner;
     private readonly PromptLibrary _prompts;
     private readonly string _workingDirectory;
-    private readonly InterestRepository? _interests;
+    private readonly ChannelProfile? _profiles;
     private readonly TimeSpan _timeout;
 
     /// <summary>
     /// Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe. Aus
-    /// <paramref name="interests"/> entsteht das Hörerprofil des Prompts.
+    /// <paramref name="profiles"/> entsteht das Hörerprofil des Prompts.
     /// </summary>
     public ScriptStep(
         SettingsStore settings,
@@ -47,9 +47,9 @@ public sealed class ScriptStep : IRunStep
         PromptLibrary prompts,
         string workingDirectory,
         TimeSpan? timeout = null,
-        InterestRepository? interests = null)
+        ChannelProfile? profiles = null)
     {
-        _interests = interests;
+        _profiles = profiles;
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _episodes = episodes ?? throw new ArgumentNullException(nameof(episodes));
@@ -94,7 +94,7 @@ public sealed class ScriptStep : IRunStep
 
         var prompt = _prompts.Render(PromptName, new Dictionary<string, string>
         {
-            ["profile"] = _interests is null ? TopicAreas.EmptyProfile : TopicAreas.Profile(_interests.List()),
+            ["profile"] = _profiles?.ForAll() ?? ChannelProfile.Empty,
             ["style"] = StyleRule(style),
             ["closingRule"] = suggestions.Count == 0
                 ? "Es gibt keine Vorschläge; `closing` bleibt leer."
@@ -192,13 +192,34 @@ public sealed class ScriptStep : IRunStep
 
     private static string TopicBlocks(IReadOnlyList<EpisodeTopic> topics)
     {
+        // Fällt das Hauptthema in der Analyse weg, rückt die nächste vertiefte Meldung nach, sonst die erste Kurzmeldung.
+        var main = topics.FirstOrDefault(t => t.IsMain) ?? topics.FirstOrDefault(t => t.Depth == TopicDepth.Deep) ?? topics[0];
         var builder = new StringBuilder();
+        var block = 0;
+        string? channel = null;
         foreach (var topic in topics)
         {
-            var text = JsonSerializer.Serialize(new
+            if (block == 0 || topic.ChannelName != channel)
             {
+                block++;
+                channel = topic.ChannelName;
+            }
+
+            var text = topic.Depth == TopicDepth.Brief ? JsonSerializer.Serialize(new
+            {
+                block,
+                channel,
+                type = "KURZMELDUNG",
                 title = topic.Title,
-                main = topic.IsMain,
+                main = topic == main,
+                sentence = topic.Summary,
+            }, BlockJson) : JsonSerializer.Serialize(new
+            {
+                block,
+                channel,
+                type = "VERTIEFT",
+                title = topic.Title,
+                main = topic == main,
                 summary = topic.Summary,
                 facts = JsonSerializer.Deserialize<JsonElement>(topic.Facts),
                 background = JsonSerializer.Deserialize<JsonElement>(topic.Background),

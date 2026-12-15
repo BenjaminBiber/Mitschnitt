@@ -65,12 +65,17 @@ export function headerStatus(status, { timeZone } = {}) {
     return { kind: "paused", text: `Lauf pausiert${active.message ? `: ${active.message}` : ""}`, runId: active.runId };
   }
   if (active) {
-    return { kind: "running", text: `Lauf: ${progressText(active)}`, runId: active.runId };
+    return { kind: "running", text: `${active.kind === "OVERVIEW" ? "Überblick" : "Lauf"}: ${progressText(active)}`, runId: active.runId };
   }
   const last = status.lastRun;
   if (last && isProblemRunStatus(last.status)) {
     const reason = last.message ? `: ${last.message}` : "";
     return { kind: "error", text: `Letzter Lauf ${runStatusLabel(last.status)}${reason}`, runId: last.id };
+  }
+  // Ein gescheiterter Überblicks-Lauf meldet sich nicht, er steht hier und in der Übersicht.
+  const overview = status.overview?.lastRun;
+  if (overview && isProblemRunStatus(overview.status)) {
+    return { kind: "error", text: `Überblick nicht aktualisiert${overview.message ? `: ${overview.message}` : ""}`, runId: overview.id };
   }
   if (!status.enabled) return { kind: "off", text: "Mitschnitt ist abgeschaltet" };
   if (status.nextRunAt) return { kind: "idle", text: `Nächste Folge ${formatDateTime(status.nextRunAt, { timeZone })}` };
@@ -99,6 +104,7 @@ export function applyProgress(status, event) {
   const previous = status?.activeRun?.runId === event.runId ? status.activeRun : null;
   const activeRun = {
     runId: event.runId,
+    kind: event.kind ?? previous?.kind ?? "PODCAST",
     status: event.status,
     // Eine Pause meldet keinen Schritt; der zuletzt bekannte bleibt stehen.
     step: event.step ?? previous?.step ?? null,
@@ -109,20 +115,19 @@ export function applyProgress(status, event) {
   return { ...status, activeRun };
 }
 
-/** Übernimmt ein Ereignis run.finished { runId, status, episodeId?, message? } in den Status. */
+/** Übernimmt ein Ereignis run.finished { runId, kind, status, episodeId?, message? } in den Status. */
 export function applyFinished(status, event) {
   if (!event || typeof event.runId !== "number") return status;
-  const previous = status?.lastRun?.id === event.runId ? status.lastRun : null;
+  const isOverview = event.kind === "OVERVIEW";
+  const before = isOverview ? status?.overview?.lastRun : status?.lastRun;
+  const previous = before?.id === event.runId ? before : null;
   const activeRun = status?.activeRun?.runId === event.runId ? null : status?.activeRun ?? null;
-  return {
-    ...status,
-    activeRun,
-    lastRun: {
-      ...previous,
-      id: event.runId,
-      status: event.status,
-      episodeId: event.episodeId ?? previous?.episodeId ?? null,
-      message: event.message ?? previous?.message ?? null,
-    },
+  const lastRun = {
+    ...previous,
+    id: event.runId,
+    status: event.status,
+    episodeId: event.episodeId ?? previous?.episodeId ?? null,
+    message: event.message ?? previous?.message ?? null,
   };
+  return isOverview ? { ...status, activeRun, overview: { ...status?.overview, lastRun } } : { ...status, activeRun, lastRun };
 }

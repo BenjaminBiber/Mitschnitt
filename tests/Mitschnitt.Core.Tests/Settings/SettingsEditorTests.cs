@@ -134,30 +134,29 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
-    public void SetAreaPriority_speichert_und_Save_laesst_die_Wichtigkeit_stehen()
+    public void Save_laesst_die_fruehere_Wichtigkeit_der_Bereiche_stehen()
     {
-        _editor.SetAreaPriority("agrar", AreaPriority.High);
-        _editor.SetAreaPriority("ki", AreaPriority.Low);
-        Assert.Equal("high", _editor.Get()["areaPriorities"]!["agrar"]!.GetValue<string>());
+        _store.Save(_store.Load() with { AreaPriorities = new() { ["agrar"] = AreaPriority.High } });
 
         var json = _editor.Get();
         json["areaPriorities"] = new JsonObject { ["tech"] = "low" };
         _editor.Save(Parse(json.ToJsonString()));
 
-        var stored = _store.Load().AreaPriorities;
-        Assert.Equal(AreaPriority.High, stored["agrar"]);
-        Assert.Equal(AreaPriority.Low, stored["ki"]);
-        Assert.False(stored.ContainsKey("tech"));
-
-        _editor.SetAreaPriority("agrar", AreaPriority.Normal);
-        Assert.False(_store.Load().AreaPriorities.ContainsKey("agrar"));
+        var stored = Assert.Single(_store.Load().AreaPriorities);
+        Assert.Equal(("agrar", AreaPriority.High), (stored.Key, stored.Value));
     }
 
     [Fact]
-    public void SetAreaPriority_lehnt_unbekannten_Bereich_ab()
+    public void Ueberblick_wird_gespeichert_und_geprueft()
     {
-        var error = Assert.Throws<BridgeException>(() => _editor.SetAreaPriority("mode", AreaPriority.High));
-        Assert.Equal(BridgeErrorCodes.Validation, error.Code);
+        var json = _editor.Get();
+        json["overview"]!["time"] = "06:30";
+        json["overview"]!["maxClassificationsPerDay"] = 120;
+        _editor.Save(Parse(json.ToJsonString()));
+        Assert.Equal(("06:30", 120), (_store.Load().Overview.Time, _store.Load().Overview.MaxClassificationsPerDay));
+
+        json["overview"]!["days"] = new JsonArray();
+        Assert.Equal(BridgeErrorCodes.Validation, Assert.Throws<BridgeException>(() => _editor.Save(Parse(json.ToJsonString()))).Code);
     }
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();

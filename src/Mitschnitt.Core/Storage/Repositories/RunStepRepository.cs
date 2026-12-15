@@ -34,6 +34,17 @@ public sealed class RunStepRepository(Database database) : RepositoryBase(databa
     public int PauseRunning(long runId) =>
         Execute("UPDATE run_steps SET status = 'PAUSED' WHERE run_id = $run AND status = 'RUNNING';", ("$run", runId));
 
+    /// <summary>Schließt alle laufenden Checkpoints eines Laufs mit Fehler ab, wenn er statt zu pausieren endet.</summary>
+    public int FailRunning(long runId, string error, DateTimeOffset finishedAt) => Execute(
+        "UPDATE run_steps SET status = 'FAILED', error = $error, finished_at = $at WHERE run_id = $run AND status = 'RUNNING';",
+        ("$error", error), ("$at", finishedAt), ("$run", runId));
+
+    /// <summary>Wann zuletzt ein Lauf gesammelt und zusammengeführt hat, oder null.</summary>
+    public DateTimeOffset? LastMergedAt() =>
+        Scalar("SELECT MAX(finished_at) FROM run_steps WHERE step = 'MERGE' AND item_key = '' AND status = 'DONE';") is string text
+            ? DbValue.ToTime(text)
+            : null;
+
     private static RunStep Map(SqliteDataReader reader) => new()
     {
         Id = reader.Long("id"),

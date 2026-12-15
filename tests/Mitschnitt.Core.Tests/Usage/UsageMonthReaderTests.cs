@@ -46,6 +46,35 @@ public sealed class UsageMonthReaderTests : TempDatabase
     }
 
     [Fact]
+    public void Getrennt_nach_Laufart_und_zusammen()
+    {
+        var runs = new RunRepository(Database);
+        var calls = new ClaudeCallRepository(Database);
+        long Run(RunKind kind, int day)
+        {
+            var id = runs.Add(new Run { Kind = kind, Trigger = RunTrigger.Scheduled, CollectSince = T0, StartedAt = T0.AddDays(day) });
+            runs.SetStatus(id, RunStatus.Succeeded, T0.AddDays(day));
+            return id;
+        }
+
+        var overviews = new[] { Run(RunKind.Overview, 0), Run(RunKind.Overview, 1) };
+        calls.Add(Call(overviews[0], PipelineSteps.Prefilter, 10, 0.1, T0));
+        calls.Add(Call(overviews[1], PipelineSteps.Prefilter, 20, 0.2, T0));
+        calls.Add(Call(Run(RunKind.Podcast, 2), PipelineSteps.Script, 100, 3, T0));
+        calls.Add(Call(null, "BRIEF", 5, null, T0));
+
+        var claude = Create().Get().Claude;
+
+        Assert.Equal(["PODCAST", "OVERVIEW", null], claude.ByKind.Select(k => k.Kind));
+        Assert.Equal([1, 2, 0], claude.ByKind.Select(k => k.Runs));
+        Assert.Equal([100L, 30L, 5L], claude.ByKind.Select(k => k.InputTokens));
+        Assert.Equal(0.3, claude.ByKind[1].ReportedCostUsd!.Value, 6);
+        Assert.Null(claude.ByKind[2].ReportedCostUsd);
+        Assert.Equal(claude.Calls, claude.ByKind.Sum(k => k.Calls));
+        Assert.Equal([null, "OVERVIEW", "OVERVIEW", "PODCAST"], claude.Runs.Select(r => r.Kind).Order());
+    }
+
+    [Fact]
     public void Anderer_Monat_zeigt_dessen_Verbrauch_und_Limits()
     {
         var calls = new ClaudeCallRepository(Database);

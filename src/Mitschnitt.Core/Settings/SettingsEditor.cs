@@ -63,8 +63,8 @@ public sealed class SettingsEditor
 
         lock (_lock)
         {
-            // Den Telegram-Chat setzen nur telegram.connect und telegram.disconnect (TelegramService), die Wichtigkeit
-            // der Bereiche nur SetAreaPriority (Themen-Ansicht).
+            // Den Telegram-Chat setzen nur telegram.connect und telegram.disconnect (TelegramService); die frühere
+            // Wichtigkeit der Bereiche bleibt als Altbestand stehen (ChannelPriorityImport).
             var stored = _store.Load();
             var saved = incoming with
             {
@@ -77,33 +77,6 @@ public sealed class SettingsEditor
         }
     }
 
-    /// <summary>Setzt die Wichtigkeit eines Themenbereichs; normal entfernt den Eintrag.</summary>
-    /// <exception cref="BridgeException"><c>VALIDATION</c> bei unbekanntem Bereich.</exception>
-    public AreaPriority SetAreaPriority(string area, AreaPriority priority)
-    {
-        if (Interests.TopicAreas.Find(area) is null)
-        {
-            throw new BridgeException(BridgeErrorCodes.Validation, $"Unbekannter Themenbereich „{area}“.");
-        }
-
-        lock (_lock)
-        {
-            var stored = _store.Load();
-            var priorities = new Dictionary<string, AreaPriority>(stored.AreaPriorities, StringComparer.Ordinal);
-            if (priority == AreaPriority.Normal)
-            {
-                priorities.Remove(area);
-            }
-            else
-            {
-                priorities[area] = priority;
-            }
-
-            _store.Save(stored with { AreaPriorities = priorities });
-            return priority;
-        }
-    }
-
     private static AppSettings Normalize(AppSettings settings)
     {
         static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -111,6 +84,7 @@ public sealed class SettingsEditor
         return settings with
         {
             Schedule = settings.Schedule with { Time = settings.Schedule.Time.Trim() },
+            Overview = settings.Overview with { Time = settings.Overview.Time.Trim() },
             OutputFolder = Blank(settings.OutputFolder),
             Claude = settings.Claude with
             {

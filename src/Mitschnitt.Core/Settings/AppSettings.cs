@@ -18,6 +18,9 @@ public sealed record AppSettings
     /// <summary>Einrichtung abgeschlossen.</summary>
     public bool OnboardingCompleted { get; init; }
 
+    /// <summary>Kassette und Spieler als 3D-Modell; aus heißt flache 2D-Kassetten ohne WebGL, für schwächere Rechner.</summary>
+    public bool Cassette3d { get; init; } = true;
+
     /// <summary>Material-Ansicht: Kassette und Spieler in 3D mit Farbe und Licht statt als reine Tintenzeichnung.</summary>
     public bool MaterialMode { get; init; }
 
@@ -34,8 +37,8 @@ public sealed record AppSettings
     public int ShowcaseSlots { get; init; } = 2;
 
     /// <summary>
-    /// Wichtigkeit je Themenbereich (Schlüssel aus <c>TopicAreas</c>); ohne Eintrag normal. Setzt nur
-    /// <c>interests.setAreaPriority</c>, <c>settings.save</c> lässt sie unverändert.
+    /// Altbestand aus der Zeit vor den Themenkanälen: Wichtigkeit je Vorlage. <c>ChannelPriorityImport</c> übernimmt sie
+    /// einmalig nach <c>channels.priority</c>; danach wertet sie nichts mehr aus.
     /// </summary>
     public Dictionary<string, AreaPriority> AreaPriorities { get; init; } = [];
 
@@ -50,6 +53,12 @@ public sealed record AppSettings
 
     /// <summary>Höchstzahl Zeichen je Folge (500–20000).</summary>
     public int MaxEpisodeChars { get; init; } = 6200;
+
+    /// <summary>Höchstzahl der Kurzmeldungen je Kanal und Folge (0–10).</summary>
+    public int MaxBriefs { get; init; } = 3;
+
+    /// <summary>Überblick je Kanal.</summary>
+    public OverviewSettings Overview { get; init; } = new();
 
     /// <summary>Modelle je Schritt.</summary>
     public ModelSettings Models { get; init; } = new();

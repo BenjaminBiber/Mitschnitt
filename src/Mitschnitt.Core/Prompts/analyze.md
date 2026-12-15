@@ -1,9 +1,9 @@
 ---
-version: 5
+version: 6
 ---
 Analysiere das folgende Thema für einen privaten deutschen Nachrichten-Podcast anhand der Originalquellen.
 
-Hörerprofil:
+Hörerprofil mit dem Themenkanal, zu dem dieses Thema gehört:
 {{profile}}
 
 Thema: {{title}}{{tip}}

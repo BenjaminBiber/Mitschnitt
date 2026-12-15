@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
+using Mitschnitt.Core.Overview;
 using Mitschnitt.Core.Pipeline;
 using Mitschnitt.Core.Pipeline.Steps;
 using Mitschnitt.Core.Settings;
@@ -15,7 +16,12 @@ public sealed class SelectStepTests : TempDatabase
     private readonly SettingsStore _settings = new(Path.Combine(Path.GetTempPath(), "mitschnitt-tests", Guid.NewGuid().ToString("N"), "settings.json"));
     private readonly List<(CandidateOrigin Origin, int Score, CandidateKind Kind)> _toMerge = [];
     private Action<RunStepContext>? _afterMerge;
-    private readonly Dictionary<int, string> _interestIds = [];
+    private bool _sentences;
+    private readonly Dictionary<int, long> _interests = [];
+    private readonly Dictionary<int, long> _channels = [];
+    private readonly long _channel;
+
+    public SelectStepTests() => _channel = Database.AddChannel();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -39,7 +45,20 @@ public sealed class SelectStepTests : TempDatabase
             foreach (var (origin, score, kind) in _toMerge)
             {
                 var id = Candidates.Add(new Candidate { TopicKey = $"key:{Guid.NewGuid():N}", RunId = context.RunId, Kind = kind, Origin = origin });
-                Candidates.SetPrefilter(id, score, kind, _interestIds.GetValueOrDefault(ids.Count, "[]"), null, CandidateStatus.Scored, null);
+                var channel = _channels.GetValueOrDefault(ids.Count, _channel);
+                var interests = _interests.TryGetValue(ids.Count, out var interest) ? new[] { interest } : [];
+                Candidates.SetClassification(Candidates.Get(id)! with
+                {
+                    Score = score, InterestIds = IdList.Format(interests), ScoredAt = T0, ScoredRunId = context.RunId, Sentence = _sentences ? "Was passiert ist." : null, ScoredChannelIds = [channel],
+                });
+                if (origin != CandidateOrigin.Tip)
+                {
+                    new ChannelItemRepository(Database).Upsert(new ChannelItem
+                    {
+                        ChannelId = channel, CandidateId = id, Score = score, InterestIds = interests, ScoredAt = T0,
+                    });
+                }
+
                 var findingId = Findings.AddIfNew(new Finding
                 {
                     ExternalId = $"ext:{id}", Url = $"https://example.com/{id}", Title = $"Thema {id}", Text = "Text",
@@ -52,7 +71,8 @@ public sealed class SelectStepTests : TempDatabase
             _afterMerge?.Invoke(context);
             return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { candidates = ids, tips = 0 })));
         });
-        var select = new SelectStep(_settings, Candidates, Findings, new InterestRepository(Database), Episodes, EpisodeTopics,
+        var select = new SelectStep(_settings, Candidates, Findings,
+            new ChannelRanking(Candidates, Findings, new ChannelItemRepository(Database), new InterestRepository(Database)), Database.Scopes(_settings, _time), Episodes, EpisodeTopics,
             new CharacterBudget(new UsageLedgerRepository(Database), _time, TimeZoneInfo.Utc), _time);
         var analyze = new DummyStep(PipelineSteps.Analyze, (_, _) => Task.FromResult(StepResult.Done()));
         var finalize = new DummyStep(PipelineSteps.Finalize, (_, _) => Task.FromResult(StepResult.Done()));
@@ -63,11 +83,11 @@ public sealed class SelectStepTests : TempDatabase
     }
 
     [Theory]
-    [InlineData(0, EpisodeKind.Nothing)]
-    [InlineData(1, EpisodeKind.Short)]
-    [InlineData(2, EpisodeKind.Short)]
-    [InlineData(3, EpisodeKind.Full)]
-    public void KindFollowsTopicCount(int topics, EpisodeKind expected) => Assert.Equal(expected, SelectStep.KindFor(topics));
+    [InlineData(0, 0, EpisodeKind.Nothing)]
+    [InlineData(0, 4, EpisodeKind.Short)]
+    [InlineData(2, 3, EpisodeKind.Short)]
+    [InlineData(3, 0, EpisodeKind.Full)]
+    public void KindFollowsDeepTopics(int deep, int briefs, EpisodeKind expected) => Assert.Equal(expected, SelectStep.KindFor(deep, briefs));
 
     [Fact]
     public async Task CreatesFullEpisodeWithTipFirst()
@@ -76,6 +96,7 @@ public sealed class SelectStepTests : TempDatabase
         _toMerge.Add((CandidateOrigin.Auto, 80, CandidateKind.Model));
         _toMerge.Add((CandidateOrigin.Auto, 40, CandidateKind.Tool));
         _toMerge.Add((CandidateOrigin.Tip, 0, CandidateKind.Other));
+        _channels[1] = Database.AddChannel("Zweiter");
 
         var (result, ids) = await RunAsync();
 
@@ -159,56 +180,93 @@ public sealed class SelectStepTests : TempDatabase
         Assert.Equal(EpisodeKind.Nothing, Episodes.GetByRun(result.RunId!.Value)!.Kind);
         Assert.NotNull(Checkpoints.Get(result.RunId.Value, PipelineSteps.Select, SelectStep.BudgetItem));
     }
-    [Fact]
-    public async Task GivesEachSelectedAreaASlot()
-    {
-        var interests = new InterestRepository(Database);
-        var agrar = interests.Add(new Interest { Name = "Test-Agrar", Area = "agrar", Selected = true });
-        var agrarOff = interests.Add(new Interest { Name = "Test-Agrar aus", Area = "agrar", Selected = false });
-        for (var score = 95; score > 65; score -= 5)
-        {
-            // Je ein eigenes Thema, damit die Grenze je Hauptthema nicht greift.
-            var ki = interests.Add(new Interest { Name = $"Test-KI {score}", Area = "ki", Selected = true });
-            _interestIds[_toMerge.Count] = $"[{ki}]";
-            _toMerge.Add((CandidateOrigin.Auto, score, CandidateKind.Tool));
-        }
 
-        _interestIds[_toMerge.Count] = $"[{agrarOff}]";
-        _toMerge.Add((CandidateOrigin.Auto, 64, CandidateKind.Other));
-        _interestIds[_toMerge.Count] = $"[{agrar}]";
-        _toMerge.Add((CandidateOrigin.Auto, 62, CandidateKind.Other));
+    [Fact]
+    public async Task BuildsBlocksWithBriefsPerChannel()
+    {
+        _sentences = true;
+        var farm = Database.AddChannel("Hof", ChannelPriority.High);
+        var garden = Database.AddChannel("Garten", ChannelPriority.Low);
+        Add(_channel, 90);
+        Add(_channel, 85);
+        Add(farm, 66);
+        Add(farm, 64);
+        Add(farm, 62);
+        Add(garden, 95);
 
         var (result, ids) = await RunAsync();
 
-        var episode = Episodes.GetByRun(result.RunId!.Value)!;
-        var chosen = EpisodeTopics.ListByEpisode(episode.Id).Select(t => t.CandidateId!.Value).ToList();
-        Assert.Equal(6, chosen.Count);
-        Assert.Contains(ids[7], chosen);
-        Assert.DoesNotContain(ids[6], chosen);
+        var topics = EpisodeTopics.ListByEpisode(Episodes.GetByRun(result.RunId!.Value)!.Id);
+        Assert.Equal([2, 3, 4, 0, 1, 5], topics.Select(t => ids.IndexOf(t.CandidateId!.Value)));
+        Assert.Equal(["Hof", "Hof", "Hof", "Testkanal", "Testkanal", "Garten"], topics.Select(t => t.ChannelName));
+        Assert.Equal(farm, topics[0].ChannelId);
+        Assert.Equal([2, 3, 0], topics.Where(t => t.Depth == TopicDepth.Deep).Select(t => ids.IndexOf(t.CandidateId!.Value)));
+        Assert.All(topics.Where(t => t.Depth == TopicDepth.Brief), t =>
+        {
+            Assert.Equal("Was passiert ist.", t.Summary);
+            Assert.Equal($"[\"https://example.com/{t.CandidateId}\"]", t.SourceUrls);
+            Assert.Equal(CandidateStatus.Selected, Candidates.Get(t.CandidateId!.Value)!.Status);
+        });
+        using var output = JsonDocument.Parse(Checkpoints.Get(result.RunId.Value, PipelineSteps.Select, "")!.Output!);
+        Assert.Equal(3, output.RootElement.GetProperty("topics").GetArrayLength());
+        Assert.Equal(3, output.RootElement.GetProperty("briefs").GetArrayLength());
     }
 
     [Fact]
-    public async Task ImportantAreaOutranksHigherScores()
+    public async Task NamesChannelsThatFoundNoPlace()
     {
-        _settings.Save(new AppSettings { MaxTopics = 3, ShowcaseSlots = 0, AreaPriorities = new() { ["agrar"] = AreaPriority.High } });
-        var interests = new InterestRepository(Database);
-        var ki = interests.Add(new Interest { Name = "Test-KI", Area = "ki", Selected = true });
-        var ki2 = interests.Add(new Interest { Name = "Test-KI 2", Area = "ki", Selected = true });
-        var agrar = interests.Add(new Interest { Name = "Test-Agrar", Area = "agrar", Selected = true });
-        _interestIds[0] = $"[{ki}]";
-        _toMerge.Add((CandidateOrigin.Auto, 90, CandidateKind.Tool));
-        _interestIds[1] = $"[{ki2}]";
-        _toMerge.Add((CandidateOrigin.Auto, 85, CandidateKind.Tool));
-        _interestIds[2] = $"[{agrar}]";
-        _toMerge.Add((CandidateOrigin.Auto, 66, CandidateKind.Other));
-        _interestIds[3] = $"[{agrar}]";
-        _toMerge.Add((CandidateOrigin.Auto, 64, CandidateKind.Other));
+        _settings.Save(new AppSettings { MaxTopics = 1, ShowcaseSlots = 0, MaxBriefs = 0 });
+        Add(_channel, 90);
+        Add(Database.AddChannel("Hof"), 80);
+        Add(Database.AddChannel("Leer"), 20);
 
+        var (result, _) = await RunAsync();
+
+        Assert.Equal(["Hof"], Episodes.GetByRun(result.RunId!.Value)!.MissingChannels);
+    }
+
+    [Fact]
+    public async Task ItemInSeveralChannelsBelongsToTheStrongestOne()
+    {
+        var farm = Database.AddChannel("Hof", ChannelPriority.High);
+        Add(_channel, 80);
+        _afterMerge = context => new ChannelItemRepository(Database).Upsert(new ChannelItem
+        {
+            ChannelId = farm, CandidateId = Candidates.ListByRun(context.RunId)[0].Id, Score = 65, ScoredAt = T0,
+        });
+
+        var (result, _) = await RunAsync();
+
+        var topic = Assert.Single(EpisodeTopics.ListByEpisode(Episodes.GetByRun(result.RunId!.Value)!.Id));
+        Assert.Equal("Hof", topic.ChannelName);
+    }
+
+    [Fact]
+    public async Task MinimumScoreAndPauseApplyPerChannel()
+    {
+        var channels = new ChannelRepository(Database);
+        var strict = Database.AddChannel("Streng");
+        channels.Update(channels.Get(strict)! with { MinScore = 90 });
+        var paused = Database.AddChannel("Pause", active: false);
+        Add(strict, 89);
+        Add(strict, 91);
+        Add(paused, 99);
+
+        Assert.Equal([1], await ChosenAsync());
+    }
+
+    private void Add(long channel, int score, bool selected = true)
+    {
+        var index = _toMerge.Count;
+        _channels[index] = channel;
+        _interests[index] = new InterestRepository(Database).Add(new Interest { ChannelId = channel, Name = $"Thema {index}", Selected = selected });
+        _toMerge.Add((CandidateOrigin.Auto, score, CandidateKind.Tool));
+    }
+
+    private async Task<SortedSet<int>> ChosenAsync()
+    {
         var (result, ids) = await RunAsync();
-
-        // Normal käme nur ein Agrar-Thema mit; wichtig heißt zwei Plätze, und das zweite KI-Thema (85) fällt heraus.
         var episode = Episodes.GetByRun(result.RunId!.Value)!;
-        var chosen = EpisodeTopics.ListByEpisode(episode.Id).Select(t => t.CandidateId!.Value).ToHashSet();
-        Assert.Equal(new HashSet<long> { ids[0], ids[2], ids[3] }, chosen);
+        return [.. EpisodeTopics.ListByEpisode(episode.Id).Select(t => ids.IndexOf(t.CandidateId!.Value))];
     }
 }

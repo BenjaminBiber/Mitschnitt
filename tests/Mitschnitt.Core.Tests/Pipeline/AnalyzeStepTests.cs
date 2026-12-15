@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Claude;
 using Mitschnitt.Core.Pipeline;
 using Mitschnitt.Core.Pipeline.Steps;
@@ -21,6 +22,8 @@ public sealed class AnalyzeStepTests : TempDatabase
     private readonly string _work = Path.Combine(Path.GetTempPath(), "mitschnitt-tests", Guid.NewGuid().ToString("N"), "analyze");
     private readonly FakePreviewImageResolver _images = new(new Uri("https://example.com/og.png"));
     private readonly List<CandidateOrigin> _topics = [];
+    private long? _topicChannel;
+    private bool _withBrief;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -66,18 +69,57 @@ public sealed class AnalyzeStepTests : TempDatabase
                 EpisodeTopics.Add(new EpisodeTopic
                 {
                     EpisodeId = episodeId, CandidateId = id, Position = ids.Count, IsMain = ids.Count == 0, IsTip = origin == CandidateOrigin.Tip,
-                    Title = $"Thema {id}", Summary = "", Facts = "[]",
+                    Title = $"Thema {id}", Summary = "", Facts = "[]", ChannelId = _topicChannel,
                 });
                 ids.Add(id);
             }
 
+            if (_withBrief)
+            {
+                var id = Candidates.Add(new Candidate { TopicKey = "kurz", RunId = context.RunId, Kind = CandidateKind.Tool, Origin = CandidateOrigin.Auto });
+                EpisodeTopics.Add(new EpisodeTopic
+                {
+                    EpisodeId = episodeId, CandidateId = id, Position = 99, Title = "Kurz", Summary = "Satz.", Facts = "[]", Depth = TopicDepth.Brief,
+                });
+            }
+
             return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { episodeId, kind = "FULL", chars = 6200, topics = ids })));
         });
-        var analyze = new AnalyzeStep(_settings, Candidates, Findings, EpisodeTopics, Tips, runner, new PromptLibrary(), _images, _work, blocks: Blocks);
+        var analyze = new AnalyzeStep(_settings, Candidates, Findings, EpisodeTopics, Tips, runner, new PromptLibrary(), _images, _work, blocks: Blocks,
+            profiles: new ChannelProfile(new ChannelRepository(Database), new InterestRepository(Database)));
         var orchestrator = new RunOrchestrator([select, analyze], Runs, Checkpoints, new RunLock(Runs), new ProgressReporter(), time: _time);
         var result = await orchestrator.StartAsync(new RunRequest { Trigger = RunTrigger.Manual, CollectSince = T0.AddDays(-7) }, Token)
             .WaitAsync(TimeSpan.FromSeconds(10), Token);
         return (result, ids, episodeId);
+    }
+
+    [Fact]
+    public async Task AnalyzesOnlyDeepTopicsWithTheProfileOfTheirChannel()
+    {
+        _topicChannel = Database.AddChannel("Hof", perspective: "Kleiner Betrieb.");
+        Database.AddChannel("KI", perspective: "Entwickler.");
+        _topics.Add(CandidateOrigin.Auto);
+        _withBrief = true;
+        var runner = new FakeClaudeRunner().RespondWith(_ => FakeClaudeRunner.Ok(Usable));
+
+        var (_, _, episodeId) = await RunAsync(runner);
+
+        var request = Assert.Single(runner.Requests);
+        Assert.Contains("Kleiner Betrieb.", request.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Entwickler.", request.Prompt, StringComparison.Ordinal);
+        Assert.Equal(["Worum es geht.", "Satz."], EpisodeTopics.ListByEpisode(episodeId).Select(t => t.Summary));
+    }
+
+    [Fact]
+    public async Task BriefsCarryTheEpisodeWhenAllDeepTopicsAreDropped()
+    {
+        _topics.Add(CandidateOrigin.Auto);
+        _withBrief = true;
+
+        var (result, _, episodeId) = await RunAsync(new FakeClaudeRunner().RespondWith(_ => FakeClaudeRunner.Ok("""{"usable":false,"summary":"","facts":[],"openQuestions":[],"links":[]}""")));
+
+        Assert.NotEqual(RunStatus.Nothing, result.FinalStatus);
+        Assert.Equal("Kurz", Assert.Single(EpisodeTopics.ListByEpisode(episodeId)).Title);
     }
 
     [Fact]

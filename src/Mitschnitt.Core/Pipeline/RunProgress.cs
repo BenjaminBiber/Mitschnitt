@@ -8,6 +8,9 @@ public sealed record RunProgress
     /// <summary>Lauf.</summary>
     public required long RunId { get; init; }
 
+    /// <summary>Laufart.</summary>
+    public RunKind Kind { get; init; } = RunKind.Podcast;
+
     /// <summary>Zustand des Laufs.</summary>
     public required RunStatus RunStatus { get; init; }
 

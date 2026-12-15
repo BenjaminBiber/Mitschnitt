@@ -2,6 +2,7 @@
 
 export const TABS = [
   { id: "overview", label: "Übersicht", icon: "dashboard" },
+  { id: "digest", label: "Überblick", icon: "newspaper" },
   { id: "episodes", label: "Folgen", icon: "podcasts" },
   { id: "tips", label: "Tipps", icon: "lightbulb" },
   { id: "sources", label: "Quellen", icon: "rss_feed" },

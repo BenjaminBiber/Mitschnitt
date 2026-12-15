@@ -3,12 +3,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Mitschnitt.Core.Abstractions;
 using Mitschnitt.Core.Bridge;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Claude;
 using Mitschnitt.Core.Episodes;
 using Mitschnitt.Core.Hosting;
 using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Tips;
 using Mitschnitt.Core.Onboarding;
+using Mitschnitt.Core.Overview;
 using Mitschnitt.Core.Projects;
 using Mitschnitt.Core.Pipeline;
 using Mitschnitt.Core.Pipeline.Steps;
@@ -50,14 +52,27 @@ public static class MitschnittServices
         services.AddSingleton(options);
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new SettingsStore(paths.Settings));
-        services.AddSingleton(_ => OpenDatabase(paths));
+        services.AddSingleton(sp => OpenDatabase(paths, sp.GetRequiredService<SettingsStore>()));
         services.AddSingleton<RunRepository>();
         services.AddSingleton<RunStepRepository>();
         services.AddSingleton<ClaudeCallRepository>();
         services.AddSingleton<EpisodeRepository>();
         services.AddSingleton<EpisodeTopicRepository>();
         services.AddSingleton<RatingRepository>();
+        services.AddSingleton<ItemRatingRepository>();
+        services.AddSingleton<CoverageRepository>();
         services.AddSingleton<InterestRepository>();
+        services.AddSingleton<ChannelRepository>();
+        services.AddSingleton<ChannelItemRepository>();
+        services.AddSingleton<SourceChannelRepository>();
+        services.AddSingleton<ChannelProfile>();
+        services.AddSingleton<ChannelScopeFactory>();
+        services.AddSingleton<ChannelCatalog>();
+        services.AddSingleton<CoverageReader>();
+        services.AddSingleton<ChannelRanking>();
+        services.AddSingleton<OverviewSchedule>();
+        services.AddSingleton<OverviewReader>();
+        services.AddSingleton<OverviewFeedback>();
         services.AddSingleton<SourceRepository>();
         services.AddSingleton<ProjectRepository>();
         services.AddSingleton<ClaudeProfileLocator>();
@@ -80,6 +95,7 @@ public static class MitschnittServices
         services.AddSingleton(sp => new OnboardingService(
             sp.GetRequiredService<SettingsStore>(),
             sp.GetRequiredService<InterestRepository>(),
+            sp.GetRequiredService<ChannelRepository>(),
             sp.GetRequiredService<SourceRepository>(),
             sp.GetRequiredService<ProjectRepository>(),
             sp.GetRequiredService<ISecretStore>(),
@@ -101,6 +117,7 @@ public static class MitschnittServices
         services.AddSingleton(sp => new SourceSuggestions(
             sp.GetRequiredService<SourceRepository>(),
             sp.GetRequiredService<InterestRepository>(),
+            sp.GetRequiredService<ChannelRepository>(),
             sp.GetRequiredService<ISourceSuggestionFilter>()));
         services.AddSingleton<EpisodeArchive>();
         services.AddSingleton(_ => new ScheduleCalculator(TimeProvider.System));
@@ -184,7 +201,19 @@ public static class MitschnittServices
         services.AddSingleton<IBridgeHandler, InterestsUpdateHandler>();
         services.AddSingleton<IBridgeHandler, InterestsDeleteHandler>();
         services.AddSingleton<IBridgeHandler, InterestsToggleHandler>();
-        services.AddSingleton<IBridgeHandler, InterestsSetAreaPriorityHandler>();
+        services.AddSingleton<IBridgeHandler, ChannelsListHandler>();
+        services.AddSingleton<IBridgeHandler, ChannelsAddHandler>();
+        services.AddSingleton<IBridgeHandler, ChannelsUpdateHandler>();
+        services.AddSingleton<IBridgeHandler, ChannelsSetPriorityHandler>();
+        services.AddSingleton<IBridgeHandler, ChannelsSetActiveHandler>();
+        services.AddSingleton<IBridgeHandler, ChannelsSetSourcesHandler>();
+        services.AddSingleton<IBridgeHandler, ChannelsDeleteHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesSetChannelsHandler>();
+        services.AddSingleton<IBridgeHandler, SourcesCoverageHandler>();
+        services.AddSingleton<IBridgeHandler, OverviewGetHandler>();
+        services.AddSingleton<IBridgeHandler, OverviewStartHandler>();
+        services.AddSingleton<IBridgeHandler, OverviewRateHandler>();
+        services.AddSingleton<IBridgeHandler, OverviewTipHandler>();
         services.AddSingleton<IBridgeHandler, OnboardingStateHandler>();
         services.AddSingleton<IBridgeHandler, OnboardingCompleteHandler>();
         services.AddSingleton<IBridgeHandler, ClaudeProfilesHandler>();
@@ -241,14 +270,25 @@ public static class MitschnittServices
                 var policy = new LimitPolicy(settings.Limits);
                 return MonthUsageInfo.Create(new UsageLedger(ledgerRepository, claudeCalls, policy, time), policy);
             },
-            services.GetRequiredService<TipRepository>());
+            services.GetRequiredService<TipRepository>(),
+            services.GetRequiredService<ChannelRepository>(),
+            services.GetRequiredService<OverviewReader>().Status);
     }
 
-    private static Database OpenDatabase(AppPaths paths)
+    private static Database OpenDatabase(AppPaths paths, SettingsStore settings)
     {
         var database = new Database(paths.Database);
         database.Initialize();
         new DatabaseSeeder(database).Apply();
+        try
+        {
+            new ChannelPriorityImport(database, settings).Apply();
+        }
+        catch (InvalidDataException)
+        {
+            // Unlesbare Einstellungen meldet die Oberfläche; die Wichtigkeit wird beim nächsten Start übernommen.
+        }
+
         return database;
     }
 }

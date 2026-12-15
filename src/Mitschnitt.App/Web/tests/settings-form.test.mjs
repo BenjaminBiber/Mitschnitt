@@ -9,6 +9,7 @@ import {
 const defaults = () => ({
   schemaVersion: 1, enabled: true, autostart: true, onboardingCompleted: false,
   schedule: { days: ["Tuesday", "Friday"], time: "06:00", leadMinutes: 60 },
+  overview: { enabled: true, days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], time: "05:00", maxClassificationsPerDay: 300, maxItems: 10 }, maxBriefs: 3,
   freshnessDays: 7, maxTopics: 6, showcaseSlots: 2, minScore: 60, maxDialogueSeconds: 360, maxClosingSeconds: 60, maxEpisodeChars: 6200,
   models: { prefilter: "haiku", webSearch: "sonnet", analyze: "sonnet", suggest: "sonnet", brief: "sonnet", script: "opus" },
   claude: { profile: "standard", executablePath: null },
@@ -19,7 +20,7 @@ const defaults = () => ({
 });
 
 test("Reiter wie contracts/ui-contract.md, Unbekanntes wird Allgemein", () => {
-  assert.deepEqual(SETTINGS_TABS.map((t) => t.label), ["Allgemein", "Zeitplan", "Folge", "Claude", "Stimmen", "Zugänge", "Telegram", "Limits", "Über & Updates"]);
+  assert.deepEqual(SETTINGS_TABS.map((t) => t.label), ["Allgemein", "Zeitplan", "Überblick", "Folge", "Claude", "Stimmen", "Zugänge", "Telegram", "Limits", "Über & Updates"]);
   assert.equal(settingsTab(["speech"]), "speech");
   assert.equal(settingsTab([]), "general");
   assert.equal(settingsTab(["quatsch"]), "general");
@@ -98,6 +99,7 @@ test("Fehler verweisen auf den richtigen Reiter", () => {
   assert.equal(tabOfPath("xApi.maxPostsPerRun"), "limits");
   assert.equal(tabOfPath("outputFolder"), "general");
   assert.equal(tabOfPath("materialMode"), "general");
+  assert.equal(tabOfPath("cassette3d"), "general");
   assert.equal(tabOfPath("maxTopics"), "episode");
 });
 
@@ -157,6 +159,11 @@ test("Kurzfassung je Bereich für die Navigation", () => {
   const d = defaults();
   assert.equal(tabSummary("general", d), "Aktiv · Autostart");
   assert.equal(tabSummary("schedule", d), "Di, Fr · 06:00");
+  assert.equal(tabSummary("overview", d), "täglich · 05:00");
+  assert.equal(tabSummary("overview", setPath(d, "overview.days", ["Monday"])), "Mo · 05:00");
+  assert.equal(tabSummary("overview", setPath(d, "overview.enabled", false)), "Aus");
+  assert.equal(tabOfPath("overview.time"), "overview");
+  assert.deepEqual(validateSettings(setPath(setPath(d, "overview.days", []), "overview.maxItems", 99)).map((e) => e.path), ["overview.days", "overview.maxItems"]);
   assert.equal(tabSummary("episode", d), "6 Themen · ≤ 7:00 min");
   assert.equal(tabSummary("claude", d, { claudeOk: true }), "standard · geprüft");
   assert.equal(tabSummary("speech", d, { providerLabel: "ElevenLabs" }), "ElevenLabs · Lebhaft");

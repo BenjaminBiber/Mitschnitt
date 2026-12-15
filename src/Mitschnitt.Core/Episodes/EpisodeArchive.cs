@@ -67,6 +67,9 @@ public sealed class EpisodeArchive(
             Suggestion = ParseNode(t.Suggestion) as JsonObject,
             Rating = ratings.TryGetValue(t.Id, out var rating) ? DbValue.FromEnum(rating.Value) : null,
             RatingReason = ratings.GetValueOrDefault(t.Id)?.Reason,
+            ChannelId = t.ChannelId,
+            ChannelName = t.ChannelName,
+            Depth = DbValue.FromEnum(t.Depth),
         }).ToList();
 
         var notes = new List<string>();
@@ -83,6 +86,7 @@ public sealed class EpisodeArchive(
             Script = ParseNode(episode.Script) as JsonObject ?? [],
             Topics = topics,
             Notes = notes,
+            MissingChannels = episode.MissingChannels,
             ExportPath = episode.ExportPath,
             ExportStatus = episode.ExportStatus is { } status ? DbValue.FromEnum(status) : null,
         };

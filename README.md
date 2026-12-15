@@ -35,7 +35,9 @@ nach `%AppData%\Mitschnitt` um.
 - **Automatische Folgen**: zwei Termine pro Woche (frei wählbar); verpasste Termine werden beim nächsten Start
   einmal nachgeholt, ein Hauptschalter pausiert alles. „Folge jetzt erzeugen“ startet sofort einen Lauf.
 - **Quellen**: Hacker News, GitHub, YouTube, RSS/Atom-Feeds, Reddit und X (API mit Kostenlimit oder Websuche).
-- **Auswahl nach Interessen**: Themen mit Gewichten; Daumen hoch/runter in der Folge passt die Gewichte an.
+- **Themenkanäle**: eigene Kanäle mit Blickwinkel, Stichworten, Wichtigkeit und Quellen; Daumen hoch/runter passt die
+  Gewichte an. Jede Folge besteht aus Blöcken je Kanal mit vertieften Meldungen und Kurzmeldungen.
+- **Überblick**: ein sparsamer täglicher Lauf ordnet neue Meldungen je Kanal ein, auch an Tagen ohne Folge.
 - **Analyse der Originalquellen** über den lokalen `claude`-Prozess, abgeschirmt (keine Hooks, keine MCP-Server,
   keine Bash-/Schreib-Werkzeuge).
 - **Projekte**: Ordner eigener Repos eintragen; Mitschnitt liest einen gefilterten Schnappschuss, erstellt einen
@@ -64,7 +66,7 @@ Unter [Releases](https://github.com/BenjaminBiber/Mitschnitt/releases/latest) de
 `%LocalAppData%\Mitschnitt`, startet im Tray und aktualisiert sich selbst; manuell über „Über/Updates“ oder
 Tray › „Nach Updates suchen“. Deinstallieren über die Windows-Einstellungen › Apps.
 
-**macOS:** Unter Releases `Mitschnitt-osx-arm64-Portable.zip` laden, entpacken und `Mitschnitt.app` nach
+**macOS (Apple Silicon):** Unter Releases `Mitschnitt-osx-arm64.dmg` laden, öffnen und `Mitschnitt.app` auf
 „Programme“ ziehen. Die App ist nur ad hoc signiert und nicht notarisiert: Beim ersten Start meldet macOS, dass
 sie nicht geprüft werden kann. Dann unter Systemeinstellungen › Datenschutz & Sicherheit „Dennoch öffnen“ wählen,
 oder im Terminal:
@@ -74,9 +76,9 @@ xattr -dr com.apple.quarantine /Applications/Mitschnitt.app
 ```
 
 Mitschnitt lebt danach in der Menüleiste; das Dock-Symbol erscheint nur, solange das Fenster offen ist. Den
-Autostart (LaunchAgent) setzt der Schalter in den Einstellungen. Das Release enthält auch ein
-`Mitschnitt-osx-arm64-Setup.pkg`; unsigniert blockiert macOS es aber ebenso. Daten liegen unter
-`~/Library/Application Support/Mitschnitt`, Schlüssel im Anmelde-Schlüsselbund.
+Autostart (LaunchAgent) setzt der Schalter in den Einstellungen. Das Release enthält auch
+`Mitschnitt-osx-arm64-Portable.zip` und `Mitschnitt-osx-arm64-Setup.pkg`; unsigniert blockiert macOS beide ebenso.
+Daten liegen unter `~/Library/Application Support/Mitschnitt`, Schlüssel im Anmelde-Schlüsselbund.
 
 Beim ersten Start führt der Assistent „Ersteinrichtung“ durch Claude-Konto, Themen, Quellen, Projekte, Stimmen
 und Ausgabeordner. Vorher startet kein Lauf.
@@ -139,7 +141,8 @@ auf `127.0.0.1`; `MITSCHNITT_WEBVIEW_CONTENT=folder` schaltet zum Testen auf die
 (ohne Port, Adressen wie in der WPF-App).
 
 Das Bündel `artifacts/Mitschnitt.app` (ad hoc signiert) baut `./scripts/build-macos.sh --no-pack`; ohne
-`--no-pack` entstehen zusätzlich die Velopack-Pakete in `Releases/` (dafür muss `vpk` installiert sein).
+`--no-pack` entstehen zusätzlich die Velopack-Pakete in `Releases/` und
+`artifacts/Mitschnitt-osx-arm64.dmg` (dafür muss `vpk` installiert sein).
 
 Daten einer Entwicklungsinstanz liegen unter `%AppData%\Mitschnitt`; zum Zurücksetzen die App beenden und den
 Ordner umbenennen. Ein Release entsteht in GitHub Actions, sobald `<Version>` in `Directory.Build.props` auf

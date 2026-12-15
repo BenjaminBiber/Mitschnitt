@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Mitschnitt.Core.Abstractions;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
@@ -28,6 +29,7 @@ public sealed class CollectXApiStep : IRunStep
     private readonly UsageLedger _ledger;
     private readonly TimeProvider _time;
     private readonly SourceBlockRepository? _blocks;
+    private readonly ChannelScopeFactory? _scopes;
 
     /// <summary>Erstellt den Schritt (gesperrte Quellen aus <paramref name="blocks"/> werden übersprungen); je Ausführung entsteht eine <see cref="XApiSource"/> mit den Grenzen aus den Einstellungen.</summary>
     public CollectXApiStep(
@@ -38,9 +40,11 @@ public sealed class CollectXApiStep : IRunStep
         ISecretStore secrets,
         UsageLedger ledger,
         TimeProvider? time = null,
-        SourceBlockRepository? blocks = null)
+        SourceBlockRepository? blocks = null,
+        ChannelScopeFactory? scopes = null)
     {
         _blocks = blocks;
+        _scopes = scopes;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _sources = sources ?? throw new ArgumentNullException(nameof(sources));
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -58,7 +62,8 @@ public sealed class CollectXApiStep : IRunStep
     {
         ArgumentNullException.ThrowIfNull(context);
         var targets = SourceItems.WithoutBlocked(
-                _sources.ListEnabled().Where(s => s.Type is SourceType.XAccount or SourceType.XSearch), SourceBlocklist.Load(_blocks), context)
+                _sources.ListEnabled().Where(s => s.Type is SourceType.XAccount or SourceType.XSearch), SourceBlocklist.Load(_blocks), context,
+                _scopes?.Create())
             .Select(s => (Source: s, WebFound: SourceItems.Found(context.GetOutput(PipelineSteps.CollectWeb, SourceItems.Key(s)))))
             .Where(t => t.WebFound is null or 0)
             .ToList();

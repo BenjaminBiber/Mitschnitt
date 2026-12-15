@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace Mitschnitt.Core.Storage.Repositories;
@@ -6,15 +7,16 @@ namespace Mitschnitt.Core.Storage.Repositories;
 public sealed class EpisodeRepository(Database database) : RepositoryBase(database)
 {
     private const string Columns =
-        "id, run_id, kind, title, hook, script, audio_file, audio_voice, duration_seconds, export_path, export_status, notes, created_at";
+        "id, run_id, kind, title, hook, script, audio_file, audio_voice, duration_seconds, export_path, export_status, notes, created_at, missing_channels";
 
     /// <summary>Legt eine Folge an und gibt ihre ID zurück.</summary>
     public long Add(Episode episode) => Insert(
-        "INSERT INTO episodes (run_id, kind, title, hook, script, audio_file, audio_voice, duration_seconds, export_path, export_status, notes, created_at) " +
-        "VALUES ($run, $kind, $title, $hook, $script, $audio, $voice, $duration, $exportPath, $exportStatus, $notes, $created) RETURNING id;",
+        "INSERT INTO episodes (run_id, kind, title, hook, script, audio_file, audio_voice, duration_seconds, export_path, export_status, notes, created_at, missing_channels) " +
+        "VALUES ($run, $kind, $title, $hook, $script, $audio, $voice, $duration, $exportPath, $exportStatus, $notes, $created, $missing) RETURNING id;",
         ("$run", episode.RunId), ("$kind", episode.Kind), ("$title", episode.Title), ("$hook", episode.Hook), ("$script", episode.Script),
         ("$audio", episode.AudioFile), ("$voice", episode.AudioVoice), ("$duration", episode.DurationSeconds),
-        ("$exportPath", episode.ExportPath), ("$exportStatus", episode.ExportStatus), ("$notes", episode.Notes), ("$created", episode.CreatedAt));
+        ("$exportPath", episode.ExportPath), ("$exportStatus", episode.ExportStatus), ("$notes", episode.Notes), ("$created", episode.CreatedAt),
+        ("$missing", JsonSerializer.Serialize(episode.MissingChannels)));
 
     /// <summary>Liest eine Folge oder null.</summary>
     public Episode? Get(long id) => QuerySingle($"SELECT {Columns} FROM episodes WHERE id = $id;", Map, ("$id", id));
@@ -63,5 +65,6 @@ public sealed class EpisodeRepository(Database database) : RepositoryBase(databa
         ExportStatus = reader.EnumOrNull<ExportStatus>("export_status"),
         Notes = reader.TextOrNull("notes"),
         CreatedAt = reader.Time("created_at"),
+        MissingChannels = JsonSerializer.Deserialize<List<string>>(reader.Text("missing_channels")) ?? [],
     };
 }

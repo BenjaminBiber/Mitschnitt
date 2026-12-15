@@ -1,7 +1,7 @@
 namespace Mitschnitt.Core.Interests;
 
-/// <summary>Ein Themenbereich mit seinen Kacheln; Quellenvorschläge kommen aus <see cref="SourceCatalogData"/>.</summary>
-/// <param name="Key">Schlüssel in <c>interests.area</c>, z. B. <c>ki</c>.</param>
+/// <summary>Vorlage eines Themenkanals mit ihren Kacheln; Quellenvorschläge kommen aus <see cref="SourceCatalogData"/>.</summary>
+/// <param name="Key">Schlüssel in <c>channels.template_key</c>, z. B. <c>ki</c>.</param>
 /// <param name="Name">Anzeigename.</param>
 /// <param name="Description">Ein Satz für die Oberfläche.</param>
 /// <param name="Audience">Blickwinkel des Hörers für die Prompts: wer zuhört und was für ihn zählt.</param>

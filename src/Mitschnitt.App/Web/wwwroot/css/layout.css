@@ -25,7 +25,7 @@
 .nav{grid-column:2}
 .bar-end{grid-column:3}
 
-/* Acht Bereiche brauchen Platz: unter 1780 px rückt die Navigation an die Marke, darunter läuft die Schrift schmaler. */
+/* Neun Bereiche brauchen Platz: unter 1780 px rückt die Navigation an die Marke, darunter läuft die Schrift schmaler. */
 @media (max-width:1780px){
   .bar{grid-template-columns:auto 1fr auto}
   .nav{padding-left:20px;gap:2px}
@@ -47,6 +47,11 @@
   .nav a:hover,.nav a[aria-current]{padding-left:18px}
   .nav a:hover::after{left:18px}
   .bar-end .btn{padding:0 9px;gap:7px;font-stretch:86%;letter-spacing:.05em}
+}
+@media (max-width:960px){
+  .nav a{padding:0 4px}
+  .nav a:hover,.nav a[aria-current]{padding-left:16px}
+  .nav a i{left:4px}
 }
 @media (max-width:880px){
   .bar-end .btn > span{display:none}

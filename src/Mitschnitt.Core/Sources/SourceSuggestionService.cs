@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Mitschnitt.Core.Bridge;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Claude;
 using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Prompts;
@@ -39,6 +40,7 @@ public sealed class SourceSuggestionService
     private readonly PromptLibrary _prompts;
     private readonly SourceRepository _sources;
     private readonly InterestRepository _interests;
+    private readonly ChannelRepository _channels;
     private readonly ISourceProbe _probe;
     private readonly string _workRoot;
     private readonly Func<string> _model;
@@ -51,6 +53,7 @@ public sealed class SourceSuggestionService
     /// <param name="prompts">Prompt und Schema <c>source-suggest</c>.</param>
     /// <param name="sources">Vorhandene Quellen (Dubletten).</param>
     /// <param name="interests">Themen (Profil, Thema zu <c>interestId</c>).</param>
+    /// <param name="channels">Kanäle (Profil, Thema zu <c>channelId</c>).</param>
     /// <param name="probe">Erreichbarkeitsprüfung.</param>
     /// <param name="workRoot">Arbeitsordner der Aufrufe (<c>AppPaths.Work</c>); je Aufruf ein leerer Unterordner.</param>
     /// <param name="model">Liefert das Modell (<c>settings.models.webSearch</c>).</param>
@@ -62,6 +65,7 @@ public sealed class SourceSuggestionService
         PromptLibrary prompts,
         SourceRepository sources,
         InterestRepository interests,
+        ChannelRepository channels,
         ISourceProbe probe,
         string workRoot,
         Func<string> model,
@@ -74,6 +78,7 @@ public sealed class SourceSuggestionService
         _prompts = prompts ?? throw new ArgumentNullException(nameof(prompts));
         _sources = sources ?? throw new ArgumentNullException(nameof(sources));
         _interests = interests ?? throw new ArgumentNullException(nameof(interests));
+        _channels = channels ?? throw new ArgumentNullException(nameof(channels));
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _workRoot = workRoot;
         _model = model ?? throw new ArgumentNullException(nameof(model));
@@ -86,16 +91,17 @@ public sealed class SourceSuggestionService
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Lässt Claude Quellen zu <paramref name="topic"/> (Freitext) oder zum Thema <paramref name="interestId"/> vorschlagen
-    /// und prüft sie. Gibt nur neue, gültige, nicht gesperrte Vorschläge zurück, jeweils mit Prüfergebnis.
+    /// Lässt Claude Quellen zu <paramref name="topic"/> (Freitext), zum Thema <paramref name="interestId"/> oder zum Kanal
+    /// <paramref name="channelId"/> (ohne Freitext aus Name und Blickwinkel) vorschlagen und prüft sie. Gibt nur neue, gültige, nicht gesperrte Vorschläge zurück, jeweils mit Prüfergebnis.
     /// </summary>
     /// <exception cref="BridgeException">
     /// <c>VALIDATION</c> (kein oder zu langes Thema), <c>NOT_FOUND</c> (Thema), <c>CONFLICT</c> (Claude ist gerade belegt),
     /// <c>UNAVAILABLE</c> (Claude nicht nutzbar, Limit, Zeitgrenze, Fehler).
     /// </exception>
-    public async Task<IReadOnlyList<SourceSuggestion>> SuggestAsync(string? topic, long? interestId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SourceSuggestion>> SuggestAsync(
+        string? topic, long? interestId, CancellationToken cancellationToken = default, long? channelId = null)
     {
-        var (text, area) = ResolveTopic(topic, interestId);
+        var (text, channel) = ResolveTopic(topic, interestId, channelId);
         if (_gate?.IsBusy == true)
         {
             throw new BridgeException(BridgeErrorCodes.Conflict, "Claude ist gerade mit einem Lauf oder Steckbrief beschäftigt – bitte danach erneut versuchen.");
@@ -103,27 +109,36 @@ public sealed class SourceSuggestionService
 
         var existing = _sources.List();
         var json = await CallAsync(text, existing, cancellationToken).ConfigureAwait(false);
-        var candidates = Parse(json, existing, area);
+        var candidates = Parse(json, existing, channel);
         return await ProbeAllAsync(candidates, cancellationToken).ConfigureAwait(false);
     }
 
-    private (string Text, string Area) ResolveTopic(string? topic, long? interestId)
+    private (string Text, long? ChannelId) ResolveTopic(string? topic, long? interestId, long? channelId)
     {
         if (interestId is { } id)
         {
             var interest = _interests.Get(id) ?? throw new BridgeException(BridgeErrorCodes.NotFound, "Dieses Thema gibt es nicht mehr.");
             var described = string.IsNullOrWhiteSpace(interest.Description) ? interest.Name : $"{interest.Name}: {interest.Description}";
-            return (described, TopicAreas.Find(interest.Area)?.Key ?? "");
+            return (described, interest.ChannelId);
         }
 
+        var channel = channelId is null
+            ? null
+            : _channels.Get(channelId.Value) ?? throw new BridgeException(BridgeErrorCodes.NotFound, "Diesen Kanal gibt es nicht mehr.");
         var text = topic?.Trim();
+        if (string.IsNullOrEmpty(text) && channel is not null)
+        {
+            // Name und Blickwinkel sind beim Anlegen schon begrenzt.
+            return (string.IsNullOrWhiteSpace(channel.Perspective) ? channel.Name : $"{channel.Name}: {channel.Perspective}", channel.Id);
+        }
+
         if (string.IsNullOrEmpty(text))
         {
             throw new BridgeException(BridgeErrorCodes.Validation, "Bitte ein Thema oder eine kurze Beschreibung eintragen.");
         }
 
         return text.Length <= MaxTopicLength
-            ? (text, "")
+            ? (text, channel?.Id)
             : throw new BridgeException(BridgeErrorCodes.Validation, $"Thema oder Beschreibung höchstens {MaxTopicLength} Zeichen.");
     }
 
@@ -132,7 +147,7 @@ public sealed class SourceSuggestionService
         var prompt = QuoteBlock.Intro + "\n\n" + _prompts.Render(Step, new Dictionary<string, string>
         {
             ["topic"] = QuoteBlock.Wrap("thema", topic),
-            ["profile"] = TopicAreas.Profile(_interests.List()),
+            ["profile"] = ChannelProfile.Text(_channels.ListActive(), _interests.List()),
             ["known"] = QuoteBlock.Wrap("bekannt", Known(existing)),
         });
         var schema = _prompts.GetSchema(Step).Json;
@@ -196,7 +211,7 @@ public sealed class SourceSuggestionService
         return lines.Count == 0 ? "(keine)" : string.Join("\n", lines);
     }
 
-    private List<SourceSuggestion> Parse(string json, IReadOnlyList<Source> existing, string area)
+    private List<SourceSuggestion> Parse(string json, IReadOnlyList<Source> existing, long? channelId)
     {
         var seen = existing.Select(SourceKey.Of)
             .Concat(_catalog.Entries.Select(e => SourceKey.Of(e.Type, e.Value)))
@@ -210,7 +225,7 @@ public sealed class SourceSuggestionService
                 break;
             }
 
-            if (ToSuggestion(item, area) is not { } suggestion)
+            if (ToSuggestion(item, channelId) is not { } suggestion)
             {
                 continue;
             }
@@ -225,7 +240,7 @@ public sealed class SourceSuggestionService
         return result;
     }
 
-    private static SourceSuggestion? ToSuggestion(JsonElement item, string area)
+    private static SourceSuggestion? ToSuggestion(JsonElement item, long? channelId)
     {
         if (item.ValueKind != JsonValueKind.Object)
         {
@@ -254,7 +269,7 @@ public sealed class SourceSuggestionService
                 Type = DbValue.FromEnum(type),
                 Value = value,
                 Label = label,
-                Area = area,
+                ChannelIds = channelId is { } id ? [id] : [],
                 Tiles = [],
                 Access = access,
                 Reason = reason.Length <= MaxReasonLength ? reason : reason[..MaxReasonLength].TrimEnd() + "…",

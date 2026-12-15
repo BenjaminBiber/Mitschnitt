@@ -17,6 +17,9 @@ public sealed record EpisodeDetail
     /// <summary>Hinweise zur Folge (z. B. Exportfehler) und zum Lauf.</summary>
     public required IReadOnlyList<string> Notes { get; init; }
 
+    /// <summary>Kanäle, deren Meldungen diesmal keinen Platz fanden.</summary>
+    public IReadOnlyList<string> MissingChannels { get; init; } = [];
+
     /// <summary>Kopie im Ausgabeordner oder null.</summary>
     public string? ExportPath { get; init; }
 

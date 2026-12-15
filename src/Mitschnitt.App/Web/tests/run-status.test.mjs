@@ -62,7 +62,7 @@ test("Erneut anstoßen bei Pause sofort, nach Abbruch oder Blockade nur ohne akt
 
 test("run.progress setzt den aktiven Lauf und behält den Schritt bei einer Pause", () => {
   let status = applyProgress(base, { runId: 3, status: "RUNNING", step: "ANALYZE", item: "1/6", stepStatus: "RUNNING" });
-  assert.deepEqual(status.activeRun, { runId: 3, status: "RUNNING", step: "ANALYZE", item: "1/6", stepStatus: "RUNNING", message: null });
+  assert.deepEqual(status.activeRun, { runId: 3, kind: "PODCAST", status: "RUNNING", step: "ANALYZE", item: "1/6", stepStatus: "RUNNING", message: null });
   status = applyProgress(status, { runId: 3, status: "PAUSED", step: null, message: "Kein Netz" });
   assert.equal(status.activeRun.step, "ANALYZE");
   assert.equal(status.activeRun.item, "1/6");
@@ -70,6 +70,17 @@ test("run.progress setzt den aktiven Lauf und behält den Schritt bei einer Paus
   status = applyProgress(status, { runId: 3, status: "RUNNING", step: "SCRIPT" });
   assert.equal(status.activeRun.item, null);
   assert.equal(applyProgress(base, { status: "RUNNING" }), base);
+});
+
+test("Überblicks-Lauf: eigener Text, letzter Podcast-Lauf bleibt, Fehler steht in der Kopfzeile", () => {
+  const before = { ...base, lastRun: { id: 2, status: "SUCCEEDED" }, overview: { enabled: true, pending: 4 } };
+  let status = applyProgress(before, { runId: 3, kind: "OVERVIEW", status: "RUNNING", step: "COLLECT_DIRECT", item: "2/9" });
+  assert.equal(headerStatus(status).text, "Überblick: Sammle Quellen 2/9");
+  status = applyFinished(status, { runId: 3, kind: "OVERVIEW", status: "FAILED", message: "Kein Netz" });
+  assert.equal(status.activeRun, null);
+  assert.equal(status.lastRun.id, 2);
+  assert.deepEqual([status.overview.pending, status.overview.lastRun.status], [4, "FAILED"]);
+  assert.deepEqual(headerStatus(status), { kind: "error", text: "Überblick nicht aktualisiert: Kein Netz", runId: 3 });
 });
 
 test("run.progress mit Endzustand wirkt wie run.finished", () => {

@@ -45,7 +45,7 @@ test("Auswahl umschalten und Nutzdaten für sources.addMany", () => {
   picks = togglePick(picks, suggestionKey(items[0]), true);
   picks = togglePick(picks, suggestionKey(items[0]), false);
   picks = togglePick(picks, suggestionKey(items[0]), true);
-  assert.deepEqual(addManyPayload(items, picks), { items: [{ type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", isShowcaseSource: false }] },
+  assert.deepEqual(addManyPayload(items, picks), { items: [{ type: "FEED", value: "https://paid.example/feed", label: "Bezahlt", isShowcaseSource: false, channelIds: [] }] },
     "vorhandene Quellen gehen nie mit");
   assert.deepEqual(addAllPayload(items).items.map((i) => i.label), ["r/LocalLLaMA", "Bezahlt", "profi"]);
   assert.deepEqual(addManyPayload(null, picks), { items: [] });

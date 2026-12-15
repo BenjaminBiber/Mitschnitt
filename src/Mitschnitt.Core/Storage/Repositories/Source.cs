@@ -29,4 +29,10 @@ public sealed record Source
 
     /// <summary>Letzter Fehler.</summary>
     public string? LastError { get; init; }
+
+    /// <summary>Letzter erfolgreicher Abruf.</summary>
+    public DateTimeOffset? LastSuccessAt { get; init; }
+
+    /// <summary>Angelegt; null bei Quellen aus der Zeit vor den Kanälen.</summary>
+    public DateTimeOffset? CreatedAt { get; init; }
 }

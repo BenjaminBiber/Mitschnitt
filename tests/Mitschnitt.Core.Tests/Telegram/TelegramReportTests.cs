@@ -43,6 +43,23 @@ public sealed class TelegramReportTests
     }
 
     [Fact]
+    public void Kanal_und_Art_je_Meldung_und_Kanaele_ohne_Platz()
+    {
+        var detail = Detail(
+            Topic(1, "Groß", "Lang") with { ChannelName = "Hof & Feld", IsMain = true },
+            Topic(2, "Klein", "Ein Satz.", sources: """["https://www.heise.de/news/1"]""") with { ChannelName = "KI", Depth = "BRIEF" }) with
+        {
+            MissingChannels = ["Garten", "<Tech>"],
+        };
+
+        var text = Assert.Single(TelegramReport.Build(detail, TimeZoneInfo.Utc));
+
+        Assert.Contains("<b>1 · Groß</b>\n<i>Hof &amp; Feld · Vertieft · Hauptthema</i>", text);
+        Assert.Contains("<b>2 · Klein</b>\n<i>KI · Kurzmeldung</i>\nEin Satz.\n<b>Quellen:</b> <a href=\"https://www.heise.de/news/1\">heise.de</a>", text);
+        Assert.EndsWith("<i>Diesmal ohne Platz: Garten, &lt;Tech&gt;</i>", text);
+    }
+
+    [Fact]
     public void Langer_Bericht_wird_an_Themengrenzen_unter_dem_Limit_verteilt()
     {
         var topics = Enumerable.Range(1, 6).Select(i => Topic(i, $"Thema {i}", new string('x', 1500))).ToArray();

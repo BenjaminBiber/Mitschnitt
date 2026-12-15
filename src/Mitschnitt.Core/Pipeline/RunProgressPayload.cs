@@ -8,6 +8,9 @@ public sealed record RunProgressPayload
     /// <summary>Lauf.</summary>
     public required long RunId { get; init; }
 
+    /// <summary>Laufart <c>PODCAST</c> oder <c>OVERVIEW</c>.</summary>
+    public string Kind { get; init; } = "PODCAST";
+
     /// <summary>Zustand des Laufs, z. B. <c>RUNNING</c> oder <c>PAUSED</c>.</summary>
     public required string Status { get; init; }
 
@@ -30,6 +33,7 @@ public sealed record RunProgressPayload
         return new RunProgressPayload
         {
             RunId = progress.RunId,
+            Kind = DbValue.FromEnum(progress.Kind),
             Status = DbValue.FromEnum(progress.RunStatus),
             Step = progress.Step,
             Item = progress.Item,

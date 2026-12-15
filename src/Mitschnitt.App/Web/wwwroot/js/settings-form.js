@@ -4,6 +4,7 @@
 export const SETTINGS_TABS = [
   { id: "general", label: "Allgemein", icon: "tune" },
   { id: "schedule", label: "Zeitplan", icon: "event" },
+  { id: "overview", label: "Überblick", icon: "newspaper" },
   { id: "episode", label: "Folge", icon: "graphic_eq" },
   { id: "claude", label: "Claude", icon: "smart_toy" },
   { id: "speech", label: "Stimmen", icon: "record_voice_over" },
@@ -53,13 +54,30 @@ export const SPEECH_PROVIDERS = [
   { id: "windows", label: "Windows-Stimme" },
 ];
 
+/** Kassettenansicht (cassette3d): 3D-Modell oder flache Kassetten. */
+export const CASSETTE_VIEWS = [
+  { id: "3d", label: "3D", icon: "view_in_ar" },
+  { id: "2d", label: "2D", icon: "crop_16_9" },
+];
+
+/** Kassettenansicht in Worten; fehlt cassette3d in alten Einstellungen, gilt 3D. */
+export function cassetteViewText(settings) {
+  if (settings?.cassette3d === false) return "2D";
+  return settings?.materialMode === true ? "3D · Material" : "3D · Zeichnung";
+}
+
 /** Zahlenfelder je Reiter mit Grenzen aus dem Schema; integer:false erlaubt Nachkommastellen. */
 export const NUMBER_FIELDS = {
   schedule: [
     { path: "schedule.leadMinutes", label: "Vorlauf in Minuten", min: 0, max: 240, hint: "So viel früher beginnt der Lauf, damit die Folge zur Uhrzeit fertig ist." },
   ],
+  overview: [
+    { path: "overview.maxItems", label: "Meldungen je Kanal", min: 1, max: 50 },
+    { path: "overview.maxClassificationsPerDay", label: "Einordnungen je Tag", min: 0, max: 5000 },
+  ],
   episode: [
     { path: "maxTopics", label: "Themen je Folge", min: 1, max: 10 },
+    { path: "maxBriefs", label: "Kurzmeldungen je Kanal", min: 0, max: 10 },
     { path: "showcaseSlots", label: "Plätze für Projekt-Vorstellungen", min: 0, max: 10, hint: "Höchstens so viele wie Themen." },
     { path: "minScore", label: "Mindestpunktzahl", min: 0, max: 100 },
     { path: "freshnessDays", label: "Höchstalter in Tagen", min: 1, max: 30 },
@@ -118,6 +136,12 @@ export function validateSettings(settings) {
     add("schedule.time", "Die Uhrzeit muss im Format HH:mm angegeben sein.");
   }
 
+  const overviewDays = getPath(settings, "overview.days") ?? [];
+  if (overviewDays.length === 0) add("overview.days", "Für den Überblick muss mindestens ein Wochentag gewählt sein.");
+  if (!TIME_PATTERN.test(String(getPath(settings, "overview.time") ?? "").trim())) {
+    add("overview.time", "Die Uhrzeit des Überblicks muss im Format HH:mm angegeben sein.");
+  }
+
   for (const field of Object.values(NUMBER_FIELDS).flat()) {
     const value = getPath(settings, field.path);
     const integer = field.integer !== false;
@@ -158,10 +182,11 @@ export function validateSettings(settings) {
 /** Reiter, in dem ein Feld liegt – damit Fehlermeldungen auf den richtigen Reiter verweisen. */
 export function tabOfPath(path) {
   if (path.startsWith("schedule.")) return "schedule";
+  if (path.startsWith("overview.")) return "overview";
   if (path.startsWith("models.") || path.startsWith("claude.")) return "claude";
   if (path.startsWith("speech.")) return "speech";
   if (path.startsWith("limits.") || path.startsWith("xApi.")) return "limits";
-  if (path === "enabled" || path === "autostart" || path === "outputFolder" || path === "materialMode") return "general";
+  if (path === "enabled" || path === "autostart" || path === "outputFolder" || path === "cassette3d" || path === "materialMode") return "general";
   if (path.startsWith("telegram.")) return "telegram";
   return "episode";
 }
@@ -239,6 +264,11 @@ export function tabSummary(tab, draft, info = {}) {
     case "schedule": {
       const days = DAYS.filter((d) => (draft.schedule?.days ?? []).includes(d.id)).map((d) => d.label).join(", ");
       return `${days || "kein Tag"} · ${draft.schedule?.time ?? ""}`;
+    }
+    case "overview": {
+      if (draft.overview?.enabled === false) return "Aus";
+      const days = draft.overview?.days ?? [];
+      return `${days.length === 7 ? "täglich" : DAYS.filter((d) => days.includes(d.id)).map((d) => d.label).join(", ") || "kein Tag"} · ${draft.overview?.time ?? ""}`;
     }
     case "episode": return `${draft.maxTopics} Themen · ≤ ${minutesText((Number(draft.maxDialogueSeconds) || 0) + (Number(draft.maxClosingSeconds) || 0))}`;
     case "claude": return `${draft.claude?.profile || "standard"}${info.claudeOk === true ? " · geprüft" : ""}`;

@@ -3,8 +3,10 @@ using System.Net.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Mitschnitt.Core.Abstractions;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Claude;
 using Mitschnitt.Core.Hosting;
+using Mitschnitt.Core.Overview;
 using Mitschnitt.Core.Pipeline;
 using Mitschnitt.Core.Pipeline.Steps;
 using Mitschnitt.Core.Projects;
@@ -73,7 +75,8 @@ public static class PipelineServices
             sp.GetServices<ISource>(),
             sp.GetRequiredService<RedditApiSource>(),
             Time(sp),
-            sp.GetRequiredService<SourceBlockRepository>()));
+            sp.GetRequiredService<SourceBlockRepository>(),
+            sp.GetRequiredService<ChannelScopeFactory>()));
         services.AddSingleton<IRunStep>(sp => new CollectWebStep(
             Settings(sp),
             sp.GetRequiredService<SourceRepository>(),
@@ -83,7 +86,10 @@ public static class PipelineServices
             Work(paths, "collect-web"),
             sp.GetRequiredService<RedditApiSource>(),
             Time(sp),
-            sp.GetRequiredService<SourceBlockRepository>()));
+            sp.GetRequiredService<SourceBlockRepository>(),
+            sp.GetRequiredService<ChannelScopeFactory>(),
+            sp.GetRequiredService<ChannelRepository>(),
+            sp.GetRequiredService<InterestRepository>()));
         services.AddSingleton<IRunStep>(sp => new CollectXApiStep(
             Settings(sp),
             sp.GetRequiredService<SourceRepository>(),
@@ -92,32 +98,35 @@ public static class PipelineServices
             sp.GetRequiredService<ISecretStore>(),
             sp.GetRequiredService<UsageLedger>(),
             Time(sp),
-            sp.GetRequiredService<SourceBlockRepository>()));
+            sp.GetRequiredService<SourceBlockRepository>(),
+            sp.GetRequiredService<ChannelScopeFactory>()));
         services.AddSingleton<IRunStep>(sp => new MergeStep(
             sp.GetRequiredService<SourceRepository>(),
             sp.GetRequiredService<FindingRepository>(),
             sp.GetRequiredService<CandidateRepository>(),
             sp.GetRequiredService<TipRepository>(),
+            sp.GetRequiredService<ChannelScopeFactory>(),
             Time(sp),
-            sp.GetRequiredService<SourceBlockRepository>(),
-            Settings(sp)));
+            sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new PrefilterStep(
             Settings(sp),
+            sp.GetRequiredService<ChannelScopeFactory>(),
             sp.GetRequiredService<CandidateRepository>(),
             sp.GetRequiredService<FindingRepository>(),
+            sp.GetRequiredService<ChannelItemRepository>(),
             sp.GetRequiredService<InterestRepository>(),
             sp.GetRequiredService<RatingRepository>(),
             sp.GetRequiredService<EpisodeTopicRepository>(),
             Claude(sp),
             Prompts(sp),
             Work(paths, "prefilter"),
-            Time(sp),
-            blocks: sp.GetRequiredService<SourceBlockRepository>()));
+            Time(sp)));
         services.AddSingleton<IRunStep>(sp => new SelectStep(
             Settings(sp),
             sp.GetRequiredService<CandidateRepository>(),
             sp.GetRequiredService<FindingRepository>(),
-            sp.GetRequiredService<InterestRepository>(),
+            sp.GetRequiredService<ChannelRanking>(),
+            sp.GetRequiredService<ChannelScopeFactory>(),
             sp.GetRequiredService<EpisodeRepository>(),
             sp.GetRequiredService<EpisodeTopicRepository>(),
             sp.GetRequiredService<CharacterBudget>(),
@@ -132,7 +141,7 @@ public static class PipelineServices
             Prompts(sp),
             sp.GetRequiredService<IPreviewImageResolver>(),
             Work(paths, "analyze"),
-            interests: sp.GetRequiredService<InterestRepository>(),
+            profiles: sp.GetRequiredService<ChannelProfile>(),
             blocks: sp.GetRequiredService<SourceBlockRepository>()));
         services.AddSingleton<IRunStep>(sp => new SuggestStep(
             Settings(sp),
@@ -148,7 +157,7 @@ public static class PipelineServices
             Claude(sp),
             Prompts(sp),
             Work(paths, "script"),
-            interests: sp.GetRequiredService<InterestRepository>()));
+            profiles: sp.GetRequiredService<ChannelProfile>()));
         services.AddSingleton<IRunStep>(sp => new SpeechStep(
             Settings(sp),
             sp.GetRequiredService<EpisodeRepository>(),
@@ -193,6 +202,7 @@ public static class PipelineServices
             Prompts(sp),
             sp.GetRequiredService<SourceRepository>(),
             sp.GetRequiredService<InterestRepository>(),
+            sp.GetRequiredService<ChannelRepository>(),
             sp.GetRequiredService<ISourceProbe>(),
             paths.Work,
             () => Settings(sp).Load().Models.WebSearch,

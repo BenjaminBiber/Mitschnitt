@@ -15,10 +15,10 @@ public sealed record SourceSuggestion
     /// <summary>Anzeigename.</summary>
     public required string Label { get; init; }
 
-    /// <summary>Themenbereich des Vorschlags.</summary>
-    public required string Area { get; init; }
+    /// <summary>Kanäle, für die die Quelle vorgeschlagen wird; leer ohne Bezug zu einem Kanal.</summary>
+    public IReadOnlyList<long> ChannelIds { get; init; } = [];
 
-    /// <summary>Gewählte Kacheln, zu denen der Vorschlag passt; leer bei allgemeinen Quellen des Bereichs.</summary>
+    /// <summary>Gewählte Kacheln, zu denen der Vorschlag passt; leer bei allgemeinen Quellen der Vorlage.</summary>
     public required IReadOnlyList<string> Tiles { get; init; }
 
     /// <summary><c>free</c>, <c>partial</c> oder <c>paid</c>.</summary>

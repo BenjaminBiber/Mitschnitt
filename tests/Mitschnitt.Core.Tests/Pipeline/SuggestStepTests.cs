@@ -51,6 +51,11 @@ public sealed class SuggestStepTests : TempDatabase
                 });
             }
 
+            EpisodeTopics.Add(new EpisodeTopic
+            {
+                EpisodeId = episodeId, Position = 2, Title = "Nur kurz", Summary = "Satz.", Facts = "[]", Depth = TopicDepth.Brief,
+            });
+
             return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { episodeId, kind = "SHORT", chars = 6000, topics = Array.Empty<long>() })));
         });
         IRunStep[] steps = withScript
@@ -92,6 +97,7 @@ public sealed class SuggestStepTests : TempDatabase
         Assert.Equal("sonnet", request.Model);
         Assert.Equal(ClaudeTools.None, request.Tools);
         Assert.Contains("Podcast-App", request.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nur kurz", request.Prompt, StringComparison.Ordinal);
         Assert.Contains("„Passt nicht“ ist der Normalfall", request.Prompt, StringComparison.Ordinal);
         Assert.All(Topics(episodeId), t => Assert.Null(t.Suggestion));
     }

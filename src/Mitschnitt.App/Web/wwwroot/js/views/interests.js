@@ -1,11 +1,13 @@
-// Themen: Kacheln je Themenbereich an/aus, Wichtigkeit je Bereich, Quellenvorschläge je Bereich übernehmen, Gewicht als Anzeige; eigene Themen anlegen und bearbeiten im Dialog, löschen in der Liste.
+// Themen: je Themenkanal ein Abschnitt mit Blickwinkel, Wichtigkeit, Kacheln und eigenen Themen (den Stichworten des Kanals).
+// Kanäle anlegen (frei oder aus einer Vorlage), bearbeiten, pausieren und löschen; Quellenvorschläge je Kanal übernehmen.
+// In der Ersteinrichtung (setup) stehen nur Auswahl, eigene Themen und „Kanal anlegen“.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { dialogField, openDialog } from "../dialog.js";
 import { segment } from "../controls.js";
-import {
-  AREA_PRIORITIES, areaName, groupByArea, priorityHint, selectionLabel, splitInterests, suggestLabel, weightLabel,
-} from "../interest-format.js";
+import { CHANNEL_PRIORITIES, groupByChannel, priorityHint, selectionLabel, suggestLabel, weightLabel } from "../interest-format.js";
+import { openChannelDialog } from "./channel-dialog.js";
 import { openClaudeSuggestDialog } from "./claude-suggest.js";
+import { openChannelSourcesDialog } from "./source-channels.js";
 
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 300;
@@ -18,7 +20,7 @@ export const interestsView = {
     ctx.actions.loadInterests();
   },
 
-  render(state, ctx) {
+  render(state, ctx, { setup = false } = {}) {
     const list = state.interests?.data;
     if (!list) {
       if (state.interests?.status === "error") {
@@ -26,55 +28,94 @@ export const interestsView = {
       }
       return loadingState("Lade Themen …");
     }
-    const { tiles, own } = splitInterests(list);
-    const groups = groupByArea(list);
-    const add = () => openInterestDialog(ctx, null, list);
+    const groups = groupByChannel(list);
+    const add = () => openChannelDialog(ctx, null);
     return el("div", { class: "interests" },
-      pageBar("Die Wichtigkeit eines Bereichs legst du fest; das Gewicht eines Themas ändert sich mit deinen 👍/👎 nach den Folgen.",
-        [selectionLabel(list), `${own.length} ${own.length === 1 ? "eigenes" : "eigene"}`],
-        el("button", { class: "button", type: "button", "data-action": "interest-add", onclick: add }, icon("add"), "Eigenes Thema")),
+      pageBar("Ein Kanal ist ein Gebiet, das du verfolgst. Sein Blickwinkel und seine Themen entscheiden, was zählt; das Gewicht eines Themas ändert sich mit deinen 👍/👎.",
+        [`${groups.length} ${groups.length === 1 ? "Kanal" : "Kanäle"}`, selectionLabel(list)],
+        el("button", { class: "button", type: "button", "data-action": "channel-add", onclick: add }, icon("add"), "Kanal anlegen")),
       groups.length > 0
-        ? groups.map((group) => areaSection(group, ctx))
-        : el("section", { class: "section" }, el("h3", {}, "Themenkacheln"),
-          tiles.length > 0
-            ? el("div", { class: "interest-tiles" }, tiles.map((item) => tile(item, ctx)))
-            : el("p", { class: "muted" }, "Keine vorgegebenen Themen vorhanden.")),
-      el("section", { class: "section" }, el("h3", {}, "Eigene Themen"),
-        own.length > 0
-          ? el("ul", { class: "interest-list" }, own.map((item) => ownRow(item, ctx, list)))
-          : emptyState("Noch keine eigenen Themen – lege eins an.", { label: "Eigenes Thema", run: add })));
+        ? groups.map((group) => channelSection(group, ctx, list, setup))
+        : emptyState("Noch kein Kanal – lege einen an, frei oder aus einer Vorlage.", { label: "Kanal anlegen", run: add }));
   },
 };
 
-/** Ein Themenbereich: Kopf mit Beschreibung, Auswahlstand und Übernahme der Quellenvorschläge, darunter seine Kacheln. */
-function areaSection(group, ctx) {
-  const label = suggestLabel(group);
-  const complete = Number(group.suggestMissing ?? 0) <= 0;
-  return el("section", { class: "section interest-area", "data-area": group.key ?? "" },
-    el("div", { class: "interest-area__head" },
-      el("div", { class: "interest-area__text" },
-        el("h3", {}, group.name, el("span", { class: "muted" }, ` · ${group.selected} von ${group.tiles.length}`)),
-        group.description ? el("p", { class: "muted" }, group.description) : null,
-        group.key ? priorityControl(group, ctx) : null),
-      label === null ? null : el("button", {
-        class: "button button--secondary", type: "button", disabled: complete, "data-area-suggest": group.key,
-        title: complete ? "Alle vorgeschlagenen Quellen zu deinen Themen in diesem Bereich sind eingetragen."
-          : "Trägt die vorgeschlagenen Quellen zu deinen gewählten Themen in diesem Bereich unter Quellen ein. Einzeln auswählen kannst du sie unter Quellen › Vorschläge.",
-        onclick: () => ctx.actions.adoptAreaSuggestions(group),
-      }, icon(complete ? "check" : "playlist_add"), label)),
-    group.tiles.length > 0
-      ? el("div", { class: "interest-tiles" }, group.tiles.map((item) => tile(item, ctx)))
-      : el("p", { class: "muted" }, "Keine vorgegebenen Themen in diesem Bereich."));
+/** Ein Kanal: Kopf mit Auswahlstand, Blickwinkel und Wichtigkeit, rechts die Aktionen, darunter Kacheln und eigene Themen. */
+function channelSection(group, ctx, list, setup) {
+  return el("section", { class: `section channel${!setup && !group.active ? " channel--paused" : ""}`, "data-channel": group.id },
+    el("div", { class: "channel__head" },
+      el("div", { class: "channel__text" },
+        el("h3", {}, group.name, el("span", { class: "muted" }, ` · ${group.selected} von ${group.tiles.length + group.own.length}`),
+          !setup && !group.active ? badge({ label: "Pausiert", kind: "muted" }) : null,
+          !setup && group.unsupplied ? badge({ label: "Unversorgt", kind: "warn" }) : null),
+        group.perspective
+          ? el("p", { class: "muted channel__perspective" }, group.perspective)
+          : el("p", { class: "muted" }, "Ohne Blickwinkel zählt nur der allgemeine Neuigkeitswert. Ein Satz dazu, was dir wichtig ist, verbessert die Auswahl."),
+        !setup && group.unsupplied
+          ? el("p", { class: "channel__hint" }, "Keine Quelle liefert für diesen Kanal. Lass dir Quellen vorschlagen, ordne welche unter „Quellen“ zu oder schalte unter „Bearbeiten“ den Suchauftrag ein.")
+          : null,
+        priorityControl(group, ctx)),
+      el("div", { class: "channel__actions" },
+        adoptButton(group, ctx),
+        el("button", {
+          class: "button button--secondary", type: "button", "data-interest-add": group.id, onclick: () => openInterestDialog(ctx, null, list, group),
+        }, icon("add"), "Eigenes Thema"),
+        setup ? null : manageButtons(group, ctx))),
+    group.tiles.length > 0 ? el("div", { class: "interest-tiles" }, group.tiles.map((item) => tile(item, ctx))) : null,
+    group.own.length > 0 ? el("ul", { class: "interest-list" }, group.own.map((item) => ownRow(item, ctx, list, group))) : null,
+    group.tiles.length + group.own.length === 0
+      ? el("p", { class: "muted" }, "Noch keine Themen. Eigene Themen schärfen die Auswahl und lernen aus deinen Bewertungen.")
+      : null);
 }
 
-/** Wichtigkeit des Bereichs: weniger, normal, wichtig. */
+/** „Alle Vorschläge für meine Themen übernehmen“; fehlt, wenn der Katalog zu den gewählten Themen nichts kennt. */
+function adoptButton(group, ctx) {
+  const label = suggestLabel(group);
+  if (label === null) return null;
+  const complete = Number(group.suggestMissing ?? 0) <= 0;
+  return el("button", {
+    class: "button button--secondary", type: "button", disabled: complete, "data-channel-suggest": group.id,
+    title: complete ? "Alle vorgeschlagenen Quellen zu deinen Themen in diesem Kanal sind eingetragen."
+      : "Trägt die vorgeschlagenen Quellen zu deinen gewählten Themen ein und ordnet sie diesem Kanal zu. Einzeln auswählen kannst du sie unter Quellen › Vorschläge.",
+    onclick: () => ctx.actions.adoptChannelSuggestions(group),
+  }, icon(complete ? "check" : "playlist_add"), label);
+}
+
+function manageButtons(group, ctx) {
+  return [
+    el("button", {
+      class: "button button--secondary", type: "button", "data-channel-claude": group.id, "aria-label": `Quellen für ${group.name} von Claude vorschlagen lassen`,
+      title: "Quellen zu diesem Kanal von Claude vorschlagen lassen",
+      onclick: () => openClaudeSuggestDialog(ctx, { channel: group, returnFocus: `[data-channel-claude="${group.id}"]` }),
+    }, icon("auto_awesome"), "Quellen vorschlagen"),
+    el("button", {
+      class: "button button--secondary", type: "button", "data-channel-edit": group.id, "aria-label": `Kanal ${group.name} bearbeiten`,
+      onclick: () => openChannelDialog(ctx, group),
+    }, icon("edit"), "Bearbeiten"),
+    el("button", {
+      class: "button button--secondary", type: "button", "data-channel-sources": group.id, "aria-label": `Quellen für ${group.name} zuordnen`,
+      onclick: () => openChannelSourcesDialog(ctx, group, `[data-channel-sources="${group.id}"]`),
+    }, icon("link"), "Quellen zuordnen"),
+    el("button", {
+      class: "button button--secondary", type: "button", "data-channel-active": group.id, "aria-label": `Kanal ${group.name} ${group.active ? "pausieren" : "fortsetzen"}`,
+      title: group.active ? "Läufe sammeln und bewerten nichts für diesen Kanal, bis du ihn fortsetzt." : "Der nächste Lauf berücksichtigt den Kanal wieder.",
+      onclick: () => ctx.actions.setChannelActive(group, !group.active),
+    }, icon(group.active ? "pause" : "play_arrow"), group.active ? "Pausieren" : "Fortsetzen"),
+    el("button", {
+      class: "button button--danger", type: "button", "data-channel-delete": group.id, "aria-label": `Kanal ${group.name} löschen`,
+      onclick: () => ctx.actions.deleteChannel(group),
+    }, icon("delete"), "Löschen"),
+  ];
+}
+
+/** Wichtigkeit des Kanals: weniger, normal, wichtig. */
 function priorityControl(group, ctx) {
   const value = group.priority ?? "NORMAL";
-  return el("div", { class: "interest-area__priority", "data-area-priority": group.key, title: priorityHint(value) },
+  return el("div", { class: "channel__priority", "data-channel-priority": group.id, title: priorityHint(value) },
     el("span", { class: "muted" }, "Wichtigkeit"),
     segment({
-      value, options: AREA_PRIORITIES, small: true, ariaLabel: `Wichtigkeit von ${group.name}`,
-      onChange: (priority) => ctx.actions.setAreaPriority(group, priority),
+      value, options: CHANNEL_PRIORITIES, small: true, ariaLabel: `Wichtigkeit von ${group.name}`,
+      onChange: (priority) => ctx.actions.setChannelPriority(group, priority),
     }));
 }
 
@@ -108,13 +149,11 @@ function tile(item, ctx) {
     weightBar(item));
 }
 
-function ownRow(item, ctx, list) {
-  const area = areaName(list, item.area);
+function ownRow(item, ctx, list, channel) {
   return el("li", { class: "interest-row" },
     toggleButton(item, ctx, `interest-row__toggle${item.selected ? " interest-row__toggle--on" : ""}`),
     el("div", { class: "interest-row__body" },
-      el("div", { class: "interest-row__title" }, el("strong", {}, item.name),
-        area ? badge({ label: area, kind: "accent" }) : null, item.selected ? null : badge({ label: "Aus", kind: "muted" })),
+      el("div", { class: "interest-row__title" }, el("strong", {}, item.name), item.selected ? null : badge({ label: "Aus", kind: "muted" })),
       item.description ? el("p", { class: "muted" }, item.description) : null,
       weightBar(item)),
     el("div", { class: "interest-row__actions" },
@@ -125,18 +164,16 @@ function ownRow(item, ctx, list) {
       }, icon("auto_awesome"), "Quellen vorschlagen"),
       el("button", {
         class: "button button--secondary", type: "button", "aria-label": `${item.name} bearbeiten`, "data-interest-edit": item.id,
-        onclick: () => openInterestDialog(ctx, item, list),
+        onclick: () => openInterestDialog(ctx, item, list, channel),
       }, icon("edit"), "Bearbeiten"),
       el("button", { class: "button button--danger", type: "button", "aria-label": `${item.name} löschen`, onclick: () => ctx.actions.deleteInterest(item) },
         icon("delete"), "Löschen")));
 }
 
-/** Dialog zum Anlegen (item null) oder Bearbeiten eines eigenen Themas. */
-function openInterestDialog(ctx, item, list) {
-  const areas = Array.isArray(list?.areas) ? list.areas : [];
-  const area = el("select", { id: "interest-area", class: "field__input", name: "area" },
-    el("option", { value: "" }, "Ohne Bereich"),
-    areas.map((entry) => el("option", { value: entry.key, selected: entry.key === item?.area }, entry.name)));
+/** Dialog zum Anlegen (item null) im Kanal oder zum Bearbeiten und Umhängen eines eigenen Themas. */
+function openInterestDialog(ctx, item, list, channel) {
+  const target = el("select", { id: "interest-channel", class: "field__input", name: "channel" },
+    list.channels.map((entry) => el("option", { value: String(entry.id), selected: entry.id === channel.id }, entry.name)));
   const name = el("input", { id: "interest-name", class: "field__input", type: "text", maxlength: NAME_MAX, value: item?.name ?? "", autocomplete: "off" });
   const description = el("textarea", { id: "interest-description", class: "field__input", rows: 3, maxlength: DESCRIPTION_MAX }, item?.description ?? "");
   return openDialog({
@@ -144,15 +181,12 @@ function openInterestDialog(ctx, item, list) {
     intro: item ? null : "Ein eigenes Thema ist Freitext. Es zählt bei der Auswahl wie eine Kachel und startet mit Gewicht 1,0.",
     body: [
       dialogField("interest-name", "Name", name),
-      areas.length > 0 ? dialogField("interest-area", "Themenbereich (bestimmt den Blickwinkel der Folge)", area) : null,
+      dialogField("interest-channel", "Kanal", target),
       dialogField("interest-description", "Beschreibung (optional)", description),
     ],
     submitIcon: "check", submitLabel: "Speichern", focus: name,
-    returnFocus: item ? `[data-interest-edit="${item.id}"]` : "[data-action=interest-add]",
+    returnFocus: item ? `[data-interest-edit="${item.id}"]` : `[data-interest-add="${channel.id}"]`,
     onSubmit: () => (String(name.value ?? "").trim() === "" ? "Bitte einen Namen angeben."
-      : ctx.actions.saveInterest({
-        id: item?.id ?? null, name: name.value, description: description.value,
-        ...(areas.length > 0 ? { area: area.value || null } : {}),
-      })),
+      : ctx.actions.saveInterest({ id: item?.id ?? null, channelId: Number(target.value || channel.id), name: name.value, description: description.value })),
   });
 }

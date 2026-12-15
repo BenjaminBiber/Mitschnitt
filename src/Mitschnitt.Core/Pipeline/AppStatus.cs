@@ -1,4 +1,5 @@
 using Mitschnitt.Core.Episodes;
+using Mitschnitt.Core.Overview;
 using Mitschnitt.Core.Usage;
 
 namespace Mitschnitt.Core.Pipeline;
@@ -18,7 +19,7 @@ public sealed record AppStatus
     /// <summary>Laufender oder pausierter Lauf mit aktuellem Schritt, sonst null.</summary>
     public RunProgressPayload? ActiveRun { get; init; }
 
-    /// <summary>Zuletzt begonnener Lauf oder null.</summary>
+    /// <summary>Zuletzt begonnener Podcast-Lauf oder null.</summary>
     public LastRunInfo? LastRun { get; init; }
 
     /// <summary>Neueste Folge oder null.</summary>
@@ -29,4 +30,10 @@ public sealed record AppStatus
 
     /// <summary>Anzahl offener Tipps.</summary>
     public int OpenTips { get; init; }
+
+    /// <summary>Zahl der aktiven Kanäle; ohne einen sammelt kein Lauf etwas.</summary>
+    public int ActiveChannels { get; init; }
+
+    /// <summary>Stand des Überblicks oder null, wenn er nicht ermittelt werden kann.</summary>
+    public OverviewStatus? Overview { get; init; }
 }

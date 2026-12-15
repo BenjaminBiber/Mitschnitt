@@ -4,10 +4,10 @@ using Mitschnitt.Core.Storage.Repositories;
 namespace Mitschnitt.Core.Interests;
 
 /// <summary>
-/// Themen für die Oberfläche: Kacheln an/aus, eigene Themen anlegen, bearbeiten und löschen. Namen sind eindeutig
-/// (ohne Beachtung der Groß-/Kleinschreibung); die vorgegebenen Kacheln lassen sich nur an- und abwählen.
+/// Themen (Stichworte der Kanäle) für die Oberfläche: Kacheln an/aus, eigene Themen anlegen, bearbeiten und löschen.
+/// Namen sind je Kanal eindeutig (ohne Beachtung der Groß-/Kleinschreibung); die vorgegebenen Kacheln lassen sich nur an- und abwählen.
 /// </summary>
-public sealed class InterestCatalog(InterestRepository interests)
+public sealed class InterestCatalog(InterestRepository interests, ChannelRepository channels)
 {
     /// <summary>Längster erlaubter Name.</summary>
     public const int MaxNameLength = 80;
@@ -17,24 +17,26 @@ public sealed class InterestCatalog(InterestRepository interests)
 
     private readonly InterestRepository _interests = interests ?? throw new ArgumentNullException(nameof(interests));
 
+    private readonly ChannelRepository _channels = channels ?? throw new ArgumentNullException(nameof(channels));
+
     /// <summary>Alle Themen: vorgegebene Kacheln zuerst, dann eigene, jeweils nach ID.</summary>
     public IReadOnlyList<Interest> List() => [.. _interests.List().OrderByDescending(i => i.Predefined).ThenBy(i => i.Id)];
 
-    /// <summary>Legt ein eigenes Thema an, auf Wunsch in einem Themenbereich; es ist zunächst ausgewählt.</summary>
+    /// <summary>Legt ein eigenes Thema in einem Kanal an; es ist zunächst ausgewählt.</summary>
     /// <exception cref="BridgeException"><c>VALIDATION</c> bei leerem, zu langem oder doppeltem Namen.</exception>
-    public Interest Add(string? name, string? description, string? area = null)
+    public Interest Add(long channelId, string? name, string? description)
     {
         var cleanName = CleanName(name);
         var cleanDescription = CleanDescription(description);
-        var cleanArea = CleanArea(area);
-        EnsureUnique(cleanName, exceptId: null);
-        var interest = new Interest { Name = cleanName, Description = cleanDescription, Selected = true, Area = cleanArea };
+        var channel = RequireChannel(channelId);
+        EnsureUnique(channel, cleanName, exceptId: null);
+        var interest = new Interest { ChannelId = channel, Name = cleanName, Description = cleanDescription, Selected = true };
         return interest with { Id = _interests.Add(interest) };
     }
 
-    /// <summary>Ändert Name, Beschreibung und Bereich eines eigenen Themas.</summary>
+    /// <summary>Ändert Name und Beschreibung eines eigenen Themas und verschiebt es auf Wunsch in einen anderen Kanal.</summary>
     /// <exception cref="BridgeException"><c>NOT_FOUND</c>, <c>CONFLICT</c> bei vorgegebenen Kacheln, <c>VALIDATION</c> bei ungültigem Namen.</exception>
-    public Interest Update(long id, string? name, string? description, string? area = null)
+    public Interest Update(long id, string? name, string? description, long? channelId = null)
     {
         var current = Require(id);
         if (current.Predefined)
@@ -44,9 +46,9 @@ public sealed class InterestCatalog(InterestRepository interests)
 
         var cleanName = CleanName(name);
         var cleanDescription = CleanDescription(description);
-        var cleanArea = CleanArea(area);
-        EnsureUnique(cleanName, exceptId: id);
-        var updated = current with { Name = cleanName, Description = cleanDescription, Area = cleanArea };
+        var channel = channelId is { } target ? RequireChannel(target) : current.ChannelId;
+        EnsureUnique(channel, cleanName, exceptId: id);
+        var updated = current with { Name = cleanName, Description = cleanDescription, ChannelId = channel };
         _interests.Update(updated);
         return updated;
     }
@@ -75,11 +77,11 @@ public sealed class InterestCatalog(InterestRepository interests)
     private Interest Require(long id) =>
         _interests.Get(id) ?? throw new BridgeException(BridgeErrorCodes.NotFound, "Dieses Thema gibt es nicht mehr.");
 
-    private void EnsureUnique(string name, long? exceptId)
+    private void EnsureUnique(long channelId, string name, long? exceptId)
     {
-        if (_interests.List().Any(i => i.Id != exceptId && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)))
+        if (_interests.ListByChannel(channelId).Any(i => i.Id != exceptId && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new BridgeException(BridgeErrorCodes.Validation, $"Es gibt schon ein Thema „{name}“.");
+            throw new BridgeException(BridgeErrorCodes.Validation, $"Es gibt in diesem Kanal schon ein Thema „{name}“.");
         }
     }
 
@@ -99,15 +101,8 @@ public sealed class InterestCatalog(InterestRepository interests)
         return clean;
     }
 
-    private static string? CleanArea(string? area)
-    {
-        if (string.IsNullOrWhiteSpace(area))
-        {
-            return null;
-        }
-
-        return TopicAreas.Find(area)?.Key ?? throw new BridgeException(BridgeErrorCodes.Validation, "Diesen Themenbereich gibt es nicht.");
-    }
+    private long RequireChannel(long channelId) => _channels.Get(channelId)?.Id
+        ?? throw new BridgeException(BridgeErrorCodes.Validation, "Diesen Kanal gibt es nicht mehr.");
 
     private static string? CleanDescription(string? description)
     {

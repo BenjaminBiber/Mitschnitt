@@ -8,6 +8,9 @@ public sealed record ClaudeRunUsage
     /// <summary>Lauf; null für Aufrufe außerhalb eines Laufs.</summary>
     public long? RunId { get; init; }
 
+    /// <summary><c>PODCAST</c> oder <c>OVERVIEW</c>; null außerhalb eines Laufs.</summary>
+    public string? Kind { get; init; }
+
     /// <summary>Zustand des Laufs wie <c>runs.status</c>; null außerhalb eines Laufs.</summary>
     public string? Status { get; init; }
 

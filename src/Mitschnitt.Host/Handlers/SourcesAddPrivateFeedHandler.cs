@@ -5,7 +5,7 @@ using Mitschnitt.Core.Sources;
 namespace Mitschnitt.Host.Handlers;
 
 /// <summary>
-/// Bridge-Anfrage <c>sources.addPrivateFeed</c> <c>{url, label}</c>: legt einen privaten Feed (bezahlter Newsletter) an.
+/// Bridge-Anfrage <c>sources.addPrivateFeed</c> <c>{url, label, channelIds?}</c>: legt einen privaten Feed (bezahlter Newsletter) an.
 /// Die Adresse geht nur Richtung Host und landet im Schlüsselspeicher; die Antwort enthält sie nicht.
 /// </summary>
 public sealed class SourcesAddPrivateFeedHandler(SourceCatalog catalog) : IBridgeHandler
@@ -19,6 +19,6 @@ public sealed class SourcesAddPrivateFeedHandler(SourceCatalog catalog) : IBridg
     {
         var url = BridgePayload.RequireString(payload, "url", MaxUrlLength);
         var label = BridgePayload.OptionalString(payload, "label");
-        return await catalog.AddPrivateFeedAsync(url, label, cancellationToken).ConfigureAwait(false);
+        return await catalog.AddPrivateFeedAsync(url, label, cancellationToken, BridgePayload.OptionalIds(payload, "channelIds")).ConfigureAwait(false);
     }
 }

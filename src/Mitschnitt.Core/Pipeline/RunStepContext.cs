@@ -42,6 +42,9 @@ public sealed class RunStepContext
         return checkpoint?.Status == RunStepStatus.Done ? checkpoint.Output : null;
     }
 
+    /// <summary>Checkpoint dieses Laufs in jedem Zustand oder null.</summary>
+    public RunStep? GetCheckpoint(string step, string itemKey = "") => _checkpoints.Get(RunId, step, itemKey);
+
     /// <summary>Hält Version und Profil des <c>claude</c>-Programms am Lauf fest.</summary>
     public void SetClaudeInfo(string? cliVersion, string? profile) => _runs.SetClaudeInfo(RunId, cliVersion, profile);
 
@@ -49,6 +52,7 @@ public sealed class RunStepContext
     public void ReportItem(int position, int count) => _progress.Report(new RunProgress
     {
         RunId = RunId,
+        Kind = Run.Kind,
         RunStatus = RunStatus.Running,
         Step = Step,
         Item = $"{position}/{count}",

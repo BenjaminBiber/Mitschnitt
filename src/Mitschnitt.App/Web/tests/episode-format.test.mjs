@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  episodeBadges, hostLabel, nextRating, withTopicRating, safeHttpUrl, safeMediaUrl, scriptLines, topicBackground, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions,
+  episodeBadges, hostLabel, missingChannelsText, topicMixLabel, nextRating, withTopicRating, safeHttpUrl, safeMediaUrl, scriptLines, topicBackground, topicBadges, topicCountLabel, topicFacts, topicLinks, topicQuestions,
   topicSources, topicSuggestion, withoutEpisode,
 } from "../wwwroot/js/episode-format.js";
 
@@ -45,6 +45,16 @@ test("Kennzeichen eines Themas", () => {
   assert.deepEqual(topicBadges({ isMain: true, isShowcase: true, isUpdate: true, isTip: true }).map((b) => b.label),
     ["Hauptthema", "Showcase", "Update", "Tipp"]);
   assert.deepEqual(topicBadges({}), []);
+});
+
+test("Kanal und Art einer Meldung, ältere Folgen unverändert", () => {
+  assert.deepEqual(topicBadges({ depth: "BRIEF", channelName: "Hof" }).map((b) => b.label), ["Kurzmeldung"]);
+  assert.deepEqual(topicBadges({ depth: "DEEP", channelName: "Hof", isMain: true }).map((b) => b.label), ["Vertieft", "Hauptthema"]);
+  assert.deepEqual(topicBadges({ depth: "DEEP", channelName: null }), []);
+  assert.equal(topicMixLabel([{ depth: "DEEP" }, { depth: "BRIEF" }]), "2 Themen, 1 kurz");
+  assert.equal(topicMixLabel([{}]), "1 Thema");
+  assert.equal(missingChannelsText(["Hof", "Garten"]), "Diesmal ohne Platz: Hof, Garten");
+  assert.equal(missingChannelsText(undefined), null);
 });
 
 test("Belege behalten Text, Quelle nur wenn gültig", () => {

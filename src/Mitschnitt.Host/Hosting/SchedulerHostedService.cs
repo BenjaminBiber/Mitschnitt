@@ -2,14 +2,17 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Mitschnitt.Core.Abstractions;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Scheduling;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Storage.Repositories;
+using Channel = System.Threading.Channels.Channel;
 
 namespace Mitschnitt.Host.Hosting;
 
 /// <summary>
-/// Prüft minütlich und nach Ruhezustand bzw. Anmeldung (<see cref="IPowerEvents.Resumed"/>), ob ein geplanter Lauf fällig ist
+/// Prüft minütlich und nach Ruhezustand bzw. Anmeldung (<see cref="IPowerEvents.Resumed"/>), ob ein geplanter Lauf fällig ist:
+/// zuerst der Podcast-Lauf, nur ohne ihn der Überblicks-Lauf. Läuft schon einer, plant die nächste Prüfung neu
 /// (research R11). Die erste Prüfung nach dem Start holt höchstens den jüngsten verpassten Termin nach (FR-034).
 /// Die Stromquelle spielt keine Rolle.
 /// </summary>
@@ -21,6 +24,9 @@ public sealed class SchedulerHostedService : BackgroundService
     private readonly SettingsStore _settings;
     private readonly RunRepository _runs;
     private readonly ScheduleCalculator _calculator;
+    private readonly OverviewSchedule _overview;
+    private readonly ChannelRepository _channels;
+    private readonly INetworkStatus _network;
     private readonly IPowerEvents _power;
     private readonly TimeProvider _time;
     private readonly ILogger<SchedulerHostedService> _logger;
@@ -35,6 +41,9 @@ public sealed class SchedulerHostedService : BackgroundService
         SettingsStore settings,
         RunRepository runs,
         ScheduleCalculator calculator,
+        OverviewSchedule overview,
+        ChannelRepository channels,
+        INetworkStatus network,
         IPowerEvents power,
         TimeProvider time,
         ILogger<SchedulerHostedService> logger)
@@ -43,6 +52,9 @@ public sealed class SchedulerHostedService : BackgroundService
         _settings = settings;
         _runs = runs;
         _calculator = calculator;
+        _overview = overview;
+        _channels = channels;
+        _network = network;
         _power = power;
         _time = time;
         _logger = logger;
@@ -96,10 +108,18 @@ public sealed class SchedulerHostedService : BackgroundService
         try
         {
             var settings = _settings.Load();
-            var request = _calculator.Plan(settings, _runs.GetLatestScheduledFor(), _runs.GetLatest()?.FinishedAt);
+            var window = settings with { FreshnessDays = ChannelScope.MaxFreshnessDays(_channels.List(), settings) };
+            var request = _calculator.Plan(window, _runs.GetLatestScheduledFor(), _runs.GetLatest(RunKind.Podcast)?.FinishedAt);
+            // Überblicks-Läufe warten nicht auf das Netz: Ohne Verbindung bleibt der Termin offen.
+            if (request is null && _network.IsAvailable)
+            {
+                request = _overview.Plan(settings);
+            }
+
             if (request is not null && _pipeline.TryStart(request))
             {
-                _logger.LogInformation("Lauf für den Termin {ScheduledFor} gestartet ({Trigger}).", request.ScheduledFor, request.Trigger);
+                _logger.LogInformation("Lauf ({Kind}) für den Termin {ScheduledFor} gestartet ({Trigger}).",
+                    request.Kind, request.ScheduledFor, request.Trigger);
             }
         }
         catch (Exception ex)

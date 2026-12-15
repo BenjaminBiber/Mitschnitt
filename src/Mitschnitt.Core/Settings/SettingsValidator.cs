@@ -43,11 +43,8 @@ public sealed partial class SettingsValidator
         }
 
         Range(errors, settings.MinScore, 0, 100, "Die Mindestpunktzahl");
-        foreach (var area in settings.AreaPriorities.Keys.Where(k => Interests.TopicAreas.Find(k) is null))
-        {
-            errors.Add($"Unbekannter Themenbereich „{area}“.");
-        }
-
+        Range(errors, settings.MaxBriefs, 0, 10, "Die Zahl der Kurzmeldungen je Kanal");
+        ValidateOverview(errors, settings.Overview);
         Range(errors, settings.MaxDialogueSeconds, 60, 1200, "Die Dialoglänge in Sekunden");
         Range(errors, settings.MaxClosingSeconds, 0, 180, "Die Abschlusslänge in Sekunden");
         Range(errors, settings.MaxEpisodeChars, 500, 20000, "Die Zeichenzahl der Folge");
@@ -89,6 +86,26 @@ public sealed partial class SettingsValidator
         }
 
         return errors;
+    }
+
+    private static void ValidateOverview(List<string> errors, OverviewSettings overview)
+    {
+        if (overview.Days.Count == 0)
+        {
+            errors.Add("Für den Überblick muss mindestens ein Wochentag gewählt sein.");
+        }
+        else if (overview.Days.Distinct().Count() != overview.Days.Count)
+        {
+            errors.Add("Die Wochentage des Überblicks dürfen nicht doppelt vorkommen.");
+        }
+
+        if (!TimePattern().IsMatch(overview.Time))
+        {
+            errors.Add("Die Uhrzeit des Überblicks muss im Format HH:mm angegeben sein.");
+        }
+
+        Range(errors, overview.MaxClassificationsPerDay, 0, 5000, "Die Tagesobergrenze der Einordnungen");
+        Range(errors, overview.MaxItems, 1, 50, "Die Zahl der Meldungen je Kanal im Überblick");
     }
 
     private static void Range(List<string> errors, int value, int min, int max, string label)

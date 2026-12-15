@@ -69,10 +69,10 @@ public sealed class SuggestStep : IRunStep
         }
 
         var episodeId = EpisodeId(context.GetOutput(PipelineSteps.Select));
-        var topics = episodeId is null ? [] : _episodeTopics.ListByEpisode(episodeId.Value).OrderBy(t => t.Position).ToList();
+        var topics = episodeId is null ? [] : _episodeTopics.ListByEpisode(episodeId.Value).Where(t => t.Depth == TopicDepth.Deep).OrderBy(t => t.Position).ToList();
         if (topics.Count == 0)
         {
-            return StepResult.Skipped("Keine Themen.");
+            return StepResult.Skipped("Keine vertieften Themen.");
         }
 
         Directory.CreateDirectory(_workingDirectory);

@@ -8,7 +8,7 @@ namespace Mitschnitt.Core.Telegram;
 
 /// <summary>
 /// Bericht einer Folge zum Lesen in Telegram (research.md › R15): Kopf mit Datum, Titel und Aufhänger, danach je Thema
-/// Kennzeichen, Zusammenfassung, Einsatzvorschlag, Belege mit Quellenlink, offene Fragen, Ressourcen- und Quellenlinks.
+/// Kanal, Art und Kennzeichen, Zusammenfassung, Einsatzvorschlag, Belege mit Quellenlink, offene Fragen, Ressourcen- und Quellenlinks.
 /// Alle Texte stammen aus Quellen und werden HTML-maskiert und gekürzt; Links nur mit <c>http(s)</c>. Der Bericht wird an
 /// Thema-, sonst an Zeilengrenzen auf Nachrichten mit höchstens <see cref="MaxMessageLength"/> Zeichen verteilt.
 /// </summary>
@@ -48,6 +48,11 @@ public static partial class TelegramReport
         for (var i = 0; i < topics.Count; i++)
         {
             blocks.Add(Topic(topics[i], i + 1));
+        }
+
+        if (detail.MissingChannels.Count > 0)
+        {
+            blocks.Add([$"<i>Diesmal ohne Platz: {Escape(string.Join(", ", detail.MissingChannels), 1000)}</i>"]);
         }
 
         return Pack(blocks, MaxMessageLength);
@@ -317,6 +322,12 @@ public static partial class TelegramReport
     private static string Badges(EpisodeTopicView topic)
     {
         var badges = new List<string>();
+        if (!string.IsNullOrWhiteSpace(topic.ChannelName))
+        {
+            badges.Add(Escape(topic.ChannelName, 120));
+            badges.Add(topic.Depth == "BRIEF" ? "Kurzmeldung" : "Vertieft");
+        }
+
         if (topic.IsMain)
         {
             badges.Add("Hauptthema");

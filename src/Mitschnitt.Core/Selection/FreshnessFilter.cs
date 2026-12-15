@@ -18,7 +18,7 @@ public static class FreshnessFilter
             System.Globalization.DateTimeStyles.AssumeUniversal, out var value)
         && IsTooOld(value, now, maxAgeDays);
 
-    /// <summary>true, wenn das Fundstück zu alt ist; Tipps (<see cref="FetchPath.Tip"/> oder ohne Quelle) nie.</summary>
+    /// <summary>true, wenn das Fundstück zu alt ist; Tipps (<see cref="FetchPath.Tip"/>) nie.</summary>
     public static bool IsTooOld(Finding finding, DateTimeOffset now, int maxAgeDays) =>
         !IsTip(finding) && IsTooOld(finding.PublishedAt, now, maxAgeDays);
 
@@ -26,5 +26,5 @@ public static class FreshnessFilter
     public static IEnumerable<Finding> Fresh(IEnumerable<Finding> findings, DateTimeOffset now, int maxAgeDays) =>
         findings.Where(finding => !IsTooOld(finding, now, maxAgeDays));
 
-    private static bool IsTip(Finding finding) => finding.FetchPath == FetchPath.Tip || finding.SourceId is null;
+    private static bool IsTip(Finding finding) => finding.FetchPath == FetchPath.Tip;
 }

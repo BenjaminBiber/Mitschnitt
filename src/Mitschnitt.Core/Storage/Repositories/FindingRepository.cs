@@ -6,19 +6,19 @@ namespace Mitschnitt.Core.Storage.Repositories;
 public sealed class FindingRepository(Database database) : RepositoryBase(database)
 {
     private const string Columns =
-        "id, source_id, external_id, url, title, text, author, published_at, engagement, fetch_path, image_url, candidate_id, first_seen_at";
+        "id, source_id, external_id, url, title, text, author, published_at, engagement, fetch_path, image_url, candidate_id, first_seen_at, channel_id";
 
     /// <summary>
     /// Fügt ein Fundstück ein, falls (Quelle, Kennung) noch unbekannt ist.
     /// </summary>
     /// <returns>Neue ID oder null, wenn das Fundstück schon existiert.</returns>
     public long? AddIfNew(Finding finding) => (long?)Scalar(
-        "INSERT INTO findings (source_id, external_id, url, title, text, author, published_at, engagement, fetch_path, image_url, candidate_id, first_seen_at) " +
-        "VALUES ($source, $external, $url, $title, $text, $author, $published, $engagement, $path, $image, $candidate, $seen) " +
+        "INSERT INTO findings (source_id, external_id, url, title, text, author, published_at, engagement, fetch_path, image_url, candidate_id, first_seen_at, channel_id) " +
+        "VALUES ($source, $external, $url, $title, $text, $author, $published, $engagement, $path, $image, $candidate, $seen, $channel) " +
         "ON CONFLICT DO NOTHING RETURNING id;",
         ("$source", finding.SourceId), ("$external", finding.ExternalId), ("$url", finding.Url), ("$title", finding.Title),
         ("$text", finding.Text), ("$author", finding.Author), ("$published", finding.PublishedAt), ("$engagement", finding.Engagement),
-        ("$path", finding.FetchPath), ("$image", finding.ImageUrl), ("$candidate", finding.CandidateId), ("$seen", finding.FirstSeenAt));
+        ("$path", finding.FetchPath), ("$image", finding.ImageUrl), ("$candidate", finding.CandidateId), ("$seen", finding.FirstSeenAt), ("$channel", finding.ChannelId));
 
     /// <summary>Liest ein Fundstück oder null.</summary>
     public Finding? Get(long id) => QuerySingle($"SELECT {Columns} FROM findings WHERE id = $id;", Map, ("$id", id));
@@ -72,5 +72,6 @@ public sealed class FindingRepository(Database database) : RepositoryBase(databa
         ImageUrl = reader.TextOrNull("image_url"),
         CandidateId = reader.LongOrNull("candidate_id"),
         FirstSeenAt = reader.Time("first_seen_at"),
+        ChannelId = reader.LongOrNull("channel_id"),
     };
 }

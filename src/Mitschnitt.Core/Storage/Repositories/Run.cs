@@ -6,6 +6,9 @@ public sealed record Run
     /// <summary>ID; 0 vor dem Einfügen.</summary>
     public long Id { get; init; }
 
+    /// <summary>Laufart.</summary>
+    public RunKind Kind { get; init; } = RunKind.Podcast;
+
     /// <summary>Auslöser.</summary>
     public required RunTrigger Trigger { get; init; }
 

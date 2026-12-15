@@ -6,6 +6,9 @@ public sealed record RunDetail
     /// <summary>Lauf.</summary>
     public required long Id { get; init; }
 
+    /// <summary><c>PODCAST</c> oder <c>OVERVIEW</c>.</summary>
+    public required string Kind { get; init; }
+
     /// <summary><c>SCHEDULED</c>, <c>CATCH_UP</c> oder <c>MANUAL</c>.</summary>
     public required string Trigger { get; init; }
 

@@ -7,18 +7,19 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
 {
     private const string Columns =
         "id, episode_id, candidate_id, position, is_main, is_showcase, is_update, update_of_episode_id, is_tip, title, summary, facts, " +
-        "background, open_questions, links, source_urls, image_url, suggestion";
+        "background, open_questions, links, source_urls, image_url, suggestion, channel_id, channel_name, depth";
 
     /// <summary>Fügt einen Themenbeitrag ein und gibt seine ID zurück.</summary>
     public long Add(EpisodeTopic topic) => Insert(
         "INSERT INTO episode_topics (episode_id, candidate_id, position, is_main, is_showcase, is_update, update_of_episode_id, is_tip, title, summary, " +
-        "facts, background, open_questions, links, source_urls, image_url, suggestion) VALUES ($episode, $candidate, $position, $main, $showcase, " +
-        "$update, $updateOf, $tip, $title, $summary, $facts, $background, $questions, $links, $sources, $image, $suggestion) RETURNING id;",
+        "facts, background, open_questions, links, source_urls, image_url, suggestion, channel_id, channel_name, depth) VALUES ($episode, $candidate, $position, $main, $showcase, " +
+        "$update, $updateOf, $tip, $title, $summary, $facts, $background, $questions, $links, $sources, $image, $suggestion, $channel, $channelName, $depth) RETURNING id;",
         ("$episode", topic.EpisodeId), ("$candidate", topic.CandidateId), ("$position", topic.Position), ("$main", topic.IsMain),
         ("$showcase", topic.IsShowcase), ("$update", topic.IsUpdate), ("$updateOf", topic.UpdateOfEpisodeId), ("$tip", topic.IsTip),
         ("$title", topic.Title), ("$summary", topic.Summary), ("$facts", topic.Facts), ("$background", topic.Background),
         ("$questions", topic.OpenQuestions),
-        ("$links", topic.Links), ("$sources", topic.SourceUrls), ("$image", topic.ImageUrl), ("$suggestion", topic.Suggestion));
+        ("$links", topic.Links), ("$sources", topic.SourceUrls), ("$image", topic.ImageUrl), ("$suggestion", topic.Suggestion),
+        ("$channel", topic.ChannelId), ("$channelName", topic.ChannelName), ("$depth", topic.Depth));
 
     /// <summary>Speichert das Ergebnis der Analyse eines Themenbeitrags.</summary>
     public bool SetAnalysis(long id, string summary, string facts, string background, string openQuestions, string links, string sourceUrls,
@@ -76,5 +77,8 @@ public sealed class EpisodeTopicRepository(Database database) : RepositoryBase(d
         SourceUrls = reader.Text("source_urls"),
         ImageUrl = reader.TextOrNull("image_url"),
         Suggestion = reader.TextOrNull("suggestion"),
+        ChannelId = reader.LongOrNull("channel_id"),
+        ChannelName = reader.TextOrNull("channel_name"),
+        Depth = reader.Enum<TopicDepth>("depth"),
     };
 }

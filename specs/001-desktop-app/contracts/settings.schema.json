@@ -10,6 +10,7 @@
     "enabled": { "type": "boolean", "default": true },
     "autostart": { "type": "boolean", "default": true },
     "onboardingCompleted": { "type": "boolean", "default": false },
+    "cassette3d": { "type": "boolean", "default": true, "description": "Kassette und Spieler als 3D-Modell; false zeigt flache 2D-Kassetten ohne WebGL" },
     "materialMode": { "type": "boolean", "default": false, "description": "Kassette und Spieler in 3D mit Farbe und Licht statt als reine Tintenzeichnung" },
     "schedule": {
       "type": "object",
@@ -31,10 +32,28 @@
     "showcaseSlots": { "type": "integer", "minimum": 0, "maximum": 10, "default": 2 },
     "areaPriorities": {
       "type": "object",
-      "description": "Wichtigkeit je Themenbereich; fehlend = normal",
+      "description": "Altbestand: wird einmalig nach channels.priority übernommen, danach nicht mehr ausgewertet",
       "propertyNames": { "enum": ["ki", "tech", "agrar"] },
       "additionalProperties": { "enum": ["low", "normal", "high"] },
       "default": {}
+    },
+    "maxBriefs": { "type": "integer", "minimum": 0, "maximum": 10, "default": 3, "description": "Kurzmeldungen je Kanal und Folge" },
+    "overview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "default": "05:00" },
+        "days": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
+          "default": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        },
+        "maxItems": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+        "maxClassificationsPerDay": { "type": "integer", "minimum": 0, "maximum": 5000, "default": 300 }
+      }
     },
     "minScore": { "type": "integer", "minimum": 0, "maximum": 100, "default": 60 },
     "maxDialogueSeconds": { "type": "integer", "minimum": 60, "maximum": 1200, "default": 360 },

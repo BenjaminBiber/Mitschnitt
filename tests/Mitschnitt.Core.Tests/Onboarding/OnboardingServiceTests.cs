@@ -25,7 +25,7 @@ public sealed class OnboardingServiceTests : TempDatabase
         _interests = new InterestRepository(Database);
         _sources = new SourceRepository(Database);
         _service = new OnboardingService(
-            _settings, _interests, _sources, new ProjectRepository(Database), _secrets,
+            _settings, _interests, new ChannelRepository(Database), _sources, new ProjectRepository(Database), _secrets,
             key => key switch
             {
                 "standard" => ClaudeProfile.Standard,
@@ -36,12 +36,13 @@ public sealed class OnboardingServiceTests : TempDatabase
 
     private void SelectInterests(int count)
     {
+        var channel = Database.AddChannel("Gewählt", active: false);
         for (var i = 1; i <= count; i++)
         {
-            _interests.Add(new Interest { Name = $"Thema {i}", Predefined = true, Selected = true });
+            _interests.Add(new Interest { ChannelId = channel, Name = $"Thema {i}", Predefined = true, Selected = true });
         }
 
-        _interests.Add(new Interest { Name = "Abgewählt", Predefined = true, Selected = false });
+        _interests.Add(new Interest { ChannelId = channel, Name = "Abgewählt", Predefined = true, Selected = false });
     }
 
     private static OnboardingInput Windows => new() { ClaudeProfile = "standard", SpeechProvider = "windows" };

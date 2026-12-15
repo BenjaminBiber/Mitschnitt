@@ -3,9 +3,10 @@ using Mitschnitt.Core.Storage.Repositories;
 namespace Mitschnitt.Core.Selection;
 
 /// <summary>
-/// Bündelt Fundstücke eines Laufs über ihren <see cref="TopicKey"/> zu Kandidaten. Offene Kandidaten
-/// (<c>NEW</c>, <c>SCORED</c>, <c>REJECTED</c>) nehmen neue Fundstücke auf und werden wieder <c>NEW</c>; zu einem
-/// behandelten Kandidaten (<c>COVERED</c>) entsteht ein Update-Kandidat <c>key#u&lt;runId&gt;</c> mit Verweis
+/// Bündelt Fundstücke eines Laufs über ihren <see cref="TopicKey"/> zu Kandidaten. Offene Kandidaten nehmen neue
+/// Fundstücke auf und behalten ihren Zustand, denn jede Meldung wird nur einmal eingeordnet; ein verworfener wird wieder
+/// <c>NEW</c>, bei einer Dublette geht das Fundstück an ihr Original. Zu einem behandelten Kandidaten (<c>COVERED</c>)
+/// entsteht ein Update-Kandidat <c>key#u&lt;runId&gt;</c>, sofern noch keiner offen ist, mit Verweis
 /// <c>update_of_candidate_id</c> (data-model.md › Kandidat).
 /// </summary>
 public sealed class CandidateMerger(CandidateRepository candidates, FindingRepository findings)
@@ -20,7 +21,7 @@ public sealed class CandidateMerger(CandidateRepository candidates, FindingRepos
         var touched = new List<long>();
         foreach (var finding in items.Where(f => f.CandidateId is null).OrderBy(f => f.Id))
         {
-            var origin = finding.SourceId is null || finding.FetchPath == FetchPath.Tip ? CandidateOrigin.Tip : CandidateOrigin.Auto;
+            var origin = finding.FetchPath == FetchPath.Tip ? CandidateOrigin.Tip : CandidateOrigin.Auto;
             var candidateId = CandidateFor(runId, TopicKey.For(finding.Url, finding.Text), origin);
             _findings.AssignCandidate(finding.Id, candidateId);
             if (!touched.Contains(candidateId))
@@ -34,12 +35,13 @@ public sealed class CandidateMerger(CandidateRepository candidates, FindingRepos
 
     private long CandidateFor(long runId, string key, CandidateOrigin origin)
     {
-        var candidate = _candidates.GetByTopicKey(key);
+        var candidate = Original(_candidates.GetByTopicKey(key));
         if (candidate?.Status == CandidateStatus.Covered)
         {
             var coveredId = candidate.Id;
-            key = $"{key}#u{runId}";
-            candidate = _candidates.GetByTopicKey(key);
+            var coveredKey = candidate.TopicKey;
+            key = $"{coveredKey}#u{runId}";
+            candidate = _candidates.GetOpenUpdate(coveredKey) ?? _candidates.GetByTopicKey(key);
             if (candidate is null)
             {
                 return Create(runId, key, origin, coveredId);
@@ -51,7 +53,7 @@ public sealed class CandidateMerger(CandidateRepository candidates, FindingRepos
             return Create(runId, key, origin, null);
         }
 
-        if (candidate.Status is CandidateStatus.Scored or CandidateStatus.Rejected)
+        if (candidate.Status == CandidateStatus.Rejected)
         {
             _candidates.SetStatus(candidate.Id, CandidateStatus.New);
         }
@@ -62,6 +64,17 @@ public sealed class CandidateMerger(CandidateRepository candidates, FindingRepos
         }
 
         return candidate.Id;
+    }
+
+    private Candidate? Original(Candidate? candidate)
+    {
+        // Jede Dublette verweist auf ein älteres oder im selben Paket gewähltes Original; die Grenze schützt nur vor Kreisen.
+        for (var hops = 0; hops < 10 && candidate?.DuplicateOfCandidateId is { } original; hops++)
+        {
+            candidate = _candidates.Get(original);
+        }
+
+        return candidate;
     }
 
     private long Create(long runId, string key, CandidateOrigin origin, long? updateOf) => _candidates.Add(new Candidate

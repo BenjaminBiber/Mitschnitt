@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  areaName, groupByArea, priorityHint, selectionLabel, splitInterests, suggestLabel, weightLabel, withAreaPriority, withInterest, withoutInterest,
+  deleteChannelMessage, groupByChannel, limitValue, priorityHint, selectionLabel, suggestLabel, weightLabel, withChannel, withInterest, withoutInterest,
 } from "../wwwroot/js/interest-format.js";
 
 const list = {
@@ -11,13 +11,6 @@ const list = {
     { id: 3, name: "Barrierefreiheit", predefined: false, selected: true, weight: 1.15 },
   ],
 };
-
-test("Kacheln und eigene Themen getrennt", () => {
-  const { tiles, own } = splitInterests(list);
-  assert.deepEqual(tiles.map((t) => t.id), [1, 2]);
-  assert.deepEqual(own.map((t) => t.id), [3]);
-  assert.deepEqual(splitInterests(null), { tiles: [], own: [] });
-});
 
 test("Auswahl zählen", () => {
   assert.equal(selectionLabel(list), "2 von 3 ausgewählt");
@@ -51,47 +44,49 @@ test("Thema aus der Liste entfernen", () => {
   assert.equal(withoutInterest(null, 3), null);
 });
 
-const areaList = {
-  areas: [
-    { key: "ki", name: "KI", description: "Modelle", suggestTotal: 21, suggestMissing: 0 },
-    { key: "agrar", name: "Landwirtschaft", description: "Hof", suggestTotal: 6, suggestMissing: 6 },
+const channelList = {
+  channels: [
+    { id: 1, name: "KI", priority: "NORMAL", suggestTotal: 21, suggestMissing: 0 },
+    { id: 2, name: "Hof", priority: "NORMAL", suggestTotal: 6, suggestMissing: 6 },
+    { id: 3, name: "Leer", priority: "LOW" },
   ],
   items: [
-    { id: 1, name: "MCP-Server", predefined: true, selected: true, area: "ki" },
-    { id: 2, name: "Landtechnik", predefined: true, selected: false, area: "agrar" },
-    { id: 3, name: "Milchwirtschaft", predefined: true, selected: true, area: "agrar" },
-    { id: 4, name: "Alt", predefined: true, selected: true, area: null },
-    { id: 5, name: "Kartoffelroder", predefined: false, selected: true, area: "agrar" },
+    { id: 1, name: "MCP-Server", predefined: true, selected: true, channelId: 1 },
+    { id: 2, name: "Landtechnik", predefined: true, selected: false, channelId: 2 },
+    { id: 3, name: "Milchwirtschaft", predefined: true, selected: true, channelId: 2 },
+    { id: 5, name: "Kartoffelroder", predefined: false, selected: true, channelId: 2 },
   ],
 };
 
-test("groupByArea: Kacheln je Bereich mit Auswahlstand, Unbekanntes am Ende, ohne Bereiche leer", () => {
-  const groups = groupByArea(areaList);
-  assert.deepEqual(groups.map((g) => [g.key, g.name, g.tiles.map((t) => t.id), g.selected]), [
-    ["ki", "KI", [1], 1], ["agrar", "Landwirtschaft", [2, 3], 1], [null, "Weitere", [4], 1],
+test("groupByChannel: Kacheln und eigene Themen je Kanal mit Auswahlstand", () => {
+  const groups = groupByChannel(channelList);
+  assert.deepEqual(groups.map((g) => [g.id, g.name, g.tiles.map((t) => t.id), g.own.map((t) => t.id), g.selected]), [
+    [1, "KI", [1], [], 1], [2, "Hof", [2, 3], [5], 2], [3, "Leer", [], [], 0],
   ]);
-  assert.equal(groups[1].suggestMissing, 6);
-  assert.deepEqual(groupByArea({ items: areaList.items }), []);
-  assert.deepEqual(groupByArea(null), []);
+  assert.deepEqual(groupByChannel({ items: channelList.items }), []);
+  assert.deepEqual(groupByChannel(null), []);
 });
 
-test("areaName und suggestLabel", () => {
-  assert.equal(areaName(areaList, "agrar"), "Landwirtschaft");
-  assert.equal(areaName(areaList, "sport"), null);
-  assert.equal(areaName(null, "ki"), null);
+test("suggestLabel nennt den Stand der Quellenvorschläge", () => {
   assert.equal(suggestLabel({ suggestTotal: 6, suggestMissing: 6 }), "Alle Vorschläge für meine Themen übernehmen (6)");
   assert.equal(suggestLabel({ suggestTotal: 6, suggestMissing: 2 }), "Fehlende Vorschläge übernehmen (2 neu)");
   assert.equal(suggestLabel({ suggestTotal: 6, suggestMissing: 0 }), "Vorschläge übernommen");
   assert.equal(suggestLabel({ suggestTotal: 0, suggestMissing: 0 }), null);
 });
 
-test("withAreaPriority setzt die Wichtigkeit eines Bereichs, priorityHint erklärt die Stufe", () => {
-  const list = { items: [], areas: [{ key: "ki", priority: "NORMAL" }, { key: "agrar", priority: "NORMAL" }] };
-  const next = withAreaPriority(list, "agrar", "HIGH");
-  assert.deepEqual(next.areas.map((a) => a.priority), ["NORMAL", "HIGH"]);
-  assert.equal(list.areas[1].priority, "NORMAL");
-  assert.equal(withAreaPriority(null, "ki", "LOW"), null);
-  assert.match(priorityHint("HIGH"), /zwei feste Plätze/);
-  assert.match(priorityHint("LOW"), /kein fester Platz/);
-  assert.match(priorityHint(undefined), /ein fester Platz/);
+test("withChannel ersetzt oder ergänzt, priorityHint erklärt die Stufe, limitValue kennt leer", () => {
+  const next = withChannel(channelList, { ...channelList.channels[1], priority: "HIGH" });
+  assert.deepEqual(next.channels.map((c) => c.priority), ["NORMAL", "HIGH", "LOW"]);
+  assert.equal(channelList.channels[1].priority, "NORMAL");
+  assert.equal(withChannel(channelList, { id: 9, name: "Neu" }).channels.length, 4);
+  assert.match(priorityHint("HIGH"), /zwei/);
+  assert.match(priorityHint("LOW"), /× 0,7/);
+  assert.match(priorityHint(undefined), /Normal/);
+  assert.deepEqual([limitValue(""), limitValue("  "), limitValue("0"), limitValue(" 12 "), limitValue(undefined)], [null, null, 0, 12, null]);
+});
+
+test("Löschfrage nennt Quellen, die nur diesem Kanal gehören", () => {
+  assert.match(deleteChannelMessage({ name: "Hof", soleSourceCount: 0 }), /„Hof“.*Quellen bleiben erhalten.*Folgen bleiben/);
+  assert.match(deleteChannelMessage({ name: "Hof", soleSourceCount: 1 }), /Eine Quelle.*für alle Kanäle/);
+  assert.match(deleteChannelMessage({ name: "Hof", soleSourceCount: 3 }), /3 Quellen.*für alle Kanäle/);
 });

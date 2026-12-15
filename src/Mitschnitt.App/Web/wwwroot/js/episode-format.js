@@ -64,9 +64,29 @@ export function episodeBadges(episode) {
   return badges;
 }
 
-/** Kennzeichen eines Themas: Hauptthema, Showcase, Update, Tipp. */
+/** Eine Kurzmeldung statt eines vertieften Themas. */
+export const isBrief = (topic) => topic?.depth === "BRIEF";
+
+/** Kanal eines Themas oder null (ältere Folgen, Tipp ohne Kanal). */
+export const topicChannel = (topic) => (typeof topic?.channelName === "string" && topic.channelName.trim() !== "" ? topic.channelName : null);
+
+/** Hinweis auf Kanäle ohne Platz in der Folge oder null. */
+export function missingChannelsText(channels) {
+  const names = (Array.isArray(channels) ? channels : []).filter((name) => typeof name === "string" && name.trim() !== "");
+  return names.length === 0 ? null : `Diesmal ohne Platz: ${names.join(", ")}`;
+}
+
+/** "3 Themen, 2 kurz" für die Daten einer Folge; ohne Kurzmeldungen wie topicCountLabel. */
+export function topicMixLabel(topics) {
+  const brief = topics.filter(isBrief).length;
+  return brief === 0 ? topicCountLabel(topics.length) : `${topicCountLabel(topics.length)}, ${brief} kurz`;
+}
+
+/** Kennzeichen eines Themas: Kurzmeldung, Hauptthema, Showcase, Update, Tipp. */
 export function topicBadges(topic) {
   const badges = [];
+  if (isBrief(topic)) badges.push({ label: "Kurzmeldung", kind: "muted" });
+  else if (topicChannel(topic)) badges.push({ label: "Vertieft", kind: "muted" });
   if (topic?.isMain) badges.push({ label: "Hauptthema", kind: "accent" });
   if (topic?.isShowcase) badges.push({ label: "Showcase", kind: "accent" });
   if (topic?.isUpdate) badges.push({ label: "Update", kind: "muted" });

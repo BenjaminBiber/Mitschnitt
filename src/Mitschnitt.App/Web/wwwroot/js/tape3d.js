@@ -5,8 +5,9 @@
 // Eine Bühne (ein Canvas) für das eingelegte Deck, dazu Standbilder der Kassetten für die Liste und ein Schaustück
 // (eigenes Canvas) für die Übersicht, das sich dem Zeiger zuneigt.
 import * as THREE from "./vendor/three.module.min.js";
-import { GEO, tapePath } from "./cassette.js";
-import { circleSegs, rectSegs, textSegs } from "./stroke-font.js";
+import { GEO, packRadius, tapePath } from "./cassette.js";
+import { circleSegs, rectSegs, textSegs, textWidth } from "./stroke-font.js";
+import { createSpill, doorAngle, DOOR_Y, OPEN, JAM_ANGLE, WIDTH, GROUND, SPILL_SECONDS } from "./tape-spill.js";
 
 const PAPER = "#ffffff", INK = "#0c0c0c", ORANGE = "#e8541c", TAU = Math.PI * 2;
 const S = 100 / 640;                         // Millimeter je Einheit der Kassetten-Zeichnung (640 × 400)
@@ -85,8 +86,8 @@ function solid(options, wear = null) {
 }
 /* Werkstoffe: wie rau und wie metallisch ein Körper ist; seine Farbe bringt er selbst mit (tone). */
 const MAT = {
-  plastic: solid({ roughness: 0.5 }, { amount: [0.22, 0.16, 0.32, 0.08], tint: "#6b5a45", scale: [0.5, 0.5] }),      // Gehäuse des Spielers: Spuren dunkeln ab
-  gloss: solid({ roughness: 0.24 }, { amount: [0.5, 0.3, 0.17, 0.04], tint: "#9a9a98", scale: [1, 1] }),             // Kassettenschale, Tasten, Spulenkern: Spuren hellen auf
+  plastic: solid({ roughness: 0.5 }, { amount: [0.22, 0.16, 0.18, 0.06], tint: "#6b5a45", scale: [0.5, 0.5] }),      // Gehäuse des Spielers: Spuren dunkeln ab
+  gloss: solid({ roughness: 0.24 }, { amount: [0.5, 0.3, 0.09, 0.03], tint: "#9a9a98", scale: [1, 1] }),             // Kassettenschale, Tasten, Spulenkern: Spuren hellen auf
   matte: solid({ roughness: 0.92 }),                     // Papier des Etiketts, Gummi, Filz
   metal: solid({ roughness: 0.3, metalness: 1 }, { amount: [0.3, 0.25, 0, 0], tint: "#808080", scale: [1, 1] }),
   tape: solid({ roughness: 0.36, metalness: 0.2 }),
@@ -175,7 +176,15 @@ function paneArt(width, height, x, y, base) {
   });
   return texture;
 }
-const GLASS = pane(paneArt(512, 336, 60, 420), 0.2);
+const GLASS = pane(paneArt(512, 336, 60, 420, (ctx) => {
+  // Breites, seitliches Licht auf der Klappe. Die Mitte über dem Etikett bleibt klar.
+  const reflection = ctx.createLinearGradient(0, 0, 512, 220);
+  for (const [stop, value] of [[0, 0.75], [0.22, 0.13], [0.223, 0], [0.72, 0], [0.9, 0.32], [1, 0]]) {
+    reflection.addColorStop(stop, `rgba(255,255,255,${value})`);
+  }
+  ctx.fillStyle = reflection;
+  ctx.fillRect(0, 0, 512, 336);
+}), 0.13);
 /** Lichtreflex auf der Scheibe der Kassette: zwei schräge helle Streifen. */
 function streaks(ctx) {
   ctx.transform(1, 0, -0.55, 1, 0, 0);
@@ -246,8 +255,8 @@ function litMesh(geometry, material) {
 }
 /** Licht für die Material-Ansicht um den Punkt (x, y, z): eine Sonne von vorn links oben mit Schatten über span Millimeter, dazu wenig Streulicht. */
 function lamps(x, y, z, span) {
-  const sun = new THREE.DirectionalLight(0xffffff, 1.55), sky = new THREE.HemisphereLight(0xffffff, 0x8a7f70, 0.12), eye = sun.shadow.camera;
-  sun.position.set(x - 250, y + 420, z + 620);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.65), sky = new THREE.HemisphereLight(0xffffff, 0x8a7f70, 0.12), eye = sun.shadow.camera;
+  sun.position.set(x - 355, y + 450, z + 560);
   sun.target.position.set(x, y, z);
   eye.left = -span; eye.right = span; eye.top = span; eye.bottom = -span; eye.near = 500; eye.far = 1150;
   sun.shadow.mapSize.set(2048, 2048);
@@ -273,7 +282,7 @@ function surroundings(renderer) {
   maker.dispose();
   return texture;
 }
-const TONE = { shell: "#2b2927", label: "#efe6d2", metal: "#b4b1aa", tape: "#4a3324", hub: "#ebe7de", dark: "#3a3734", player: "#ece8dd", door: "#ddd6c6", spindle: "#e4e1d8", head: "#b9b6ae" };
+const TONE = { shell: "#211f1e", label: "#efe6d2", metal: "#b4b1aa", tape: "#4a3324", hub: "#d8d2c4", dark: "#302f2e", player: "#e6e1d3", door: "#292928", spindle: "#494641", head: "#b9b6ae" };
 
 /* Linien: je Strecke ein Rechteck, im Bildraum quer zur Strecke aufgezogen. Die Breite ist in Millimetern am Modell angegeben,
    der Strich wird also mit der Kassette größer und kleiner; ein Standbild und der fliegende Körper sehen dadurch gleich aus. */
@@ -463,6 +472,20 @@ const circ = (cx, cy, r) => new THREE.Path().absarc(X(cx), Y(cy), r * S, 0, TAU,
 /* ───────── Kassette ───────── */
 
 const body = () => rr(new THREE.Shape(), 3, 3, 634, 394, 21);
+/** Außenwand mit offenem Bandlauf an der Unterseite. Beide Konturen beginnen links unten. */
+function shellWall(k) {
+  const outer = body().getPoints(10).slice(1), inner = rr(new THREE.Path(), 11, 11, 618, 378, 14).getPoints(10).slice(1);
+  const wall = new THREE.Shape([
+    new THREE.Vector2(28, Y(397)), ...outer, new THREE.Vector2(-28, Y(397)),
+    new THREE.Vector2(-28, Y(389)), ...inner.reverse(), new THREE.Vector2(28, Y(389)),
+  ]);
+  // Zwei leicht gefaste Halbschalen bilden die Trennfuge.
+  k.add(ext(wall, 9.6), T(0, 0, -4.8), "fine", 28, null);
+  const half = extR(wall, 4.8, 0.21, 8);
+  k.real(half, T(0, 0, -4.8)).real(half, T());
+  for (const x of [-19, -8, 8, 19]) k.add(box(2.4, 1.25, 9.6), T(x, Y(393), 0), "fine");
+  k.outline([28, Y(397), 0, ...outer.flatMap(({ x, y }) => [x, y, 0, x, y, 0]), -28, Y(397), 0]);
+}
 function trap() {
   const s = new THREE.Shape();
   s.moveTo(X(110), Y(396)); s.lineTo(X(129), Y(317)); s.quadraticCurveTo(X(131), Y(310), X(138), Y(310)); s.lineTo(X(502), Y(310));
@@ -473,7 +496,66 @@ const RINGS = 6, RING_N = 56, RING_STEP = 1.35;
 
 /* Aufdruck des Etiketts in der Schrift der Oberfläche, an denselben Stellen wie die Strichschrift (Einheiten der Zeichnung). */
 const LABEL_FONT = "700 20px Archivo";
-function paintLabel(canvas, info) {
+// Drei parallele Druckbahnen. Die Bögen teilen sich in beiden Ansichten dieselben Kreismittelpunkte.
+const TRACKS = ["#ffc45c", "#fa7623", "#da3c19"];
+function labelTrack(i) {
+  const path = new THREE.Path(), r = 43 + 9 * i, outer = 103 - r;
+  path.moveTo(36, 154 + r); path.lineTo(42, 154 + r);
+  path.absarc(42, 154, r, Math.PI / 2, 0, true);
+  path.absarc(145, 142, outer, Math.PI, 1.5 * Math.PI);
+  path.absarc(495, 142, outer, 1.5 * Math.PI, TAU);
+  path.absarc(598, 154, r, Math.PI, Math.PI / 2, true);
+  path.lineTo(604, 154 + r);
+  return path.getPoints(12);
+}
+
+let sticker;
+/** Ein gebogener Papierstreifen zwischen zwei abgerundeten Konturen. Sein Rand rollt sich
+ *  links unten etwas auf. Oberseite, Schnittkante und Unterseite folgen derselben Wölbung. */
+function stickerGeometry() {
+  if (sticker) return sticker;
+  const outer = rr(new THREE.Path(), 41, 22, 558, 281, 10).getPoints(8);
+  const inner = rr(new THREE.Path(), 126, 106, 388, 140, 20).getPoints(8);
+  const pos = [], uv = [], surface = [], edge = [], rows = 12;
+  for (let i = 1; i < outer.length; i++) {
+    const steps = Math.ceil(outer[i].distanceTo(outer[i - 1]) / 1.3);
+    for (let j = 0; j < steps; j++) {
+      const a = outer[i - 1].clone().lerp(outer[i], j / steps), b = inner[i - 1].clone().lerp(inner[i], j / steps);
+      for (let row = 0; row <= rows; row++) {
+        const t = row / rows, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+        const curl = Math.max(0, 1 - (x - X(41) + y - Y(303)) / 9) ** 2;
+        const wave = 0.06 * (1 - t) ** 4 * (1 + Math.cos(x * 1.37 + y * 0.91));
+        const crease = Math.exp(-((x - 34 + 0.5 * (y - 27)) ** 2) / 0.85 - ((y - 28) ** 2) / 15);
+        const z = 6.44 + 1.84 * curl + wave + 0.26 * crease;
+        pos.push(x + 0.94 * curl, y + 0.94 * curl, z);
+        uv.push(x / 100 + 0.5, y / 62.5 + 0.5);
+      }
+    }
+  }
+  const n = pos.length / 3;
+  for (let i = 0; i < n; i += rows + 1) {
+    const next = (i + rows + 1) % n;
+    for (let row = 0; row < rows; row++) {
+      const a = i + row, b = next + row;
+      surface.push(a, b, b + 1, a, b + 1, a + 1);
+    }
+    for (const offset of [0, rows]) {
+      const a = i + offset, b = next + offset;
+      edge.push(a, a + n, b + n, a, b + n, b);
+    }
+  }
+  const front = new THREE.BufferGeometry(), cut = new THREE.BufferGeometry();
+  front.setIndex(surface);
+  front.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  front.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  front.computeVertexNormals();
+  cut.setAttribute("position", new THREE.Float32BufferAttribute([...pos, ...pos.map((v, i) => i % 3 === 2 ? v - 0.43 : v)], 3));
+  cut.setIndex([...edge, ...surface.map((i) => i + n)]);
+  cut.computeVertexNormals();
+  return sticker = { front, cut };
+}
+
+function paintLabel(canvas, mask, info) {
   const ctx = canvas.getContext("2d"), ink = "#1b1714";
   ctx.setTransform(canvas.width / 640, 0, 0, canvas.height / 400, 0, 0);
   ctx.fillStyle = TONE.label;
@@ -482,37 +564,74 @@ function paintLabel(canvas, info) {
   shade.addColorStop(0, "rgba(255,255,255,.3)"); shade.addColorStop(0.45, "rgba(255,255,255,0)"); shade.addColorStop(1, "rgba(80,52,24,.2)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 640, 400);
+  ctx.fillStyle = "#252321";
+  ctx.fillRect(36, 77, 568, 175);
+  ctx.fillStyle = ORANGE;
+  ctx.fillRect(36, 20, 72, 57);
+  TRACKS.forEach((color, i) => {
+    ctx.beginPath();
+    for (const { x, y } of labelTrack(i)) ctx.lineTo(x, y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 7.6;
+    ctx.stroke();
+  });
   const paper = loaded("paperColor");
   if (paper) { // Papier aus dem Foto, über den Farbton gelegt
     ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(paper, 0, 0, 640, 400);
     ctx.globalCompositeOperation = "source-over";
   }
-  for (const [width, alpha] of [[16, 0.05], [7, 0.07], [2.5, 0.09]]) { // vergilbter Rand
-    ctx.strokeStyle = "rgba(128,88,36," + alpha + ")";
+  // Am Schnitt blitzt der helle Papierkern durch. Unmittelbar daneben dunkelt der Kleber nach.
+  ctx.beginPath();
+  ctx.roundRect(41, 22, 558, 281, 10);
+  ctx.roundRect(126, 106, 388, 140, 20);
+  for (const [width, color] of [[16, "#80582410"], [7, "#7644161a"], [4, "#64381833"], [2, "#fff1cead"]]) {
+    ctx.strokeStyle = color;
     ctx.lineWidth = width;
-    ctx.strokeRect(36, 20, 568, 284);
+    ctx.stroke();
   }
-  const say = (text, x, y, cap, align = "left", weight = 700) => { // cap: Höhe der Großbuchstaben
-    ctx.font = weight + " " + cap / 0.69 + "px Archivo, sans-serif";
-    if ("letterSpacing" in ctx) ctx.letterSpacing = cap * 0.07 + "px";
-    ctx.textAlign = align;
-    ctx.fillStyle = ink;
-    ctx.fillText(String(text ?? ""), x, y);
+  // Auf dem Papier bleibt der dunkle Fuß der Schrift. Darüber liegt die glänzendere Farbschicht.
+  const type = mask.getContext("2d");
+  type.setTransform(mask.width / 640, 0, 0, mask.height / 400, 0, 0);
+  type.fillStyle = "#000";
+  type.fillRect(0, 0, 640, 400);
+  const say = (text, x, y, cap, align = "left", weight = 700) => {
+    ctx.save();
+    ctx.shadowColor = "rgba(45,28,12,.54)";
+    ctx.shadowBlur = cap > 15 ? 2 : 1;
+    ctx.shadowOffsetX = cap > 15 ? 1.3 : 0.55;
+    ctx.shadowOffsetY = cap > 15 ? 2.1 : 0.85;
+    for (const layer of [ctx, type]) {
+      layer.font = weight + " " + cap / 0.69 + "px Archivo, sans-serif";
+      if ("letterSpacing" in layer) layer.letterSpacing = cap * 0.07 + "px";
+      layer.textAlign = align;
+      layer.fillStyle = layer === ctx ? "#503d30" : "#fff";
+      layer.fillText(String(text ?? ""), x, y);
+    }
+    ctx.restore();
+    return type.measureText(String(text ?? "")).width;
   };
-  say("A", 50, 70, 36, "left", 800);
-  say("BAND NR.", 320, 42, 9, "center", 600);
-  say(info.no, 320, 84, 28, "center", 800);
-  say(info.date, 320, 276, 11, "center");
-  say(info.length, 320, 294, 7.5, "center", 500);
-  say("MITSCHNITT", 52, 294, 8.5, "left", 800);
-  say(info.type, 540, 292, 13);
-  ctx.strokeStyle = ink;                       // Schildchen mit Art der Folge
-  ctx.lineWidth = 1.1;
-  ctx.strokeRect(496, 34, 96, 22);
+  say("A", 72, 65, 33, "center", 900);
+  const numberWidth = say(info.no, 320, 66, 34, "center", 900);
+  say("BAND NR.", 307 - numberWidth / 2, 54, 9, "right");
+  say(info.date, 320, 275, 12, "center", 800);
+  say(info.length, 320, 293, 8, "center", 600);
+  say("MITSCHNITT", 57, 285, 11.5, "left", 900);
+  const typeWidth = say(info.type, 584, 288, 20, "right", 900);
+  const stripeEnd = 573 - typeWidth;
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i === 4 ? ORANGE : ink;
+    ctx.beginPath();
+    const x = stripeEnd - 43 + i * 8;
+    ctx.moveTo(x, 288); ctx.lineTo(x + 7, 268); ctx.lineTo(x + 12, 268); ctx.lineTo(x + 5, 288);
+    ctx.fill();
+  }
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(483, 34, 102, 29);
   ctx.fillStyle = ORANGE;
-  ctx.fillRect(503, 40, 10, 10);
-  say(info.category, 519, 49.5, 8);
+  ctx.fillRect(491, 42, 13, 13);
+  say(info.category, 545, 54, 10, "center", 800);
 
 }
 
@@ -546,7 +665,7 @@ function packMaterial() {
   const map = new THREE.CanvasTexture(shade), aniso = new THREE.CanvasTexture(dir);
   map.anisotropy = 4;
   return packFace = encoded(new THREE.MeshPhysicalMaterial({
-    color: linear("#4a3222"), map, roughness: 0.4, metalness: 0.05, anisotropy: 0.75, anisotropyMap: aniso, envMapIntensity: 0.5,
+    color: linear("#5a3621"), map, roughness: 0.33, metalness: 0.16, anisotropy: 0.82, anisotropyMap: aniso, envMapIntensity: 0.52,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   }));
 }
@@ -583,6 +702,8 @@ function makePack() {
   geo.addGroup(faces, idx.length - faces, 1);
   const mesh = litMesh(geo, [packMaterial(), MAT.tape]), P = geo.attributes.position, U = geo.attributes.uv;
   mesh.userData.setRadius = (r) => {
+    // Bei leerer Spule fällt der Mantel mit der Nabe zusammen und würde beim Neigen flimmern.
+    geo.setDrawRange(0, r <= GEO.hub * S ? 0 : geo.index.count);
     for (let i = 0; i < rim.length; i += 3) {
       const v = rim[i], x = rim[i + 1] * r, y = rim[i + 2] * r;
       P.setXY(v, x, y);
@@ -610,12 +731,31 @@ function makeHub(lm) {
   k.add(ext(collar(), 0.8, 32), T(0, 0, 4), "fine", 28, extR(collar(), 0.8, 0.25, 32)).add(ext(collar(), 0.8, 32), T(0, 0, -4.8), "fine", 28, extR(collar(), 0.8, 0.25, 32));
   for (let i = 0; i < 6; i++) k.add(box(7 * S, 8 * S, 8), spoke((i * Math.PI) / 3, 23 * S), "fine", 28, boxR(7 * S, 8 * S, 8, 0.3));
   k.outline(circleSegs(0, 0, 31 * S, 4.83, 40), "accent").outline(circleSegs(0, 0, 58 * S, 4.03, 56), "accent");   // Ringe gehören zur Zeichnung
+  // Umlaufender Rand und eine einzelne Marke zwischen zwei Löchern machen die Drehung ablesbar.
+  k.real(new THREE.TorusGeometry(56 * S, 0.19, 6, 64), T(0, 0, 4));
+  const angle = Math.PI / 12;
+  k.tone(ORANGE, "matte").real(box(0.9, 2.45, 0.1), spoke(angle, 46 * S, 4.04));
+  k.outline([39, 53].flatMap((r) => [-Math.sin(angle) * r * S, Math.cos(angle) * r * S, 4.1]), "orange");
   const g = k.build();
   // Beim schnellen Spulen verwischt der Lochkranz der Zeichnung zu Kreisen.
   g.userData.blur = fatLines([...circleSegs(0, 0, 41.6 * S, 4.05, 48), ...circleSegs(0, 0, 52.4 * S, 4.05, 48), ...circleSegs(0, 0, 47 * S, 4.05, 48)], lm.cut.mid);
   g.userData.blur.visible = false;
   g.add(g.userData.blur);
   return g;
+}
+
+/** Auf der festen Scheibe markiert jeder Strich ein weiteres Viertel der Bandlänge.
+ *  In der Zeichnung steht die Skala unter dem Fenster, frei von den Linien der Wickel. */
+function windowScale(k) {
+  const y = Y(GEO.L[1]), z = 5.43;
+  k.tone(TONE.label, "matte");
+  for (const side of [-1, 1]) {
+    for (let i = 1; i <= 4; i++) {
+      const x = side * (X(GEO.R[0]) - packRadius(i / 4) * S), h = i % 2 ? 1.1 : 2.3;
+      k.outline([x, Y(241), 6.37, x, Y(241) - h, 6.37]);
+      k.real(new THREE.PlaneGeometry(0.25, h), T(x, y, z));
+    }
+  }
 }
 
 /** Kassette, Mitte im Ursprung, Vorderseite nach +z. Beschriftung über setInfo(), Bandstand über setTape(), Spulen über setSpin(). */
@@ -632,14 +772,26 @@ function makeCassette(lm = LM) {
   const sunk = () => holed(body(), [win(), ...ports(), ...SCREWS.map(([x, y]) => circ(x, y, 8)), ...ROLLS.map((x) => circ(x, 350, 17))]);
   k.add(ext(front(), 1.2), T(0, 0, 4.8), "mid", 28, extR(sunk(), 2.3, 1.1).translate(0, 0, -1.1));
   k.add(ext(back(), 1.2), T(0, 0, -6), "mid", 28, extR(back(), 1.2, 0.55));
-  k.add(ext(holed(body(), [rr(new THREE.Path(), 11, 11, 618, 378, 14)]), 9.6), T(0, 0, -4.8), "fine");
-  k.loop(outline, 6, "heavy").loop(outline, -6, "heavy").loop(outline, 0, "fine");
-  k.tone(TONE.label, "matte").add(ext(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 0.35), T(0, 0, 6)).tone(TONE.shell, "gloss");
+  shellWall(k);
+  k.loop(outline, 6, "heavy").loop(outline, -6, "heavy");
+  const label = holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]);
+  k.add(ext(label, 0.35), T(0, 0, 6), "mid", 28, null);
   for (const z of [6, -7.3]) k.add(ext(holed(trap(), ports()), 1.3), T(0, 0, z), "mid", 28, extR(holed(trap(), z > 0 ? [...ports(), circ(320, 338, 8)] : ports()), 1.3, 0.5));
+  // Griffrippen am Kopfsteg. Der Platz um die Führungsöffnungen bleibt frei.
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const y = Y(325 + i * 7), x = s * 21;
+      k.outline([x - 5, y, 7.33, x + 5, y, 7.33]);
+      k.real(cylX(0.29, 10, 10), T(x, y, 7.28));
+    }
+  }
+  windowScale(k);
   k.tone(TONE.metal, "metal");
   for (const x of ROLLS) {
     k.add(cyl(16 * S, 0.5), T(X(x), Y(350), 6.25), "mid", 28, null).add(cyl(8.5 * S, 0.9), T(X(x), Y(350), 6.45), "mid", 28, null).add(cyl(16 * S, 7), T(X(x), Y(350), 0), "fine");
     k.real(cyl(15.5 * S, 1.4), T(X(x), Y(350), 4.7)).real(cyl(8.5 * S, 0.5), T(X(x), Y(350), 5.55));                 // Kappe der Rolle, unter der Oberfläche
+    k.real(new THREE.TorusGeometry(8 * S, 0.12, 6, 32), T(X(x), Y(350), 5.77));
+    k.tone(TONE.dark, "matte").real(cyl(0.63, 0.08), T(X(x), Y(350), 5.83));
     k.tone(ORANGE, "matte").real(new THREE.RingGeometry(11 * S, 13 * S, 32), T(X(x), Y(350), 5.42)).tone(TONE.metal, "metal");
   }
   for (const [x, y, z] of [...SCREWS.map(([sx, sy]) => [sx, sy, 6]), [320, 338, 7.3]]) {
@@ -648,34 +800,46 @@ function makeCassette(lm = LM) {
     k.real(cyl(1.15, tall, 20), T(cx, cy, top - tall / 2));                                                         // Schraubenkopf in der Senkung, mit Kreuzschlitz
     k.tone(TONE.dark, "matte").real(box(1.7, 0.28, 0.12), T(cx, cy, top + 0.04)).real(box(0.28, 1.7, 0.12), T(cx, cy, top + 0.04)).tone(TONE.metal, "metal");
   }
-  k.tone(TONE.label, "matte").add(box(96 * S, 22 * S, 0.15), T(X(544), Y(45), 6.425), "fine", 28, null).tone(TONE.tape, "tape");   // Schildchen: in der Material-Ansicht aufgedruckt
-  // Orange: Streifen auf dem Etikett, Ringe um die Umlenkrollen, Marken unter dem Fenster
-  k.segs([X(48), Y(97), zt, X(592), Y(97), zt, X(48), Y(102), zt, X(592), Y(102), zt, X(40), Y(300), zt, X(600), Y(300), zt], "accent");
+  k.tone(TONE.label, "matte").add(box(105 * S, 29 * S, 0.15), T(X(535.5), Y(48.5), 6.425), "fine", 28, null).tone(TONE.tape, "tape");
+  k.outline([X(36), Y(77), zt, X(604), Y(77), zt, X(108), Y(20), zt, X(108), Y(77), zt]);
+  TRACKS.forEach((_, i) => {
+    const points = labelTrack(i);
+    for (let j = 1; j < points.length; j++) {
+      const a = points[j - 1], b = points[j];
+      k.outline([X(a.x), Y(a.y), zt, X(b.x), Y(b.y), zt], i === 1 ? "orange" : "accent");
+    }
+  });
   for (const x of ROLLS) k.outline(circleSegs(X(x), Y(350), 12 * S, 6.52, 28), "accent");
-  for (const x of [132, 508]) k.segs([X(x), Y(250), zt, X(x), Y(258), zt, X(x) - 1.2, Y(254), zt, X(x) + 1.2, Y(254), zt], "accent");
   for (const x of [-42, 42]) { // Löschschutz auf der Oberkante
     const y = Y(3) + 0.02;
     k.segs([x - 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, -2.5, x + 3.5, y, 2.5, x + 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, 2.5, x - 3.5, y, -2.5]);
   }
   k.add(box((568 - 72) * S, 0.14, 3.8), T(0, Y(366), 0), "fine").tone("#7a5a3c", "matte").add(box(34 * S, 8 * S, 3), T(0, Y(380), 0), "fine");   // Bandlauf unten, Andruckfilz
-  const tag = flatOnly(new THREE.Mesh(new THREE.PlaneGeometry(10 * S, 10 * S), M.orange));
-  tag.position.set(X(508), Y(45), 6.53);
+  const tag = flatOnly(new THREE.Mesh(new THREE.PlaneGeometry(13 * S, 13 * S), M.orange));
+  tag.position.set(X(497.5), Y(48.5), 6.53);
   const pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(rr(new THREE.Shape(), 132, 112, 376, 128, 14), 12), SHINE));   // Scheibe im Fenster, mit Lichtreflex
   for (let i = 0, at = pane.geometry.attributes.position, uv = pane.geometry.attributes.uv; i < at.count; i++) uv.setXY(i, (at.getX(i) / S + 320 - 132) / 376, (at.getY(i) / S + 200 - 160) / 128);
   pane.position.z = 5.4;
-  // Etikett als Aufdruck (Material-Ansicht): ein Bild in den Maßen der Zeichnung, 2 Pixel je Einheit
-  const art = document.createElement("canvas");
-  art.width = 1280; art.height = 800;
-  const print = new THREE.CanvasTexture(art), paper = new THREE.ShapeGeometry(holed(rr(new THREE.Shape(), 36, 20, 568, 284, 12), [win()]), 12);
+  // Etikett und Schrift teilen dieselbe gekrümmte Oberfläche.
+  const art = document.createElement("canvas"), mask = document.createElement("canvas");
+  art.width = mask.width = 1280; art.height = mask.height = 800;
+  const print = new THREE.CanvasTexture(art), letters = new THREE.CanvasTexture(mask);
+  const { front: paper, cut } = stickerGeometry();
   print.colorSpace = THREE.SRGBColorSpace;
-  print.anisotropy = 4;
-  const at = paper.attributes.position, uv = paper.attributes.uv;
-  for (let i = 0; i < at.count; i++) uv.setXY(i, (at.getX(i) / S + 320) / 640, (at.getY(i) / S + 200) / 400);
-  const face = litOnly(new THREE.Mesh(paper, encoded(new THREE.MeshStandardMaterial({ map: print, roughness: 0.92, metalness: 0, envMapIntensity: 0.62 }))));
-  face.position.z = 6.36;
-  face.receiveShadow = true;
+  print.anisotropy = letters.anisotropy = 4;
+  const edge = litMesh(cut, solid({ vertexColors: false, color: linear("#c8af85"), roughness: 1, side: THREE.DoubleSide }));
+  const face = litMesh(paper, encoded(new THREE.MeshStandardMaterial({ map: print, roughness: 0.92, envMapIntensity: 0.62 })));
+  const ink = litMesh(paper, encoded(new THREE.MeshStandardMaterial({
+    color: linear("#151312"), alphaMap: letters, transparent: true, alphaTest: 0.06, bumpMap: letters, bumpScale: 0.95, roughness: 0.4, envMapIntensity: 0.4,
+  })));
+  ink.castShadow = false;  // Der kurze Schatten der Druckfarbe liegt bereits im Papierbild.
+  ink.position.z = 0.14;
+  // Erst die Schrift, dann die beiden transparenten Scheiben davor.
+  ink.renderOrder = -1;
   const shell = k.build(), wearAt = shell.userData.solid.geometry.attributes.uv, wearBase = wearAt.array.slice();
-  group.add(shell, tag, pane, face);
+  const stickerGroup = new THREE.Group();
+  stickerGroup.add(edge, face, ink);
+  group.add(shell, tag, pane, stickerGroup);
 
   const reels = {};
   for (const side of ["L", "R"]) {
@@ -695,7 +859,11 @@ function makeCassette(lm = LM) {
   let texts = null, shown = null;
   const relit = () => { if (texts) texts.visible = showPaper(); };   // die Strichschrift weicht in der Material-Ansicht dem Aufdruck
   RELIT.push(relit);
-  const reprint = () => { if (shown) { paintLabel(art, shown); print.needsUpdate = true; } };
+  const reprint = () => {
+    if (!shown || !texturesLoaded) return;
+    paintLabel(art, mask, shown);
+    print.needsUpdate = letters.needsUpdate = true;
+  };
   const dressLabel = () => { // Papier: Relief aus dem Foto, Aufdruck mit Papierbild neu
     face.material.normalMap = TEX.paperNormal;
     face.material.normalScale.set(0.4, 0.4);
@@ -711,23 +879,23 @@ function makeCassette(lm = LM) {
     setInfo(info) {
       if (texts) dispose(texts);
       texts = new Kit(lm, true)
-        .text("A", X(50), Y(70), 36 * S, { w: "heavy", z: zt })
-        .text("BAND NR.", X(320), Y(42), 9 * S, { align: "center", w: "fine", z: zt })
-        .text(info.no, X(320), Y(84), 28 * S, { align: "center", w: "heavy", z: zt })
-        .text(info.category, X(519), Y(49.5), 8 * S, { w: "fine", z: 6.52 })
-        .text(info.date, X(320), Y(276), 11 * S, { align: "center", z: zt })
-        .text(info.length, X(320), Y(294), 7.5 * S, { align: "center", w: "fine", z: zt })
-        .text("MITSCHNITT", X(52), Y(294), 8.5 * S, { z: zt })
-        .text(info.type, X(540), Y(292), 13 * S, { z: zt })
+        .text("A", X(72), Y(65), 33 * S, { align: "center", w: "heavy", z: zt })
+        .text("BAND NR.", X(309) - textWidth(info.no, 34 * S) / 2, Y(54), 9 * S, { align: "right", w: "fine", z: zt })
+        .text(info.no, X(320), Y(66), 34 * S, { align: "center", w: "heavy", z: zt })
+        .text(info.category, X(546), Y(54), 10 * S, { align: "center", w: "fine", z: 6.52 })
+        .text(info.date, X(320), Y(275), 12 * S, { align: "center", z: zt })
+        .text(info.length, X(320), Y(293), 8 * S, { align: "center", w: "fine", z: zt })
+        .text("MITSCHNITT", X(51), Y(285), 11.5 * S, { z: zt })
+        .text(info.type, X(590), Y(288), 20 * S, { align: "right", w: "heavy", z: zt })
         .build();
       group.add(texts);
       relit();
       shown = info;
       const r = rng(seedOf(info.no)), ox = r(), oy = r();   // jedes Band trägt seine Spuren an anderer Stelle
+      stickerGroup.rotation.z = (r() - 0.5) * 0.012;         // von Hand geklebt, höchstens ein Drittelgrad schief
       for (let i = 0; i < wearBase.length; i += 2) { wearAt.array[i] = wearBase[i] + ox; wearAt.array[i + 1] = wearBase[i + 1] + oy; }
       wearAt.needsUpdate = true;
-      paintLabel(art, info);
-      print.needsUpdate = true;
+      reprint();
     },
     setTape(p) {
       const position = clamp(Number.isFinite(p) ? p : 0, 0, 1), leader = position < 0.012 || position > 0.988;
@@ -757,16 +925,17 @@ function makeCassette(lm = LM) {
       group.scale.z = group.scale.x * f;
     },
     /** Schnelles Spulen: Der Lochkranz verwischt zu Kreisen; die Windungen des Bands bleiben stehen. */
-    setFast(on) {
-      for (const side of ["L", "R"]) reels[side].hub.userData.blur.visible = on;
+    setFast(left, right = left) {
+      reels.L.hub.userData.blur.visible = left;
+      reels.R.hub.userData.blur.visible = right;
     },
   };
 }
 
 /* ───────── Spieler: klein und schlicht, kaum größer als die Kassette ───────── */
 
-const PW = 130, PH = 96, PD = 30, CAV = 17, DOOR_Y = 10;      // Gehäuse, Schachttiefe, Drehpunkt der Klappe
-const REST_Y = 35.25, REST_Z = -9, RISE = 72, OPEN = 0.37, HEAD0 = DOOR_Y - 3.5, HEAD_UP = 4, CY = DOOR_Y + REST_Y;
+const PW = 130, PH = 96, PD = 30, CAV = 17;      // Gehäuse, Schachttiefe
+const REST_Y = 35.25, REST_Z = -9, RISE = 72, HEAD0 = DOOR_Y - 3.5, HEAD_UP = 4, CY = DOOR_Y + REST_Y;
 const ICONS = {
   rew: [[[11, 6], [11, 18], [2.5, 12]], [[21, 6], [21, 18], [12.5, 12]]],
   play: [[[7, 4.5], [7, 19.5], [19, 12]]],
@@ -787,6 +956,94 @@ function iconSegs(polys, cx, cy) {
   return a;
 }
 
+/** Schlitzschraube mit dunkler Fuge und gewölbtem Metallrand auf der Front. */
+function panelScrew(k, x, y, angle) {
+  const c = Math.cos(angle) * 0.8, s = Math.sin(angle) * 0.8;
+  k.outline(circleSegs(x, y, 1.1, 0.03, 20)).outline([x - c, y - s, 0.03, x + c, y + s, 0.03]);
+  k.tone(INK, "matte").real(cyl(1.25, 0.09), T(x, y, 0.04));
+  k.tone(TONE.metal, "metal").real(cyl(1, 0.2), T(x, y, 0.14))
+    .real(new THREE.TorusGeometry(0.93, 0.13, 6, 24), T(x, y, 0.14));
+  k.tone(TONE.dark, "matte").real(box(1.8, 0.32, 0.05), T(x, y, 0.25, angle));
+}
+
+/** Einzeln aufgesetzte Buchstaben mit gefasten Kanten. Die Zeichnung behält die Strichschrift. */
+function nameplate(k, z) {
+  const letters = {
+    M: "0,0 0,10 3,10 5,5 7,10 10,10 10,0 7.5,0 7.5,5.6 5.7,1.3 4.3,1.3 2.5,5.6 2.5,0",
+    I: "0,0 0,10 2.6,10 2.6,0",
+    T: "0,10 8,10 8,7.7 5.3,7.7 5.3,0 2.7,0 2.7,7.7 0,7.7",
+    S: "0,0 0,2.2 5.5,2.2 5.5,3.8 1.4,3.8 0,5.2 0,8.6 1.4,10 8,10 8,7.8 2.5,7.8 2.5,6.2 6.6,6.2 8,4.8 8,1.4 6.6,0",
+    C: "0,1.6 0,8.4 1.6,10 8,10 8,7.7 2.6,7.7 2.6,2.3 8,2.3 8,0 1.6,0",
+    H: "0,0 0,10 2.6,10 2.6,6.3 5.8,6.3 5.8,10 8.4,10 8.4,0 5.8,0 5.8,4 2.6,4 2.6,0",
+    N: "0,0 0,10 2.5,10 6,4.4 6,10 8.5,10 8.5,0 6,0 2.5,5.6 2.5,0",
+  };
+  k.tone("#201f1e", "gloss");
+  let x = -43;
+  for (const char of "MITSCHNITT") {
+    const points = letters[char].split(" ").map((pair) => {
+      const [u, v] = pair.split(",").map(Number);
+      return new THREE.Vector2(u * 0.47, v * 0.46);
+    });
+    k.real(extR(new THREE.Shape(points), 0.68, 0.12), T(x, 68.3, z));
+    x += Math.max(...points.map((p) => p.x)) + 0.87;
+  }
+  for (const [x1, y1, x2, y2] of textSegs("MITSCHNITT", 4.2)) {
+    k.outline([x1 - 43, y1 + 68.5, z, x2 - 43, y2 + 68.5, z], "heavy");
+  }
+}
+
+/** Drei Ziffernrollen, 000 bis 999. Nur ihre Bildausschnitte bewegen sich, auch beim Spulen. */
+function counter(door) {
+  const art = document.createElement("canvas");
+  art.width = 96; art.height = 1280;
+  const ctx = art.getContext("2d");
+  ctx.fillStyle = "#121211";
+  ctx.fillRect(0, 0, art.width, art.height);
+  ctx.font = "bold 104px monospace";
+  ctx.textAlign = "center";
+  for (let digit = 0; digit < 10; digit++) {
+    const y = digit * 128, roll = ctx.createLinearGradient(0, y, 0, y + 128);
+    for (const [t, shade] of [[0, "#070706"], [0.35, "#444441"], [0.7, "#272724"], [1, "#090908"]]) roll.addColorStop(t, shade);
+    ctx.fillStyle = roll;
+    ctx.fillRect(4, y, 88, 128);
+    ctx.fillStyle = "#fff8e6";
+    ctx.fillText(String(digit), 48, y + 100);
+  }
+  const geo = new THREE.PlaneGeometry(13.5, 5.6, 3, 1).toNonIndexed(), uv = geo.attributes.uv;
+  const original = uv.clone();
+  const digits = litOnly(new THREE.Mesh(geo, realOnly(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(art) }))));
+  digits.position.set(41, 70.5, 1.03);
+  door.add(digits);
+  const drawn = flatOnly(new THREE.Group());
+  drawn.position.copy(digits.position);
+  door.add(drawn);
+  const glyphs = Array.from({ length: 10 }, (_, d) => {
+    const lines = textSegs(String(d), 3.9, "center").flatMap(([x1, y1, x2, y2]) => [x1, y1 - 1.95, 0, x2, y2 - 1.95, 0]);
+    return fatLines(lines, LM.cut.mid);
+  });
+  const wheels = [-4.5, 0, 4.5].map((x) => {
+    const wheel = glyphs[0].clone();
+    wheel.position.x = x;
+    drawn.add(wheel);
+    return wheel;
+  });
+  let displayed = -1;
+  return (position) => {
+    const value = Math.round(clamp(Number.isFinite(position) ? position : 0, 0, 1) * 999);
+    if (displayed === value) return;
+    displayed = value;
+    for (let i = 0; i < 3; i++) {
+      const digit = Math.floor(value / 10 ** (2 - i)) % 10;
+      wheels[i].geometry = glyphs[digit].geometry;
+      for (let v = 0; v < 6; v++) {
+        const j = i * 6 + v;
+        uv.setXY(j, original.getX(j) * 3 - i, 1 - (digit + 0.98 - 0.96 * original.getY(j)) / 10);
+      }
+    }
+    uv.needsUpdate = true;
+  };
+}
+
 function makePlayer() {
   const group = new THREE.Group(), z = 0.03, zb = -CAV + 0.03;
   const outline = () => rrm(new THREE.Shape(), -PW / 2, 0, PW / 2, PH, 10);
@@ -797,19 +1054,34 @@ function makePlayer() {
     .add(ext(outline(), PD - CAV), T(0, 0, -PD), "mid", 28, extR(outline(), PD - CAV, 1.1));
   k.loop(rim, 0, "heavy").loop(rim, -PD, "heavy");
   k.loop(rrm(new THREE.Shape(), -PW / 2 + 2.2, 2.2, PW / 2 - 2.2, PH - 2.2, 8).getPoints(16), z, "fine");  // umlaufende Fase
-  k.segs([-52, 4.5, z, 22, 4.5, z], "accent").text("STEREO", 52, 3.3, 2.4, { align: "right", w: "fine", z });
-  for (const x of [-58.5, 58.5]) k.segs(circleSegs(x, 91.3, 1.1, z, 14)).segs([x - 0.7, 90.6, z, x + 0.7, 92, z]);
+  k.text("STEREO", 53, 3.1, 2.8, { align: "right", w: "mid", z });
+  for (const [i, color] of TRACKS.entries()) {
+    const y = 5.7 - 1.2 * i;
+    k.outline([-53, y, z, 25, y, z], "accent");
+    k.tone(color, "matte").real(new THREE.PlaneGeometry(78, 0.94), T(-14, y, z));
+  }
+  for (const x of [30, 32.2]) k.segs(circleSegs(x, 4.5, 1.6, z, 24), "mid");
+  panelScrew(k, -58.5, 91.3, 0.75);
+  panelScrew(k, 58.5, 91.3, -0.3);
   for (const x of [-32.4, -10.8, 10.8, 32.4]) k.segs([x, 88.6, z, x, 94, z]);                                            // Trennstriche zwischen den Zeichen
   k.segs(rectSegs(-24, 9.6, 24, 13, zb));                                                                  // Rückwand des Schachts
   for (const s of [-1, 1]) k.segs(circleSegs(s * 53, 81, 1.1, zb, 12)).segs(circleSegs(s * 53, 15, 1.1, zb, 12));
+  // Dunkle Auskleidung hinter der Klappe und unter den Tasten.
+  k.tone("#25231f", "matte").real(box(118, 78, 0.4), T(0, 48, -CAV + 0.2));
+  for (const x of [-58.5, 58.5]) k.real(box(1, 78, 15), T(x, 48, -9));
+  k.real(box(116, 0.5, 15), T(0, 86.75, -9));
+  for (const x of [-39.5, 39.5]) k.real(box(37, 1, 15), T(x, 9.5, -9));
+  k.real(boxR(109, 0.75, 12, 0.45), T(0, PH, -12));
   k.tone(TONE.dark);
   for (const s of [-1, 1]) k.add(box(16, 1.2, 16), T(s * 40, -0.6, -15), "fine");                          // Füßchen
   k.add(box(3, 11, 6), T(-PW / 2 - 1.5, 72, -13), "mid");                                                  // Öse für die Trageschlaufe
   k.segs([-PW / 2 - 3.03, 68.5, -14.5, -PW / 2 - 3.03, 75.5, -14.5, -PW / 2 - 3.03, 68.5, -11.5, -PW / 2 - 3.03, 75.5, -11.5]);
-  k.add(cyl(7, 5, 36), T(PW / 2 - 3.5, 58, -23.5), "mid");                                                 // Lautstärkerad in der Rückschale
-  for (let i = -4; i <= 4; i++) {
-    const a = (i * Math.PI) / 11, x = PW / 2 - 3.5 + 7.02 * Math.cos(a), y = 58 + 7.02 * Math.sin(a);
-    k.segs([x, y, -25.9, x, y, -21.1]);
+  const wheelX = PW / 2 - 3.5;
+  k.add(cyl(7, 5, 48), T(wheelX, 58, -23.5), "mid");                                                     // Lautstärkerad in der Rückschale
+  for (let i = -6; i <= 6; i++) {
+    const a = i * Math.PI / 18, x = wheelX + 7 * Math.cos(a), y = 58 + 7 * Math.sin(a);
+    k.outline([x, y, -25.9, x, y, -21.1]);
+    k.real(cyl(0.3, 4.7, 8), T(x, y, -23.5));
   }
   k.tone(TONE.metal, "metal").add(new THREE.CylinderGeometry(2.6, 2.6, 1.6, 20), T(52, PH + 0.8, -24), "fine");                      // Kopfhörerbuchse, hinter den Tasten
   for (const s of [-1, 1]) { // Führungsstifte, Tonwelle, Lager der Mitnehmer
@@ -820,6 +1092,7 @@ function makePlayer() {
 
   const spindles = [-1, 1].map((s) => { // Mitnehmer mit drei Flügeln, drehen mit der Spule
     const kit = new Kit().tone(TONE.spindle).add(cyl(2.1, 7, 20), T(0, 0, 3.5), "fine");
+    kit.tone(TONE.metal, "metal").real(cyl(1.05, 0.35), T(0, 0, 7.17)).tone(TONE.spindle);
     for (let i = 0; i < 3; i++) kit.add(box(0.9, 1.7, 5.5), spoke((i * TAU) / 3, 2.6, 4), "fine");
     const g = kit.build();
     g.position.set(s * X(GEO.R[0]), CY + Y(176), -CAV + 1);
@@ -836,24 +1109,59 @@ function makePlayer() {
 
   // Klappe: Drehpunkt unten vorn; z < 0 liegt im Schacht
   const dk = new Kit().tone(TONE.door), frame = rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3);
+  const windowEdge = (w) => {
+    w.moveTo(-21, 7.5); w.lineTo(-47.5, 7.5); w.lineTo(-47.5, 62); w.quadraticCurveTo(-47.5, 64, -45.5, 64);
+    w.lineTo(45.5, 64); w.quadraticCurveTo(47.5, 64, 47.5, 62); w.lineTo(47.5, 7.5); w.lineTo(21, 7.5);
+    return w;
+  };
   const opening = (w) => { // Fenster mit Ausschnitt für den Tonkopf
-    w.moveTo(-45.5, 64); w.lineTo(45.5, 64); w.quadraticCurveTo(47.5, 64, 47.5, 62); w.lineTo(47.5, 7.5); w.lineTo(21, 7.5); w.lineTo(21, 1.4); w.lineTo(-21, 1.4);
-    w.lineTo(-21, 7.5); w.lineTo(-47.5, 7.5); w.lineTo(-47.5, 62); w.quadraticCurveTo(-47.5, 64, -45.5, 64);
+    windowEdge(w); w.lineTo(21, 1.4); w.lineTo(-21, 1.4); w.closePath();
     return w;
   };
   frame.holes.push(opening(new THREE.Path()));
   dk.add(ext(frame, 1.5), T(0, 0, -1.5), "mid", 28, extR(holed(rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3), [opening(new THREE.Path())]), 1.5, 0.35)).loop(rrm(new THREE.Shape(), -58, 0.3, 58, 76.5, 3).getPoints(8), 0, "heavy");
-  for (const s of [-1, 1]) dk.add(box(35, 4, 13), T(s * 39.5, 2, REST_Z), "fine").add(box(3, 66, 13), T(s * 52.5, 33, REST_Z), "fine")
-    .tone(TONE.metal, "metal").add(cylX(1.3, 12, 14), T(s * 42, 0.2, 0.5), "fine").tone(TONE.door);
-  dk.add(box(26, 2.2, 1.4), T(34, 70.3, 0.7));                                                                        // Griffleiste
-  for (let x = 23; x <= 45; x += 2.2) dk.segs([x, 69.4, 1.42, x, 71.2, 1.42]);
-  dk.segs([-49.2, 6, 0.02, -22.6, 6, 0.02, 22.6, 6, 0.02, 49.2, 6, 0.02, -49.2, 6, 0.02, -49.2, 65.6, 0.02, 49.2, 6, 0.02, 49.2, 65.6, 0.02, -49.2, 65.6, 0.02, 49.2, 65.6, 0.02]);
-  for (const s of [-1, 1]) dk.segs(circleSegs(s * 54.2, 3.8, 0.9, 0.02, 12));
-  dk.text("MITSCHNITT", -52, 68.2, 3.6, { w: "mid", z: 0.02 });
+  for (const s of [-1, 1]) {
+    dk.add(box(35, 4, 13), T(s * 39.5, 2, REST_Z), "fine").add(box(3, 66, 13), T(s * 52.5, 33, REST_Z), "fine")
+      .tone(TONE.metal, "metal").add(cylX(1.3, 12, 14), T(s * 42, 0.2, 0.5), "fine").tone(TONE.door);
+    for (const y of [-1, 1.4]) dk.outline([s * 36, y, 1.05, s * 48, y, 1.05]);
+  }
+  // Helle Blende mit Zählwerk, beidseitige Griffmulden neben der Scheibe.
+  dk.tone("#d3cfc2").add(box(113, 9.4, 0.5), T(0, 70.6, 0.25), "mid", 28, boxR(113, 9.4, 0.5, 0.32));
+  dk.tone("#171715", "matte").add(box(16, 7.2, 0.5), T(41, 70.5, 0.75), "mid", 28, boxR(16, 7.2, 0.5, 0.3));
+  for (const x of [-53.4, 53.4]) {
+    dk.tone("#171715", "matte").real(boxR(6.2, 43, 0.6, 0.4), T(x, 35.5, 0.26));
+    dk.tone("#454440");
+    for (let y = 16; y <= 55; y += 2.6) {
+      dk.outline([x - 2.5, y, 0.03, x + 2.5, y, 0.03]);
+      dk.real(cylX(0.63, 5.6, 10), T(x, y, 0.52));
+    }
+  }
+  // Eingefasste Scheibe mit schmaler Metallkante, unten offen für den Tonkopf.
+  dk.outline([-49.2, 6, 0.02, -22.6, 6, 0.02, 22.6, 6, 0.02, 49.2, 6, 0.02, -49.2, 6, 0.02, -49.2, 65.6, 0.02, 49.2, 6, 0.02, 49.2, 65.6, 0.02, -49.2, 65.6, 0.02, 49.2, 65.6, 0.02]);
+  const seal = windowEdge(new THREE.Shape());
+  seal.lineTo(21, 6.1); seal.lineTo(48.9, 6.1); seal.lineTo(48.9, 62);
+  seal.quadraticCurveTo(48.9, 65.4, 45.5, 65.4); seal.lineTo(-45.5, 65.4); seal.quadraticCurveTo(-48.9, 65.4, -48.9, 62);
+  seal.lineTo(-48.9, 6.1); seal.lineTo(-21, 6.1); seal.closePath();
+  dk.tone("#a5a197", "metal").real(extR(seal, 0.55, 0.21, 8), T(0, 0, -0.04));
+  for (const s of [-1, 1]) panelScrew(dk, s * 54.2, 3.8, s * 1.1);
+  // Spulenzeichen der Oberfläche (i-reel).
+  const panelZ = 0.53;
+  dk.segs(circleSegs(-49, 70.6, 2.8, panelZ), "orange").segs(circleSegs(-49, 70.6, 0.84, panelZ, 16), "accent");
+  for (let i = 0; i < 6; i++) {
+    const a = i * TAU / 6, x = -49 + 1.8 * Math.sin(a), y = 70.6 + 1.8 * Math.cos(a);
+    dk.segs([x, y, panelZ, x, y, panelZ], "orange");
+  }
+  nameplate(dk, panelZ);
+  dk.tone(TONE.dark).add(cyl(1.7, 0.42), T(28, 70.5, 0.7), "fine");
+  dk.tone("#641d0b", "gloss").real(cyl(1.22, 0.16), T(28, 70.5, 0.99));
   const door = dk.build(), pane = litOnly(new THREE.Mesh(new THREE.ShapeGeometry(opening(new THREE.Shape()), 6), GLASS));
   for (let i = 0, at = pane.geometry.attributes.position, uv = pane.geometry.attributes.uv; i < at.count; i++) uv.setXY(i, (at.getX(i) + 47.5) / 95, (at.getY(i) - 1.4) / 62.6);
   pane.position.z = -0.75;
   door.add(pane);
+  const setCounter = counter(door);
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(1.22, 24), new THREE.MeshBasicMaterial({ color: ORANGE }));
+  lamp.position.set(28, 70.5, 1.1);
+  door.add(lamp);
   door.position.set(0, DOOR_Y, 0);
   const ground = contactShadow(176, 78);
   ground.position.set(4, -1.22, -17);
@@ -863,7 +1171,10 @@ function makePlayer() {
   const keys = {}, hits = [];
   KEY_NAMES.forEach((name, i) => {
     const x = -43.2 + i * 21.6, y0 = PH + 2, kit = new Kit().tone(name === "play" ? ORANGE : TONE.dark, "gloss").add(box(18, 7, 10), null, "mid", 28, boxR(18, 7, 10, 0.9));
-    for (const zz of [-2.5, 0, 2.5]) kit.segs([-6, 3.53, zz, 6, 3.53, zz]);
+    for (const zz of [-2.5, 0, 2.5]) {
+      kit.outline([-6, 3.53, zz, 6, 3.53, zz]);
+      kit.real(cylX(0.32, 12, 10), T(0, 3.5, zz));
+    }
     const g = kit.build(), up = ICONS[name] ? fatLines(iconSegs(ICONS[name], x, 91.3), LM.mid) : new THREE.Group();
     const down = name === "play" ? fatLines(iconSegs(ICONS.pause, x, 91.3), LM.orange) : null;
     const focus = fatLines([x - 5, 88.4, z, x + 5, 88.4, z], LM.orange);                                 // Marke für den Tastaturfokus
@@ -884,364 +1195,117 @@ function makePlayer() {
     rateText = new Kit().text(label, keys.rate.x, 89.8, 3, { align: "center", w: "mid", z }).build();
     group.add(rateText);
   }
-  return { group, door, head, spindles, keys, hits, setRate };
+  return { group, door, head, spindles, keys, hits, setRate, setCounter, lamp };
 }
 
 /* ───────── Bandsalat: Folge ohne Audio ───────── */
 
-/* Das Band quillt oben aus dem Spalt der aufgesprungenen Klappe, wölbt sich dort zu ein paar Schlaufen (Krone), fällt vorn an
-   der Klappe herunter und legt sich davor zu einem Haufen. Krone und Haufen sind feste Bahnen (je Folge anders); dazwischen
-   hängt das fallende Stück von der Krone bis zur obersten, zuletzt gefallenen Stelle des Haufens. Alles in Millimetern des Spielers.
-   Band biegt sich wie echtes Band nur um seine Breite: Schlaufen, Bögen und Knicke, dazu verdreht es sich langsam um sich selbst. */
-const SPILL_W = 3.8, GROUND = -1.2, HANG_N = 48;
-const HEAP = { x: 6, z: 46, rx: 62, rz: 33, h: 26, front: 9, length: 2600 };      // Haufen: Mitte, Ausdehnung, Höhe zuletzt, Abstand zur Front, Bandlänge
-const CROWN = { x: 2, y: 88, z: 13, rx: 38, ry: 9, rz: 13, length: 520 };         // Krone im Spalt über der Kassette
-/** Punkt (x, y, z im Raum der Klappe) bei der Öffnung ang, im Raum des Spielers. */
-const onDoor = (x, y, z, ang, v = new THREE.Vector3()) => v.set(x, DOOR_Y + y * Math.cos(ang) - z * Math.sin(ang), y * Math.sin(ang) + z * Math.cos(ang));
-const SLOT_Y = 63;                                                                 // hier wartet Band, das noch nicht heraus ist: knapp unter der Oberkante der Kassette
-const SOURCE = new THREE.Vector3(-6, 64, -8), EDGE = { y: 84.5, z: 28 };          // wo das Band im Schacht endet, wo es über die Oberkante der Klappe geht
-/** Vorderseite der offenen Klappe in der Höhe y, mit Griffleiste und halber Bandbreite: Davor ist Platz für Band. */
-const doorFront = (y) => 1.5 + Math.max(0, y - DOOR_Y) * Math.tan(OPEN) + 0.5 * SPILL_W;
-const RIBBON = solid({ roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });   // dünnes Band: von beiden Seiten zu sehen
-const PAPER_BOTH = paperOnly(new THREE.MeshBasicMaterial({ color: PAPER, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+const RIBBON = solid({ roughness: 0.29, metalness: 0.28, side: THREE.DoubleSide });
+const PAPER_BOTH = paperOnly(new THREE.MeshBasicMaterial({ color: "#edeae4", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
 
-/** Glatte Welle aus drei Sinus mit zufälliger Lage, Werte etwa von −1 bis 1. */
-function wave(r) {
-  const a = [r() * TAU, r() * TAU, r() * TAU], k = [0.11 + 0.12 * r(), 0.29 + 0.25 * r(), 0.05 + 0.06 * r()];
-  return (x) => (Math.sin(x * k[0] + a[0]) + 0.6 * Math.sin(x * k[1] + a[1]) + 0.8 * Math.sin(x * k[2] + a[2])) / 2.4;
-}
-/**
- * Bahn eines Bands, je Millimeter ein Punkt mit Lage p und Querrichtung b (Breite). Es krümmt sich nur um b, mal eng, mal weit,
- * mal fast gerade, knickt ab und zu ab und verdreht sich langsam um die eigene Richtung. Es durchdringt sich nie selbst: Jeder
- * neue Punkt hält GAP Abstand zu allem Band davor (mehr als die Breite). Ist der Weg versperrt, biegt es aus; kommt es gar nicht
- * weiter, nimmt es die letzten Millimeter zurück und versucht es anders. So legt es sich auf das schon liegende Band statt hindurch.
- * steer(P, u, D, B) lenkt es in seinen Raum (Lenkung D für die Richtung), bound(Q, B, u) schiebt einen Punkt aus Boden und Wänden;
- * u läuft von 0 bis 1. Mit fallen liegt neues Band nur dort, wo darüber noch keins liegt: Es kommt von oben auf, wie fallendes Band.
- */
-const GAP = 5, RECENT = 8, BENDS = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3];
-function ribbonWalk(r, P, T, B, length, steer, bound, fallen = false) {
-  const curl = wave(r), twist = wave(r), n = Math.round(length) + 1, p = new Float32Array(n * 3), b = new Float32Array(n * 3), t = new Float32Array(n * 3);
-  const side = new THREE.Vector3(), D = new THREE.Vector3(), next = new THREE.Vector3(), turned = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  const cells = new Map(), key = (Q) => `${Math.floor(Q.x / GAP)},${Math.floor(Q.y / GAP)},${Math.floor(Q.z / GAP)}`, keys = [];
-  let roof = -Infinity;                                                         // oberste belegte Zellenreihe
-  /** Frei, wenn kein Punkt vor upto näher als GAP liegt und, mit fallen, keiner darüber. */
-  const free = (Q, upto) => {
-    const cx = Math.floor(Q.x / GAP), cy = Math.floor(Q.y / GAP), cz = Math.floor(Q.z / GAP);
-    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= (fallen ? Math.max(cy + 1, roof) : cy + 1); y++) for (let z = cz - 1; z <= cz + 1; z++) {
-      for (const j of cells.get(`${x},${y},${z}`) ?? []) {
-        if (j >= upto) continue;
-        const dx = p[j * 3] - Q.x, dy = p[j * 3 + 1] - Q.y, dz = p[j * 3 + 2] - Q.z;
-        if (dx * dx + dy * dy + dz * dz < GAP * GAP || (fallen && dy > 0 && dx * dx + dz * dz < GAP * GAP)) return false;
-      }
-    }
-    return true;
-  };
-  const step = (dir) => bound(next.copy(P).add(dir), B, i / (n - 1));
-  /** Sucht eine freie Richtung nahe T: biegen wie Band (um die Breite), zur Seite, nach oben, zuletzt irgendwohin nach vorn. */
-  const escape = (upto) => {
-    side.crossVectors(T, B).normalize();
-    for (const axis of [B, side]) for (const a of BENDS) if (free(step(turned.copy(T).applyAxisAngle(axis, a)), upto)) return T.copy(turned);
-    for (const lift of [0.5, 1, 2, 4]) if (free(step(turned.copy(T).addScaledVector(UP, lift).normalize()), upto)) return T.copy(turned);
-    for (let k = 0; k < 16; k++) {
-      turned.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(2.4).add(T).normalize();
-      if (free(step(turned), upto)) return T.copy(turned);
-    }
-    return null;
-  };
-  bound(P, B, 0);
-  let i = 0, retries = 0;
-  while (i < n) {
-    p.set([P.x, P.y, P.z], i * 3);
-    b.set([B.x, B.y, B.z], i * 3);
-    t.set([T.x, T.y, T.z], i * 3);
-    keys[i] = key(P);
-    (cells.get(keys[i]) ?? cells.set(keys[i], []).get(keys[i])).push(i);
-    roof = Math.max(roof, Math.floor(P.y / GAP));
-    if (++i === n) break;
-    const c = curl(i / 9);
-    let turn = Math.sign(c) * (0.02 + 0.22 * Math.abs(c) ** 1.4);                // Krümmung je Millimeter: Radius etwa 4 bis 50 mm
-    if (r() < 1 / 80) turn += (r() < 0.5 ? -1 : 1) * (0.8 + 0.9 * r());          // Knick
-    side.crossVectors(B, T);
-    T.multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn));
-    const tw = 0.12 * twist(i / 7);
-    side.crossVectors(T, B);
-    B.multiplyScalar(Math.cos(tw)).addScaledVector(side, Math.sin(tw));
-    steer(P, i / (n - 1), D.set(0, 0, 0), B);
-    T.add(D).normalize();
-    B.addScaledVector(T, -B.dot(T)).normalize();
-    const upto = i - RECENT;
-    if (!free(step(T), upto) && !escape(upto)) {
-      // festgefahren: ein Stück zurück und mit einer anderen Biegung weiter
-      const back = Math.min(i - 1, 6 + 3 * (retries++ % 12));
-      for (let j = i - 1; j >= i - back; j--) cells.get(keys[j]).pop();
-      i -= back;
-      P.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
-      B.set(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]);
-      T.set(t[i * 3], t[i * 3 + 1], t[i * 3 + 2]).applyAxisAngle(B, (r() - 0.5) * 3).addScaledVector(UP, r() * 0.8).normalize();
-      B.addScaledVector(T, -B.dot(T)).normalize();
-      if (retries > 4000) throw new Error("Band findet keinen Platz");
-      continue;
-    }
-    B.addScaledVector(T, -B.dot(T)).normalize();
-    P.copy(step(T));
-  }
-  return { p, b, n };
-}
-/** Ergänzt eine Bahn um den höchsten Punkt bis zu jedem Punkt (top) und ein Raster ihrer Punkte für repel. */
-function indexed(path) {
-  const { p, n } = path, top = new Float32Array(n), cells = new Map();
-  for (let j = 0; j < n; j++) {
-    top[j] = Math.max(j ? top[j - 1] : -Infinity, p[j * 3 + 1]);
-    const at = `${Math.floor(p[j * 3] / GAP)},${Math.floor(p[j * 3 + 1] / GAP)},${Math.floor(p[j * 3 + 2] / GAP)}`;
-    (cells.get(at) ?? cells.set(at, []).get(at)).push(j);
-  }
-  return Object.assign(path, { top, cells });
-}
-/** Schiebt Q aus der Nähe (GAP) aller Punkte der Bahn mit Index in [from, upto). */
-function repel(path, Q, from, upto) {
-  const { p, cells } = path, cx = Math.floor(Q.x / GAP), cy = Math.floor(Q.y / GAP), cz = Math.floor(Q.z / GAP);
-  for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
-    for (const j of cells.get(`${x},${y},${z}`) ?? []) {
-      if (j < from || j >= upto) continue;
-      const dx = Q.x - p[j * 3], dy = Q.y - p[j * 3 + 1], dz = Q.z - p[j * 3 + 2], d = Math.hypot(dx, dy, dz);
-      if (d >= GAP) continue;
-      if (d < 1e-4) Q.y += GAP;
-      else Q.set(p[j * 3] + (dx / d) * GAP, p[j * 3 + 1] + (dy / d) * GAP, p[j * 3 + 2] + (dz / d) * GAP);
-    }
-  }
-}
-/** Haufen vor dem Spieler, vom ersten Stück am Boden bis zum zuletzt gefallenen oben: Er füllt eine flache Kuppel, die mit ihm wächst. */
-function heapPath(r) {
-  const T = new THREE.Vector3(r() - 0.5, 0, r() - 0.5).normalize(), B = new THREE.Vector3(0, 1, 0).cross(T).normalize();
-  if (r() < 0.5) B.set(0, 1, 0);
-  return indexed(ribbonWalk(r, new THREE.Vector3(HEAP.x + 12 * (r() - 0.5), GROUND + 2, HEAP.z + 8 * (r() - 0.5)), T, B, HEAP.length, (P, u, D) => {
-    const h = 5 + (HEAP.h - 5) * u ** 0.8, dx = (P.x - HEAP.x) / HEAP.rx, dz = (P.z - HEAP.z) / HEAP.rz, dy = Math.max(0, P.y - GROUND) / h;
-    const q = Math.hypot(dx, dz, dy);
-    if (q > 0.7) D.set(HEAP.x - P.x, GROUND + 0.3 * h - P.y, HEAP.z - P.z).normalize().multiplyScalar(Math.min(0.25, 0.22 * (q - 0.7)));
-    D.y -= 0.03;                                                                  // es sackt nach unten, bis es aufliegt
-    if (P.z < HEAP.front + 6) D.z += 0.08;                                        // nicht in den Spieler
-  }, (Q, B) => {
-    Q.y = Math.max(Q.y, GROUND + 0.12 + 0.5 * SPILL_W * Math.abs(B.y));
-    Q.z = Math.max(Q.z, HEAP.front, doorFront(Q.y) + 2);                          // vor der schräg offenen Klappe
-    return Q;
-  }, true));
-}
-/**
- * Raum der Krone, stetig, damit kein Punkt springt: vorn liegt sie auf Kassette und Klappe, im Schacht bleibt sie unter dessen oberem
- * Rand und endet tief darin; vor der Oberkante der Klappe liegt nur ihr Anfang (u nahe 0), dort hängt das fallende Stück.
- */
-function crownBound(Q, u) {
-  Q.y = clamp(Q.y, Q.z > 1 ? 72 + Math.min(5, (Q.z - 1) * 2) : -Infinity, Q.z < 1 ? 85 : 85 + (Q.z - 1) * 4);
-  Q.z = clamp(Q.z, -CAV + 2, Math.min(EDGE.z - 3 + 3 * Math.max(0, 1 - u / 0.03), u > 0.94 ? 1 - (u - 0.94) * 150 : Infinity));
-  return Q;
-}
-/**
- * Krone: Das Band steigt hinter der Klappe aus dem Schacht, wölbt sich im Spalt über der Kassette zu Schlaufen und läuft über die
- * Oberkante der Klappe. Gebahnt wird sie rückwärts, von der Kante in den Schacht, damit sie genau an der Kante endet.
- */
-function crownPath(r) {
-  const T = new THREE.Vector3(0.3 * (r() - 0.5), 0.3, -1).normalize(), B = new THREE.Vector3(1, 0, 0), to = new THREE.Vector3();
-  const start = new THREE.Vector3(CROWN.x + 24 * (r() - 0.5), EDGE.y, EDGE.z);
-  const walk = ribbonWalk(r, start, T, B, CROWN.length, (P, u, D) => {
-    const dx = (P.x - CROWN.x) / CROWN.rx, dy = (P.y - CROWN.y) / CROWN.ry, dz = (P.z - CROWN.z) / CROWN.rz, q = Math.hypot(dx, dy, dz);
-    if (q > 0.8 && u > 0.04 && u < 0.8) D.set(CROWN.x - P.x, CROWN.y - P.y, CROWN.z - P.z).normalize().multiplyScalar(Math.min(0.3, 0.25 * (q - 0.8)));
-    if (u > 0.75) D.add(to.copy(SOURCE).sub(P).normalize().multiplyScalar(1.5 * Math.min(1, (u - 0.75) / 0.15) ** 1.2));   // zum Schluss hinab in den Schacht
-  }, (Q, B, u) => crownBound(Q, u));
-  const { p, b, n } = walk;                                                     // umdrehen: aus dem Schacht zur Kante
-  for (let i = 0, j = n - 1; i < j; i++, j--) for (const a of [p, b]) for (let d = 0; d < 3; d++) [a[i * 3 + d], a[j * 3 + d]] = [a[j * 3 + d], a[i * 3 + d]];
-  return indexed(walk);
-}
-/**
- * Das fallende Stück als HANG_N Punkte in out, bis zum Anteil fall: von der Oberkante der Klappe vor ihr hinunter, über den Haufen
- * hinweg und von oben auf ihn bei Punkt k. Es hält Abstand zu Krone, Haufen und Klappe und bleibt dabei glatt.
- */
-function hangPoints(crown, heap, k, fall, out) {
-  const at = (path, i) => new THREE.Vector3(path.p[i * 3], path.p[i * 3 + 1], path.p[i * 3 + 2]);
-  const edge = at(crown, crown.n - 1), land = at(heap, k), on = at(heap, Math.max(0, k - 1)).sub(land).normalize();   // on: weiter in den Haufen
-  const lip = new THREE.Vector3(edge.x + 1, 78, doorFront(78) + 2.5), ay = heap.top[k] + 9;
-  const apex = new THREE.Vector3(land.x, ay, Math.max(land.z, doorFront(ay) + 3));
-  const sag = lip.clone().lerp(apex, 0.5).add(new THREE.Vector3(0, -1.5, 2.5));
-  const curve = new THREE.CatmullRomCurve3([edge, edge.clone().add(new THREE.Vector3(0.5, 0.8, 2.6)), lip, sag, apex,
-    land.clone().addScaledVector(on, -3).add(new THREE.Vector3(0, 4, 0)), land], false, "centripetal");
-  for (let i = 0; i < HANG_N; i++) curve.getPointAt((fall * i) / (HANG_N - 1), out[i]);
-  const last = fall >= 1 ? HANG_N - 1 : HANG_N, keep = [];
-  for (let pass = 0; pass < 5; pass++) {
-    for (let i = 1; i < last; i++) {
-      const q = out[i];
-      repel(crown, q, 0, crown.n - 8);
-      repel(heap, q, 0, k - 10);
-      if (q.y < EDGE.y - 2) q.z = Math.max(q.z, doorFront(q.y) + 0.5);
-    }
-    if (pass === 4) break;
-    for (let i = 1; i < last; i++) keep[i] = (keep[i] ?? new THREE.Vector3()).copy(out[i]);   // glätten
-    for (let i = 1; i < last; i++) if (i + 1 < HANG_N) out[i].copy(keep[i]).multiplyScalar(0.5).addScaledVector(keep[i - 1] ?? out[0], 0.25).addScaledVector(keep[i + 1] ?? out[i + 1], 0.25);
-  }
-  return out;
-}
-
-/** Gedämpfte Feder nach einem Sprung von 0 auf 1, a ms danach: schießt um etwa e^(−π/(lag·freq)) über und schwingt aus. */
-const springStep = (a, lag, freq) => (a <= 0 ? 0 : 1 - Math.exp(-a / lag) * (Math.cos(a * freq) + Math.sin(a * freq) / (lag * freq)));
-
-/**
- * Band des Bandsalats: Papierfläche mit Kanten für die Zeichnung, beleuchtetes Band für die Material-Ansicht, Schatten des Haufens.
- * door ist die Klappe des Spielers: Band, das noch nicht heraus ist, steckt in der Kassette darin und schwingt mit ihr.
- */
-function makeSpill(door) {
-  const max = HEAP.length + CROWN.length + 2 + HANG_N, pos = new Float32Array(max * 6), nor = new Float32Array(max * 6), index = [];
-  for (let i = 0, a = 0; i < max - 1; i++, a += 2) index.push(a, a + 1, a + 3, a, a + 3, a + 2);
-  const geo = new THREE.BufferGeometry();
-  geo.setIndex(index);
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-  tinted(geo, TONE.tape);
-  const fill = flatOnly(new THREE.Mesh(geo, PAPER_BOTH)), body = litMesh(geo, RIBBON), edges = flatOnly(fatLines(new Float32Array(max * 12 + 6), LM.cut.fine));
-  const lines = edges.geometry.attributes.iA.data.setUsage(THREE.DynamicDrawUsage), shade = contactShadow(HEAP.rx * 2.8, HEAP.rz * 2.8);
-  fill.frustumCulled = body.frustumCulled = false;
-  shade.position.set(HEAP.x, GROUND + 0.01, HEAP.z);
-  const group = new THREE.Group();
-  group.add(fill, body, edges, shade);
+/** Eine Fläche für alle sichtbaren Abschnitte des Bands. Die Indizes überspringen
+ * die Stücke, die zwischen zwei Schlaufen in der Kassette bleiben. */
+function makeSpill() {
+  const group = new THREE.Group(), shade = contactShadow(188, 120);
+  shade.position.set(6, GROUND + 0.01, 61);
+  const floor = litOnly(new THREE.Mesh(new THREE.PlaneGeometry(210, 140).rotateX(-Math.PI / 2),
+    realOnly(new THREE.ShadowMaterial({ opacity: 0.2, depthWrite: false }))));
+  floor.receiveShadow = true;
+  floor.position.set(0, GROUND, 70);
   group.visible = false;
-  const P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), Q = new THREE.Vector3();
-  const F = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Vector3(), cp = new Float32Array(max * 3), cw = new Float32Array(max);
-  let m = 0;
-  const put = (w = SPILL_W) => { // ein Punkt des Bands: Lage P, Richtung T, Breite B
-    N.crossVectors(T, B).normalize();
-    for (const [k, s] of [[m * 6, -0.5], [m * 6 + 3, 0.5]]) {
-      pos[k] = P.x + B.x * w * s; pos[k + 1] = P.y + B.y * w * s; pos[k + 2] = P.z + B.z * w * s;
-      nor[k] = N.x; nor[k + 1] = N.y; nor[k + 2] = N.z;
-    }
-    m++;
-  };
-  /** Zeichnet die n Punkte in cp (Lage) und cw (Breite) als ein Band, die Breite quer zur Richtung gedreht; b liefert die Breite. */
-  const ribbon = (n, b) => {
-    for (let i = 0; i < n; i++) {
-      P.fromArray(cp, i * 3);
-      T.fromArray(cp, Math.min(n - 1, i + 1) * 3).sub(Q.fromArray(cp, Math.max(0, i - 1) * 3)).normalize();
-      b(i, B).addScaledVector(T, -B.dot(T)).normalize();
-      put(cw[i]);
-    }
-  };
-  const point = (path, i, v) => v.set(path.p[i * 3], path.p[i * 3 + 1], path.p[i * 3 + 2]);
-  const width = (path, i, v) => v.set(path.b[i * 3], path.b[i * 3 + 1], path.b[i * 3 + 2]);
-  const hang = Array.from({ length: HANG_N }, () => new THREE.Vector3()), flat = new THREE.Vector3(1, 0, 0), from = new THREE.Vector3(), to = new THREE.Vector3();
-  const ease = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
-  /** Breite des fallenden Stücks beim Anteil u: dreht ohne Sprung von der Krone flach zur Kamera, unten in die Lage am Haufen. */
-  const hangWidth = (crown, heap, k, u, v) => {
-    if (width(crown, crown.n - 1, from).dot(flat) < 0) from.negate();
-    if (width(heap, k, to).dot(flat) < 0) to.negate();
-    return v.copy(from).lerp(flat, ease(u / 0.3)).lerp(to, ease((u - 0.75) / 0.25));
-  };
-  /** Wo ein Stück Band mit der fertigen Lage F wartet, solange es noch in der Kassette steckt (sie schwingt mit der Klappe). */
-  const slot = (F, v) => onDoor(clamp(0.6 * F.x, -40, 40), SLOT_Y, REST_Z, door.rotation.x, v);
+  const samples = 3;
+  let simulation, geo, lines, edges, fill, body;
+  const p = new THREE.Vector3(), tangent = new THREE.Vector3(), normal = new THREE.Vector3(), axis = new THREE.Vector3();
 
-  return {
-    group, heap: null, crown: null, whole: null, well: 0, fall: 0, f: 0, ms: Infinity,
-    /**
-     * Neue Bahnen für Krone und Haufen, je Folge anders, und daraus das ganze Band in fertiger Lage für den Knall: Krone, fallendes
-     * Stück, Haufen von oben nach unten. Jedes Stück fliegt aus der Kassette in einem Bogen über die Klappe in seine Lage (über
-     * den Punkt c), mit eigener Verzögerung und Feder: Die Krone schnellt weit über, der Haufen klatscht hin und federt kaum.
-     */
-    shape(seed) {
-      const r = rng(seed), crown = (this.crown = crownPath(r)), heap = (this.heap = heapPath(r)), k = heap.n - 1;
-      hangPoints(crown, heap, k, 1, hang);
-      const n = crown.n + HANG_N - 1 + k, p = new Float32Array(n * 3), b = new Float32Array(n * 3), c = new Float32Array(n * 3);
-      const delay = new Float32Array(n), lag = new Float32Array(n), freq = new Float32Array(n), stay = new Float32Array(n);
-      const [early, lagOf, kickOf] = [wave(r), wave(r), wave(r)];
-      let j = 0;
-      const add = (v, w, kind, order) => { // kind 0 Krone, 1 fallendes Stück, 2 Haufen; order 0–1: Reihenfolge des Landens darin
-        p.set([v.x, v.y, v.z], j * 3);
-        b.set([w.x, w.y, w.z], j * 3);
-        const reach = Math.hypot(v.x, v.z - 30);
-        c.set([v.x * 0.7, Math.max(v.y, 81) + 12 + 0.1 * reach, Math.min(50, v.z * 0.5 + 12 + 10 * clamp((v.z - 18) / 14, 0, 1))], j * 3);
-        delay[j] = [10, 80, 0][kind] + [40, 30, 110][kind] * order + 12 * (1 + early(j / 40));  // der Haufen von unten nach oben
-        lag[j] = [55, 80, 85 + 0.3 * reach][kind] + 12 * lagOf(j / 70);
-        freq[j] = ([2, 1.5, 1.1][kind] + 0.35 * kickOf(j / 50)) / lag[j];                     // Überschwingen etwa e^(−π/(lag·freq))
-        stay[j] = kind === 0 ? 1 - clamp((v.z - 1) / 4, 0, 1) : 0;                          // was im Schacht liegt, bleibt dort
-        j++;
-      };
-      for (let i = 0; i < crown.n; i++) add(point(crown, i, P), width(crown, i, B), 0, i / (crown.n - 1));
-      for (let i = 1; i < HANG_N; i++) {
-        T.copy(hang[Math.min(HANG_N - 1, i + 1)]).sub(hang[i - 1]).normalize();
-        add(hang[i], hangWidth(crown, heap, k, i / (HANG_N - 1), B).addScaledVector(T, -B.dot(T)).normalize(), 1, i / (HANG_N - 1));
+  function prepare(random) {
+    simulation = createSpill(random);
+    const index = [];
+    let count = 0;
+    for (const l of simulation.loops) {
+      l.curve = new THREE.CatmullRomCurve3(l.points.map(() => new THREE.Vector3()), false, "catmullrom");
+      l.steps = (l.points.length - 1) * samples;
+      for (let i = 0; i < l.steps; i++) {
+        const a = 2 * (count + i);
+        index.push(a, a + 1, a + 3, a, a + 3, a + 2);
       }
-      for (let i = k - 1; i >= 0; i--) add(point(heap, i, P), width(heap, i, B), 2, i / k);
-      this.whole = { p, b, c, n, delay, lag, freq, stay };
-    },
-    /** Standbild. well: Krone heraus (0–1, sie wird von der Kassette her eingezogen); fall: Spitze vor der Klappe gefallen (0–1); f: Anteil des Haufens. */
-    show(well, fall = 0, f = 0) {
-      this.well = well;
-      this.fall = fall;
-      this.f = f;
-      this.ms = Infinity;
-      group.visible = Boolean(this.heap) && well > 0;
-    },
-    /** Der Knall, ms nach dem Aufplatzen: Das ganze Band schießt auf einmal heraus und liegt nach kurzem Nachfedern fertig da. */
-    play(ms) {
-      this.ms = ms;
-      this.well = this.fall = this.f = 1;
-      group.visible = Boolean(this.whole);
-    },
-    /** Zeichnet das Band neu. */
-    draw() {
-      if (!group.visible) return;
-      m = 0;
-      if (Number.isFinite(this.ms)) this.bang();
-      else this.pose();
-      geo.setDrawRange(0, 6 * Math.max(0, m - 1));
-      geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = true;
-      const seg = lines.array;
-      let s = 0;
-      for (let i = 0; i < m - 1; i++) { // beide Kanten des Bands, dazu das freie Ende
-        for (const o of [0, 3]) { seg.set(pos.subarray(i * 6 + o, i * 6 + o + 3), s); seg.set(pos.subarray(i * 6 + 6 + o, i * 6 + 9 + o), s + 3); s += 6; }
+      count += l.steps + 1;
+    }
+    if (geo) {
+      geo.dispose();
+      edges.geometry.dispose();
+      group.clear();
+    }
+    geo = new THREE.BufferGeometry();
+    geo.setIndex(index);
+    for (const name of ["position", "normal"]) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    tinted(geo, TONE.tape);
+    fill = new THREE.Mesh(geo, PAPER_BOTH);
+    body = new THREE.Mesh(geo, RIBBON);
+    body.castShadow = body.receiveShadow = true;
+    edges = fatLines(new Float32Array(count * 12), LM.cut.mid);
+    lines = edges.geometry.attributes.iA.data.setUsage(THREE.DynamicDrawUsage);
+    fill.frustumCulled = body.frustumCulled = false;
+    group.add(fill, body, edges, shade, floor);
+    relight();
+  }
+  function relight() {
+    if (!geo) return;
+    fill.visible = edges.visible = showPaper();
+    body.visible = showReal();
+  }
+  RELIT.push(relight);
+
+  function play(seconds) {
+    simulation.advance(seconds);
+    const pos = geo.attributes.position, nor = geo.attributes.normal;
+    let j = 0, k = 0;
+    for (const { active, points, width, curve, steps } of simulation.loops) {
+      if (!active) break;
+      // Kleine Knicke zwischen den Kontaktpunkten des Lösers ausrunden.
+      for (let i = 0; i < points.length; i++) {
+        const q = curve.points[i].copy(points[i]);
+        if (i && i < points.length - 1) q.multiplyScalar(0.5).addScaledVector(points[i - 1], 0.25).addScaledVector(points[i + 1], 0.25);
       }
-      if (m > 0) { seg.set(pos.subarray((m - 1) * 6, m * 6), s); s += 6; }
-      lines.needsUpdate = true;
-      edges.geometry.instanceCount = s / 6;
-    },
-    /** Knall: jedes Stück auf seinem Bogen aus der Kassette, als gedämpfte Feder; eine abklingende Welle läuft danach das Band entlang. */
-    bang() {
-      const w = this.whole, ms = this.ms;
-      for (let i = 0; i < w.n; i++) {
-        F.fromArray(w.p, i * 3);
-        const a = ms - w.delay[i], u = springStep(a, w.lag[i], w.freq[i]), v = 1 - u;
-        Q.copy(slot(F, S)).multiplyScalar(v * v).addScaledVector(C.fromArray(w.c, i * 3), 2 * v * u).addScaledVector(F, u * u).lerp(F, w.stay[i]);
-        if (a > 0) { // flattert quer zum Band
-          T.fromArray(w.p, Math.min(w.n - 1, i + 1) * 3).sub(P.fromArray(w.p, Math.max(0, i - 1) * 3)).normalize();
-          N.crossVectors(T, B.fromArray(w.b, i * 3)).normalize();
-          Q.addScaledVector(N, 1.2 * clamp(u, 0, 1) * Math.exp(-a / 260) * Math.sin(a * 0.055 - i * 0.21));
+      for (let i = 0; i <= steps; i++, j += 2) {
+        const a = Math.min(points.length - 2, Math.floor(i / samples));
+        curve.getPoint(i / steps, p);
+        curve.getTangent(i / steps, tangent);
+        axis.lerpVectors(width[a], width[a + 1], i / samples - a);
+        axis.addScaledVector(tangent, -axis.dot(tangent)).normalize();
+        normal.crossVectors(axis, tangent);
+        axis.multiplyScalar(WIDTH / 2);
+        pos.setXYZ(j, p.x - axis.x, p.y - axis.y, p.z - axis.z);
+        pos.setXYZ(j + 1, p.x + axis.x, p.y + axis.y, p.z + axis.z);
+        nor.setXYZ(j, normal.x, normal.y, normal.z);
+        nor.setXYZ(j + 1, normal.x, normal.y, normal.z);
+        if (!i) continue;
+        for (let side = 0; side < 2; side++) {
+          const offset = (j + side) * 3;
+          for (let d = 0; d < 3; d++) lines.array[k++] = pos.array[offset - 6 + d];
+          for (let d = 0; d < 3; d++) lines.array[k++] = pos.array[offset + d];
         }
-        Q.y = Math.max(Q.y, GROUND + 0.12 + 0.5 * SPILL_W * Math.abs(w.b[i * 3 + 1]));    // klatscht auf den Boden, nicht hindurch
-        cp.set([Q.x, Q.y, Q.z], i * 3);
-        cw[i] = SPILL_W;
       }
-      ribbon(w.n, (i, v) => v.fromArray(w.b, i * 3));
-      const last = w.n - 1;
-      shade.scale.setScalar(0.001 + clamp(springStep(ms - w.delay[last], w.lag[last], w.freq[last]), 0, 1));
+    }
+    geo.setDrawRange(0, k / 2);
+    edges.geometry.instanceCount = k / 6;
+    pos.needsUpdate = nor.needsUpdate = lines.needsUpdate = true;
+    shade.material.opacity = 0.44 * clamp((seconds - 0.48) * 3, 0, 1);
+    floor.material.opacity = 0.14 * clamp((seconds - 0.5) * 4, 0, 1);
+    group.visible = k > 0;
+  }
+  return {
+    group, prepare, play,
+    hide() {
+      group.visible = false;
+      group.position.set(0, 0, 0);
+      group.scale.setScalar(1);
     },
-    /** Standbild: Krone so weit heraus wie well (der Rest steckt in der Kassette), fallendes Stück bis fall, Haufen bis f. */
-    pose() {
-      const { crown, heap } = this, k = Math.round(this.f * (heap.n - 1)), n = crown.n;
-      const first = clamp(Math.floor(n - 1 - this.well * (n + 40)), 0, n - 1);
-      let j = 0;
-      for (let i = first; i < n; i++, j++) {
-        const g = clamp((this.well * (n + 40) - (n - 1 - i)) / 40, 0, 1);
-        point(crown, i, F);
-        Q.copy(F).lerp(slot(F, S), (1 - g) * clamp((F.z - 1) / 4, 0, 1));
-        cp.set([Q.x, Q.y, Q.z], j * 3);
-        cw[j] = SPILL_W * clamp(0.3 + 1.4 * g, 0.3, 1);                                  // ganz eingezogen schmaler, damit es sich nicht staut
-      }
-      if (this.well >= 1 && this.fall > 0) { // fällt über die Oberkante der Klappe nach vorn und hinunter auf den Haufen
-        hangPoints(crown, heap, k, this.fall, hang);
-        for (let i = 1; i < HANG_N; i++, j++) { cp.set([hang[i].x, hang[i].y, hang[i].z], j * 3); cw[j] = SPILL_W; }
-        if (this.fall >= 1) for (let i = k - 1; i >= 0; i--, j++) { cp.set([heap.p[i * 3], heap.p[i * 3 + 1], heap.p[i * 3 + 2]], j * 3); cw[j] = SPILL_W; }
-      }
-      const inCrown = n - first;
-      ribbon(j, (i, v) => {
-        if (i < inCrown) return width(crown, first + i, v);
-        if (i < inCrown + HANG_N - 1) return hangWidth(crown, heap, k, (this.fall * (i - inCrown + 1)) / (HANG_N - 1), v);
-        return width(heap, k - 1 - (i - inCrown - HANG_N + 1), v);
-      });
-      shade.scale.setScalar(this.fall >= 1 ? 0.3 + 0.7 * this.f : 0.001);
+    retract(t) {
+      if (!group.visible) return;
+      group.scale.setScalar(1 - t);
+      group.position.set(0, (78 + 38 * (1 - t)) * t, 19 * t);
+      shade.material.opacity = floor.material.opacity = 0;
+      if (t >= 1) this.hide();
     },
   };
 }
@@ -1249,9 +1313,11 @@ function makeSpill(door) {
 /* ───────── Bühne und Standbilder ───────── */
 
 const SHOTS = {
-  rest: { yaw: 0.14, pitch: 0.16, zoom: 1, x: 2, y: 50 },         // Spieler füllt das Bild
+  rest: { yaw: 0.18, pitch: 0.2, zoom: 1.055, x: 2, y: 50 },     // auch über den Tastenkappen bleibt etwas Luft
   insert: { yaw: 0.34, pitch: 0.34, zoom: 1.55, x: 0, y: 72 },    // schräg von oben, Platz über der offenen Klappe
-  spill: { yaw: 0.22, pitch: 0.3, zoom: 1.4, x: 6, y: 38 },      // etwas von oben, mit dem Haufen vor dem Spieler
+  stall: { yaw: 0.19, pitch: 0.17, zoom: 1.09, x: 2, y: 50 },     // etwas Spielraum für die ruckenden Tasten
+  burst: { yaw: 0.32, pitch: 0.22, zoom: 1.72, x: -4, y: 67 },
+  spill: { yaw: 0.26, pitch: 0.28, zoom: 1.54, x: -5, y: 31 },
 };
 const CLOSE = { yaw: 0, pitch: 0.02, zoom: 0.66, x: 0, y: CY };   // zusammengeklapptes Deck: nur die Kassette, gerade von vorn
 const SHOT_KEYS = ["yaw", "pitch", "zoom", "x", "y"];
@@ -1270,6 +1336,7 @@ const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
  * snapshot(info, p) → Bild der Kassette als data-URL; stage → die Bühne für das Deck.
  */
 export function createTape3d() {
+  const shared = [PAPERS, LITS, LAMPS, RELIT, AFTER_LOAD].map((list) => [list, list.length]);   // ab hier gehören neue Einträge diesem Modell
   const canvas = document.createElement("canvas");
   canvas.className = "stage";
   canvas.setAttribute("aria-hidden", "true");
@@ -1338,7 +1405,7 @@ export function createTape3d() {
   scene.add(player.group, ghost.group, ...lamps(0, 48, -8, 105));
   rooms.push([renderer, scene]);
   player.door.add(tape.group, probe);
-  const spill = makeSpill(player.door), ghostSpill = makeSpill(player.door);          // Bandsalat der eingelegten Kassette, und einer, der beim Auswerfen eingezogen wird
+  let spill = makeSpill(), ghostSpill = makeSpill();
   player.group.add(spill.group, ghostSpill.group);
   tape.group.position.set(0, REST_Y, REST_Z);
   tape.group.visible = false;
@@ -1390,13 +1457,13 @@ export function createTape3d() {
   }
 
   function paint() {
+    player.setCounter(loaded ? look.p : 0);
+    player.lamp.visible = loaded && player.keys.play.down.visible;
     tape.setTape(look.p);
     tape.setSpin(look.aL + look.offL, look.aR + look.offR);
     player.spindles[0].rotation.z = (-(look.aL + look.offL) * Math.PI) / 180;
     player.spindles[1].rotation.z = (-(look.aR + look.offR) * Math.PI) / 180;
     for (const key of Object.values(player.keys)) key.group.position.y = key.y0 - 2.4 * key.press;
-    spill.draw();
-    ghostSpill.draw();
     renderer.render(scene, camera);
   }
   const draw = () => { frame(); paint(); };
@@ -1404,7 +1471,8 @@ export function createTape3d() {
   /* Zeichnet, solange sich etwas bewegt: Kamera unterwegs, Taste im Hub, ein Ablauf aktiv. */
   function step(now) {
     raf = 0;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    // Beim Bandsalat muss die Kamera auch bei ausgelassenen Bildern mit dem Band Schritt halten.
+    const dt = clamp((now - last) / 1000, 0, mute && loaded ? 0.25 : 0.05);
     last = now;
     let moving = floating;
     const f = calm() ? 1 : 1 - Math.exp(-dt / 0.28);
@@ -1423,7 +1491,7 @@ export function createTape3d() {
       if (t < 0 || t >= 1) { tweens.splice(tweens.indexOf(tw), 1); tw.done(t >= 1); }
     }
     paint();
-    if (moving || tweens.length) wake();
+    if ((moving || tweens.length) && !raf && canvas.isConnected) raf = requestAnimationFrame(step);
   }
   function wake() {
     if (raf || !canvas.isConnected) return;
@@ -1441,8 +1509,9 @@ export function createTape3d() {
     renderer.setSize(w, h, false);
     draw();
   }
-  new ResizeObserver(resize).observe(canvas);
-  window.addEventListener("resize", () => { if (floating) resize(); });
+  const sizes = new ResizeObserver(resize), onWindow = () => { if (floating) resize(); };
+  sizes.observe(canvas);
+  window.addEventListener("resize", onWindow);
 
   /** Canvas über das ganze Fenster legen, damit die Kassette frei fliegen kann. */
   function float() {
@@ -1545,11 +1614,16 @@ export function createTape3d() {
     return ray.intersectObjects(player.hits)[0]?.object.userData.key ?? null;
   }
 
-  /** Bandsalat ohne Bewegung: Klappe offen, Tonkopf unten, das Band liegt als Haufen vor dem Spieler. */
+  /** Bandsalat ohne Bewegung mit offener Klappe und abgesenktem Tonkopf. */
   function jammed() {
-    player.door.rotation.x = OPEN;
+    const play = player.keys.play;
+    play.target = play.press = 0;
+    play.up.visible = true;
+    play.down.visible = false;
+    tape.setFast(false);
+    player.door.rotation.x = JAM_ANGLE;
     player.head.position.y = HEAD0;
-    spill.show(1, 1, 1);
+    spill.play(SPILL_SECONDS);
     shot = SHOTS.spill;
   }
   /** Endzustand ohne Bewegung: Kassette liegt drin, Klappe zu, Tonkopf am Band; bei einer Folge ohne Audio der Bandsalat. */
@@ -1565,7 +1639,7 @@ export function createTape3d() {
     player.group.rotation.z = 0;
     player.group.scale.set(1, 1, 1);
     shot = SHOTS.rest;
-    spill.show(0, 0);
+    spill.hide();
     if (mute) jammed();
     Object.assign(cam, shot);
     dock();
@@ -1582,76 +1656,59 @@ export function createTape3d() {
     player.group.position.set(0, 0, 0);
     player.group.rotation.z = 0;
     player.group.scale.set(1, 1, 1);
-    spill.show(0, 0);
+    tape.setFast(false);
+    spill.hide();
     wake();
   }
 
-  /**
-   * Bandsalat bei einer Folge ohne Audio, als kleine Slapstick-Nummer: Die Kassette läuft an, dann stimmt etwas nicht – die rechte
-   * Spule stottert, die linke rast, der Spieler wackelt, bläht sich auf, die Tasten klappern, die Klappe zittert. Dann platzt er
-   * auf: Die Klappe fliegt auf, das Gerät hüpft und federt nach, und mit einem Knall schießt das ganze Band heraus und liegt als Haufen da.
-   */
+  /** Der rechte Wickel blockiert, der Antrieb versucht zweimal anzuziehen.
+   * Nach einem kurzen Stillstand löst sich der Riegel. Alle Bewegungen hängen
+   * an derselben Uhr, auch wenn der Renderer einzelne Bilder auslässt. */
   async function tangle(alive) {
-    const play = player.keys.play, keys = Object.values(player.keys), body = player.group, RUN = 250;
-    /** Läuft ms lang und dreht die Spulen mit vL und vR Grad je Sekunde (gegen den Uhrzeigersinn, wie beim Abspielen). */
-    const spin = (ms, vL, vR, more) => {
-      let was = 0;
-      return tween(ms, alive, (e, t) => {
-        const dt = ((t - was) * ms) / 1000;
-        was = t;
-        look.offL -= vL(t) * dt;
-        look.offR -= vR(t) * dt;
-        more?.(e, t);
-      });
-    };
-    const still = () => { body.position.set(0, 0, 0); body.rotation.z = 0; body.scale.set(1, 1, 1); for (const key of keys) key.target = 0; };
+    const play = player.keys.play, body = player.group, left = look.offL, right = look.offR;
+    const release = 2.28, duration = release + SPILL_SECONDS;
+    const smooth = (x) => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
+    const pull = (age) => age < 0 ? 0 : Math.exp(-age * 8) * Math.sin(age * 43);
     play.target = 1;
     play.up.visible = false;
     play.down.visible = true;
-    if (!await spin(1200, (t) => RUN * Math.min(1, t / 0.15), (t) => RUN * Math.min(1, t / 0.15))) return;
-    // Irgendwas stimmt nicht: Alles wird immer unruhiger.
-    shot = SHOTS.spill;
-    const door0 = player.door.rotation.x, head0 = player.head.position.y, TROUBLE = 1900;
-    const swollen = (k, ms) => { // bläht sich auf, die Klappe wird von innen aufgedrückt
-      const swell = 1 + 0.085 * k + 0.015 * k * Math.sin(ms / 45);
-      body.scale.set(swell, 1 + 0.05 * k, swell);
-      player.door.rotation.x = door0 + 0.05 * k + 0.08 * k * Math.max(0, Math.sin(ms / 31));
-    };
-    if (!await spin(TROUBLE, (t) => RUN + 1100 * t * t, (t) => RUN * Math.max(0, 1 - t / 0.12) + 560 * Math.sin(t * 47) * Math.min(1, t * 3), (e, t) => {
-      const k = t * t, ms = t * TROUBLE;
-      body.rotation.z = 0.06 * k * Math.sin(ms / 38) + 0.025 * k * Math.sin(ms / 23);                       // wackelt
-      body.position.y = 2.6 * k * Math.abs(Math.sin(ms / 70));                                              // hüpft auf der Stelle
-      swollen(k, ms);
-      player.head.position.y = head0 + 0.8 * k * Math.sin(ms / 17);
-      keys.forEach((key, i) => { key.target = key === play && t < 0.35 ? 1 : 0.7 * k * Math.max(0, Math.sin(ms / (34 + 9 * i) + i * 1.7)); });   // Tasten klappern
+    if (!await tween(duration * 1000, alive, (_, progress) => {
+      const t = progress * duration, s = t - release;
+      const run = Math.min(t, 0.86) * 218;
+      const strain = smooth((t - 0.83) / 1.14);
+      const kick = pull(t - 0.86) + 1.5 * pull(t - 1.27) + 2.1 * pull(t - 1.73);
+      const shake = strain * (1 - smooth((t - 1.97) / 0.12)) * Math.sin(83 * t);
+      look.offR = right - run * 1.8 + 34 * kick + 4 * shake;
+      look.offL = left - run - 95 * smooth((t - 0.86) / 0.28) - 168 * smooth((t - 1.27) / 0.34)
+        - 315 * smooth((t - 1.73) / 0.36) + 14 * kick;
+
+      // Erst nah an die stockenden Spulen, dann Platz über der Klappe für den Ausbruch.
+      shot = s > 0.4 ? SHOTS.spill : t > 1.62 ? SHOTS.burst : SHOTS.stall;
+      if (s < 0) {
+        player.door.rotation.x = 0.035 * strain + 0.024 * Math.abs(kick) + 0.009 * shake;
+        body.rotation.z = 0.021 * kick + 0.006 * shake;
+        body.position.set(kick + 0.4 * shake, 0.65 * Math.abs(kick), 0);
+        tape.group.position.y = REST_Y + 1.2 * Math.abs(kick);
+        return;
+      }
+
+      play.target = 0;
+      play.up.visible = true;
+      play.down.visible = false;
+      player.head.position.y = HEAD0 + HEAD_UP * (1 - smooth(s / 0.08));
+      player.door.rotation.x = doorAngle(s);
+      // Rückstoß um den Fuß des starren Gehäuses. Die Kassette hebt im Halter ab und setzt wieder auf.
+      body.rotation.z = -0.052 * Math.exp(-8 * s) * Math.sin(26 * s);
+      body.position.set(-1.6 * pull(s), 4.5 * Math.max(0, 1 - ((s - 0.095) / 0.095) ** 2), 0);
+      tape.group.position.y = REST_Y + 7 * Math.exp(-7 * s) * Math.abs(Math.sin(16 * s));
+      look.offL -= 1690 * (1 - Math.exp(-3.7 * s));
+      tape.setFast(s < 0.48, false);
+      spill.play(s);
     })) return;
-    // Schrecksekunde: Alles steht still und zittert nur noch, dann knallt es.
-    for (const key of keys) key.target = 0;
-    if (!await spin(320, () => 0, () => 0, (e, t) => {
-      const ms = TROUBLE + t * 320;
-      body.rotation.z = 0.004 * Math.sin(ms / 4);
-      body.position.y = 0.25 * Math.abs(Math.sin(ms / 5));
-      swollen(1 + 0.25 * e, ms);
-    })) return;
-    // Platzt auf
-    play.up.visible = true;
-    play.down.visible = false;
-    const POP = 900, rx = player.door.rotation.x, hy = player.head.position.y;
-    tween(POP, alive, (e, t) => {
-      const x = t * (POP / 1000);
-      player.door.rotation.x = OPEN + (rx - OPEN) * Math.exp(-5 * x) * Math.cos(11 * x) + 0.95 * Math.exp(-5 * x) * Math.sin(11 * x);   // fliegt weit auf und federt zurück
-      const sy = 1 + 0.13 * Math.exp(-4.5 * x) * Math.sin(16 * x + 0.4) - 0.04 * (1 - Math.min(1, x * 6));          // streckt sich, staucht sich, federt aus
-      body.scale.set(1 + (1 - sy) * 0.6, sy, 1 + (1 - sy) * 0.6);
-      body.position.y = 7 * Math.max(0, Math.sin(Math.PI * Math.min(1, x / 0.34)));                                  // ein Hüpfer
-      body.rotation.z = -0.05 * Math.exp(-4 * x) * Math.sin(13 * x);
-      player.head.position.y = hy + (HEAD0 - hy) * Math.min(1, x * 5);
-    });
-    // Knall: Im selben Moment schießt das ganze Band oben aus der Kassette über die Klappe und liegt nach kurzem Nachfedern als
-    // Haufen da; die linke Spule wirbelt aus.
-    const BANG = 900;
-    if (!await spin(BANG, (t) => 2600 * (1 - t) ** 2, () => 0, (e, t) => spill.play(t * BANG))) return;
-    still();
-    jammed();
+    body.position.set(0, 0, 0);
+    body.rotation.z = 0;
+    tape.group.position.y = REST_Y;
+    player.door.rotation.x = JAM_ANGLE;
   }
 
   const stage = {
@@ -1665,8 +1722,8 @@ export function createTape3d() {
       host = deckNode.querySelector(".deck-tape");
       info = label;
       mute = deckNode.classList.contains("deck--empty");
-      spill.show(0, 0);
-      if (mute) spill.shape(seedOf(label?.no));
+      spill.hide();
+      if (mute) spill.prepare(rng(seedOf(label?.no)));
       if (!floating) host?.append(canvas);
       deckNode.querySelector(".well")?.classList.add("has-3d");
       deckNode.classList.add("is-3d");
@@ -1689,8 +1746,8 @@ export function createTape3d() {
       owner = null; host = null;
       loaded = false; floating = false;
       ghost.group.visible = false;
-      spill.show(0, 0);
-      ghostSpill.show(0, 0);
+      spill.hide();
+      ghostSpill.hide();
       player.group.position.set(0, 0, 0);
       player.group.rotation.z = 0;
       player.group.scale.set(1, 1, 1);
@@ -1721,7 +1778,7 @@ export function createTape3d() {
       shot = SHOTS.insert;
       if (Math.abs(drift?.() ?? 0) > 40) Object.assign(cam, SHOTS.insert);   // der Spieler fährt erst herein: Kamera steht schon, statt unterwegs zu schwenken
       player.head.position.y = HEAD0;
-      spill.show(0, 0);
+      spill.hide();
       scene.add(group);
       group.visible = true;
       const door0 = player.door.rotation.x;
@@ -1776,7 +1833,7 @@ export function createTape3d() {
         if (pendingOut !== entry) return;
         pendingOut = null;
         group.visible = false;
-        ghostSpill.show(0, 0);
+        ghostSpill.hide();
         done?.();
         dock();
         wake();
@@ -1786,10 +1843,8 @@ export function createTape3d() {
       ghost.setInfo(info);
       ghost.setTape(look.p);
       ghost.setSpin(look.aL + look.offL, look.aR + look.offR);
-      const door0 = player.door.rotation.x, well0 = spill.well, fall0 = spill.fall, f0 = spill.f;
-      ghostSpill.heap = spill.heap;             // ein Bandsalat wird beim Abheben blitzschnell eingezogen
-      ghostSpill.crown = spill.crown;
-      ghostSpill.show(well0, fall0, f0);
+      const door0 = player.door.rotation.x;
+      [spill, ghostSpill] = [ghostSpill, spill]; // beim Auswurf auch mitten im Fall genau dieses Bild übernehmen
       clear();                                  // die eingelegte Kassette verschwindet, ihr Doppel fliegt
       player.door.rotation.x = door0;
       const home = hostRect();                  // wo das Deck beim Start steht
@@ -1811,7 +1866,7 @@ export function createTape3d() {
           v.unproject(camera);
         }
         place(ghost, start, poseAt(to), ease(f), Math.sin(Math.PI * f), -1, thick((1 - f) / 0.5));
-        if (well0 > 0) ghostSpill.show(well0 * (1 - ease((t - 0.08) / 0.06)), fall0 * (1 - ease((t - 0.05) / 0.05)), f0 * (1 - ease(t / 0.07)));
+        ghostSpill.retract(ease(t / 0.19));
       })) return;
       finish();
     },
@@ -1823,7 +1878,7 @@ export function createTape3d() {
         ghostGen++;
         pendingOut = null;
         ghost.group.visible = false;
-        ghostSpill.show(0, 0);
+        ghostSpill.hide();
         entry.done?.();
       }
       if (pendingIn) {
@@ -1867,7 +1922,8 @@ export function createTape3d() {
       if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
       const size = gl.getSize(new THREE.Vector2());
       if (size.x !== w || size.y !== h) gl.setSize(w, h, false);
-      model.group.rotation.set(-at.y * SHOW_PITCH, at.x * SHOW_YAW, -at.x * at.y * 0.04);
+      // Y vor X hält die obere Ecke bei diagonaler Neigung im Bild.
+      model.group.rotation.set(-at.y * SHOW_PITCH, at.x * SHOW_YAW, -at.x * at.y * 0.04, "YXZ");
       const keepPx = PXR.value, keepRes = RES.value.clone();   // die Bühne teilt sich diese Werte mit dem Schaustück
       gl.getDrawingBufferSize(RES.value);
       FILL_BOX.value.set(-42, 42);            // Gefäß des Schaustücks: die Kassette samt Neigung
@@ -1894,11 +1950,17 @@ export function createTape3d() {
       then = performance.now();
       loop = requestAnimationFrame(tick);
     }
-    new ResizeObserver(render).observe(el);
+    const area = new ResizeObserver(render);
+    area.observe(el);
 
     show = {
       canvas: el,
       redraw: render,
+      stop() {
+        cancelAnimationFrame(loop);
+        area.disconnect();
+        el.remove();
+      },
       /** Beschriftung aus cassetteInfo() und Bandstand p (0–1). */
       set(info, p = 0) {
         model.setInfo(info);
@@ -1978,5 +2040,42 @@ export function createTape3d() {
     pour(lit ? 1 : 0, lit ? POUR_MS : 900);
   }
 
-  return { snapshot, stage, showpiece, setMaterial, pourMs: POUR_MS };
+  /**
+   * Baut alles ab (Wechsel auf die 2D-Ansicht): Abläufe anhalten, Grafikspeicher und WebGL-Kontexte freigeben. Das Modell ist danach
+   * unbrauchbar; createTape3d() baut ein neues. Die Werkstoffe gelten für alle Modelle und legen sich beim nächsten wieder an.
+   */
+  function dispose() {
+    wanted = false;                         // ein wartendes setMaterial() bricht ab
+    cancelAnimationFrame(pouring);
+    cancelAnimationFrame(raf);
+    tweens.length = 0;
+    stage.detach();
+    sizes.disconnect();
+    window.removeEventListener("resize", onWindow);
+    show?.stop();
+    show = null;
+    shots.clear();
+    for (const [, room] of rooms) {
+      room.traverse((node) => {
+        node.geometry?.dispose();
+        node.shadow?.dispose?.();
+        for (const material of [node.material ?? []].flat()) {
+          for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
+          material.dispose();
+        }
+      });
+    }
+    for (const texture of envs.values()) texture.dispose();
+    target.dispose();
+    for (const [gl] of new Map(rooms)) {
+      gl.dispose();
+      gl.forceContextLoss();
+    }
+    for (const [list, length] of shared) list.length = length;
+    lit = false;
+    FILL.value = 0;
+    FILL_SLOSH.value = 0;
+  }
+
+  return { snapshot, stage, showpiece, setMaterial, dispose, pourMs: POUR_MS };
 }

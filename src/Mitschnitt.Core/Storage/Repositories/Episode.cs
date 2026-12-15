@@ -41,4 +41,7 @@ public sealed record Episode
 
     /// <summary>Erstellt.</summary>
     public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>Namen der Kanäle, deren Meldungen diesmal keinen Platz fanden.</summary>
+    public IReadOnlyList<string> MissingChannels { get; init; } = [];
 }

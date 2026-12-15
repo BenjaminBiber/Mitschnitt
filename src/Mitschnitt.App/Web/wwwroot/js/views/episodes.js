@@ -9,11 +9,11 @@ import { formatDuration } from "../format.js";
 import { closeDialog, openDialog } from "../dialog.js";
 import { blockKindInfo, blockOptionsForUrls } from "../blocklist-format.js";
 import {
-  episodeBadges, nextRating, safeHttpUrl, scriptLines, topicBadges, topicBackground, topicCountLabel, topicFacts, topicLinks, topicQuestions, topicSources, topicSuggestion,
+  episodeBadges, isBrief, missingChannelsText, nextRating, safeHttpUrl, scriptLines, topicBadges, topicBackground, topicChannel, topicCountLabel, topicFacts, topicLinks, topicMixLabel, topicQuestions, topicSources, topicSuggestion,
 } from "../episode-format.js";
 import { barcodeBars, buildCassette, cassetteInfo, setTape } from "../cassette.js";
 import { canAnimate, createMotion, rectOf } from "../archive-motion.js";
-import { hasHandedTape, loadTape3d, takeTape, onMaterialMode } from "../tape-art.js";
+import { hasHandedTape, loadTape3d, takeTape, onMaterialMode, onTape3dMode } from "../tape-art.js";
 
 const episodeId = (route) => (route?.params?.length > 0 ? Number(route.params[0]) : null);
 const instances = new WeakMap();
@@ -80,6 +80,14 @@ function instanceFor(ctx) {
     view.motion = createMotion(view, () => view.deck);
     document.addEventListener("keydown", (event) => onKey(view, event));
     load3d(view);
+    onTape3dMode((on) => (on ? load3d(view) : drop3d(view)));
+    onMaterialMode((on) => { // Material-Ansicht wechselt: die Standbilder der Reihen neu holen; beim Einschalten füllen sie sich wie das Deck von unten
+      for (const [id, row] of view.rows) {
+        row.shot = undefined;
+        dress(view, row, id, false, on);
+      }
+    });
+    view.pane.addEventListener("scroll", () => view.tape3d?.stage.refresh(), { passive: true });   // das Deck klappt beim Lesen zusammen
   }
   instances.set(ctx, view);
   return view;
@@ -99,7 +107,7 @@ const mark = (node, name, on) => node?.classList?.toggle(name, on);
 
 /* ───────── 3D ───────── */
 
-/** Lädt Kassette und Spieler als 3D-Modell nach; ohne WebGL 2 bleibt die Ansicht bei den SVG-Kassetten. */
+/** Lädt Kassette und Spieler als 3D-Modell nach; ohne WebGL 2 und in der 2D-Ansicht bleibt es bei den SVG-Kassetten. */
 function load3d(view) {
   loadTape3d().then((tape3d) => {
     if (!tape3d) return;
@@ -113,19 +121,29 @@ function load3d(view) {
       }
     }, { root: view.index, rootMargin: "400px" });
     watchRows(view);
-    onMaterialMode((on) => { // Material-Ansicht wechselt: die Standbilder der Reihen neu holen; beim Einschalten füllen sie sich wie das Deck von unten
-      for (const [id, row] of view.rows) {
-        row.shot = undefined;
-        dress(view, row, id, false, on);
-      }
-    });
-    view.pane.addEventListener("scroll", () => tape3d.stage.refresh(), { passive: true });   // das Deck klappt beim Lesen zusammen
     if (view.deck && view.openInfo && view.root.isConnected) { // eine Folge liegt schon im Deck
       tape3d.stage.attach(view.deck, view.openInfo);
       tape3d.stage.settle();
       view.motion?.measureDeck();
     }
   });
+}
+
+/** Wechsel auf die 2D-Ansicht: Bühne aus dem Deck nehmen und die Standbilder der Reihen entfernen; darunter stehen die SVG-Kassetten. */
+function drop3d(view) {
+  if (!view.tape3d) return;
+  finishFlights(view);
+  view.tape3d.stage.detach();
+  view.tape3d = null;
+  view.watch?.disconnect();
+  view.watch = null;
+  for (const row of view.rows.values()) {
+    for (const img of row.tape.querySelectorAll("img")) img.remove();
+    row.tape.classList.remove("has-3d");
+    row.img = null;
+    row.shot = undefined;
+    row.seen = false;
+  }
 }
 
 function watchRows(view) {
@@ -152,7 +170,7 @@ function dress(view, row, id, seen = false, pour = false) {
     // Das neue Bild liegt über dem alten und wird von unten nach oben aufgedeckt, im Takt mit dem Füllstand im Deck.
     const over = el("img", { class: "k3", alt: "", draggable: "false", src: url });
     row.tape.append(over);
-    const done = () => { row.img.src = url; over.remove(); };
+    const img = row.img, done = () => { img.src = url; over.remove(); };
     over.animate([{ clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: view.tape3d.pourMs ?? 4600, easing: "cubic-bezier(.3,.15,.7,.85)" }).finished.then(done, done);
     return;
   }
@@ -498,7 +516,7 @@ function refreshPost(view, detail) {
       spec("Datum", info.date),
       spec("Art", episode.isNothing ? "Flaute" : episode.kind === "SHORT" ? "Kurzfolge" : "Folge"),
       spec("Laufzeit", episode.durationSeconds ? `${formatDuration(episode.durationSeconds)} min` : "–"),
-      spec("Themen", topicCountLabel(episode.topicCount))),
+      spec("Themen", topics.length > 0 ? topicMixLabel(topics) : topicCountLabel(episode.topicCount))),
     el("div", { class: "post-grid" },
       el("div", { class: "post-main" },
         el("h1", {}, episode.title),
@@ -506,6 +524,7 @@ function refreshPost(view, detail) {
         el("div", { class: "badges" }, episodeBadges(episode).map(badge)),
         episode.isNothing ? el("p", { class: "post-note" }, icon("bedtime"), "Diesmal gab es nichts Berichtenswertes.") : null,
         notes(detail.notes),
+        missingChannelsText(detail.missingChannels) ? el("p", { class: "muted", "data-role": "missing-channels" }, missingChannelsText(detail.missingChannels)) : null,
         el("div", { class: "post-body" }, sections, script(detail.script)),
         el("footer", { class: "post-foot" },
           el("div", { class: "docline" },
@@ -515,9 +534,9 @@ function refreshPost(view, detail) {
       el("aside", { class: "side" },
         sections.length > 0 ? [
           el("h2", { class: "label" }, "Inhalt der Folge"),
-          el("ol", { class: "chapters" }, topics.map((t, i) => el("li", {},
+          el("ol", { class: "chapters" }, topics.map((t, i) => el("li", { class: isBrief(t) ? "is-brief" : null },
             el("button", { type: "button", onclick: () => view.motion?.scrollToSection(sections[i]) },
-              el("span", { class: "ch-no" }, String(i + 1).padStart(2, "0")), el("span", { class: "ch-name" }, t.title))))),
+              el("span", { class: "ch-no" }, String(i + 1).padStart(2, "0")), el("span", { class: "ch-name" }, startsBlock(topics, i) ? el("small", { class: "ch-channel" }, topicChannel(t)) : null, t.title))))),
         ] : null,
         el("h2", { class: "label" }, "Mitnehmen"),
         el("div", { class: "take" },
@@ -632,6 +651,9 @@ function idea(s) {
       s.benefit ? el("div", {}, el("dt", {}, "Was es bringt"), el("dd", {}, s.benefit)) : null) : null);
 }
 
+/** Der Kanal wechselt an dieser Stelle; das Inhaltsverzeichnis nennt ihn nur dort. */
+const startsBlock = (topics, i) => topicChannel(topics[i]) !== null && (i === 0 || topicChannel(topics[i - 1]) !== topicChannel(topics[i]));
+
 function topic(t, position, ctx) {
   const image = safeHttpUrl(t.imageUrl);
   const facts = topicFacts(t);
@@ -640,10 +662,11 @@ function topic(t, position, ctx) {
   const links = topicLinks(t);
   const sources = topicSources(t);
   const suggestion = topicSuggestion(t);
-  return el("section", { class: "topic", id: `topic-${t.id}` },
-    el("div", { class: "topic__head" }, el("span", { class: "topic__no" }, String(position + 1).padStart(2, "0")), topicBadges(t).map(badge)),
+  return el("section", { class: `topic${isBrief(t) ? " topic--brief" : ""}`, id: `topic-${t.id}` },
+    el("div", { class: "topic__head" }, el("span", { class: "topic__no" }, String(position + 1).padStart(2, "0")),
+      topicChannel(t) ? el("span", { class: "topic__channel" }, topicChannel(t)) : null, topicBadges(t).map(badge)),
     el("h2", { class: "topic__title" }, t.title),
-    image ? figure(image, position, t.title) : null,
+    image && !isBrief(t) ? figure(image, position, t.title) : null,
     el("div", { class: "topic__body" },
       el("p", {}, t.summary),
       suggestion ? idea(suggestion) : null,

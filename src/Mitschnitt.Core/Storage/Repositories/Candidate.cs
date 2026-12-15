@@ -32,4 +32,19 @@ public sealed record Candidate
 
     /// <summary>Grund der Ablehnung.</summary>
     public string? RejectReason { get; init; }
+
+    /// <summary>Ein Satz für Überblick und Kurzmeldung, nur aus dem Quellentext; null, wenn die Quelle nichts hergibt.</summary>
+    public string? Sentence { get; init; }
+
+    /// <summary>Zeitpunkt der letzten Einordnung.</summary>
+    public DateTimeOffset? ScoredAt { get; init; }
+
+    /// <summary>Lauf der letzten Einordnung.</summary>
+    public long? ScoredRunId { get; init; }
+
+    /// <summary>Kanäle, für die schon eingeordnet wurde, auch ohne Treffer.</summary>
+    public IReadOnlyList<long> ScoredChannelIds { get; init; } = [];
+
+    /// <summary>Original, wenn diese Meldung eine Dublette ist.</summary>
+    public long? DuplicateOfCandidateId { get; init; }
 }

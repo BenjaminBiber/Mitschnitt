@@ -9,7 +9,7 @@ const ACCESS = {
   paid: { label: "kostenpflichtig", kind: "accent" },
 };
 
-/** Allgemeine Quellen eines Bereichs stehen in dieser Gruppe. */
+/** Allgemeine Quellen eines Kanals stehen in dieser Gruppe. */
 export const GENERAL_GROUP = "Allgemein";
 
 /** Vergleichsschlüssel eines Vorschlags: Typ und Wert ohne Groß-/Kleinschreibung. */
@@ -63,14 +63,14 @@ export function togglePick(picks, key, on) {
   return [...set];
 }
 
-/** Nutzdaten für sources.addMany: nur angehakte und noch fehlende Vorschläge. */
+/** Nutzdaten für sources.addMany: nur angehakte und noch fehlende Vorschläge, mit den Kanälen, für die sie gelten. */
 export function addManyPayload(items, picks) {
   const list = Array.isArray(items) ? items : [];
   const chosen = new Set(Array.isArray(picks) ? picks : []);
   return {
     items: list
       .filter((item) => !item.exists && chosen.has(suggestionKey(item)))
-      .map((item) => ({ type: item.type, value: item.value, label: item.label ?? null, isShowcaseSource: item.isShowcaseSource ?? null })),
+      .map((item) => ({ type: item.type, value: item.value, label: item.label ?? null, isShowcaseSource: item.isShowcaseSource ?? null, channelIds: item.channelIds ?? [] })),
   };
 }
 

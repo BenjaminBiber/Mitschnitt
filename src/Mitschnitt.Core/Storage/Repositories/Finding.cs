@@ -9,6 +9,9 @@ public sealed record Finding
     /// <summary>Quelle; null bei Tipps.</summary>
     public long? SourceId { get; init; }
 
+    /// <summary>Kanal des Suchauftrags, der das Fundstück lieferte, sonst null.</summary>
+    public long? ChannelId { get; init; }
+
     /// <summary>Kennung, eindeutig je Quelle.</summary>
     public required string ExternalId { get; init; }
 

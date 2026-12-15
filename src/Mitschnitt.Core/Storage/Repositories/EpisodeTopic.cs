@@ -56,4 +56,13 @@ public sealed record EpisodeTopic
 
     /// <summary>JSON-Vorschlag für ein Projekt.</summary>
     public string? Suggestion { get; init; }
+
+    /// <summary>Kanal, zu dem der Beitrag gehört; null bei älteren Folgen, gelöschtem Kanal oder Tipp ohne Kanal.</summary>
+    public long? ChannelId { get; init; }
+
+    /// <summary>Name des Kanals zum Zeitpunkt der Folge; überlebt das Löschen des Kanals.</summary>
+    public string? ChannelName { get; init; }
+
+    /// <summary>Vertieft oder Kurzmeldung.</summary>
+    public TopicDepth Depth { get; init; } = TopicDepth.Deep;
 }

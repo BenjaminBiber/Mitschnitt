@@ -16,13 +16,17 @@ public sealed class SourceCatalog(
     FindingRepository findings,
     ISecretStore? secrets = null,
     ISourceProbe? probe = null,
-    SourceBlockRepository? blocks = null)
+    SourceBlockRepository? blocks = null,
+    SourceChannelRepository? sourceChannels = null,
+    ChannelRepository? channels = null,
+    TimeProvider? time = null)
 {
     private readonly SourceRepository _sources = sources ?? throw new ArgumentNullException(nameof(sources));
     private readonly FindingRepository _findings = findings ?? throw new ArgumentNullException(nameof(findings));
     private readonly ISecretStore? _secrets = secrets;
     private readonly ISourceProbe? _probe = probe;
     private readonly SourceBlockRepository? _blocks = blocks;
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     /// <summary>Alle Quellen, nach Typ (Reihenfolge von <see cref="SourceType"/>) und Anzeigename.</summary>
     public IReadOnlyList<SourceView> List()
@@ -54,8 +58,11 @@ public sealed class SourceCatalog(
             Label = SourceValidator.NormalizeLabel(input.Label),
             IsShowcaseSource = input.IsShowcaseSource ?? SourceValidator.DefaultShowcase(sourceType, value),
             Enabled = true,
+            CreatedAt = _time.GetUtcNow(),
         };
+        var channelIds = CheckChannels(input.ChannelIds);
         var id = _sources.Add(source);
+        Assign(id, channelIds);
         return ToView(source with { Id = id }, null, SourceBlocklist.Load(_blocks));
     }
 
@@ -99,6 +106,15 @@ public sealed class SourceCatalog(
         return ToView(updated, changed ? null : LatestPath(id), SourceBlocklist.Load(_blocks));
     }
 
+    /// <summary>Ordnet eine Quelle genau diesen Kanälen zu; leer heißt für alle.</summary>
+    /// <exception cref="BridgeException"><c>NOT_FOUND</c> (Quelle), <c>VALIDATION</c> (Kanal).</exception>
+    public SourceView SetChannels(long id, IReadOnlyList<long> channelIds)
+    {
+        var source = Require(id);
+        Assign(id, CheckChannels(channelIds), replace: true);
+        return ToView(source, LatestPath(id), SourceBlocklist.Load(_blocks));
+    }
+
     /// <summary>Schaltet eine Quelle an oder aus.</summary>
     public SourceView SetEnabled(long id, bool enabled)
     {
@@ -127,20 +143,23 @@ public sealed class SourceCatalog(
     /// Schlüsselspeicher ab und speichert in der Datenbank nur den Verweis. Der Anzeigename ist Pflicht.
     /// </summary>
     /// <exception cref="BridgeException"><c>VALIDATION</c> (Adresse, Name, Feed nicht lesbar), <c>CONFLICT</c> (gibt es schon).</exception>
-    public async Task<SourceView> AddPrivateFeedAsync(string? url, string? label, CancellationToken cancellationToken = default)
+    public async Task<SourceView> AddPrivateFeedAsync(
+        string? url, string? label, CancellationToken cancellationToken = default, IReadOnlyList<long>? channelIds = null)
     {
         var secrets = RequireSecrets();
         var name = SourceValidator.NormalizeLabel(label)
             ?? throw new BridgeException(BridgeErrorCodes.Validation, "Bitte einen Anzeigenamen eintragen, z. B. den Namen des Newsletters.");
+        var checkedChannels = CheckChannels(channelIds);
         var address = await CheckPrivateUrlAsync(url, exceptId: null, cancellationToken).ConfigureAwait(false);
 
         var reference = PrivateFeed.NewReference();
         var service = PrivateFeed.SecretService(reference);
         secrets.Set(service, address);
-        var source = new Source { Type = SourceType.Feed, Value = reference, Label = name, Enabled = true };
+        var source = new Source { Type = SourceType.Feed, Value = reference, Label = name, Enabled = true, CreatedAt = _time.GetUtcNow() };
         try
         {
             var id = _sources.Add(source);
+            Assign(id, checkedChannels);
             return ToView(source with { Id = id }, null);
         }
         catch
@@ -206,21 +225,22 @@ public sealed class SourceCatalog(
     public AddManyResult AddMany(IEnumerable<SourceCandidate> candidates)
     {
         ArgumentNullException.ThrowIfNull(candidates);
-        var prepared = new List<Source>();
+        var prepared = new List<(Source Source, IReadOnlyList<long> Channels)>();
         foreach (var candidate in candidates)
         {
             try
             {
                 var type = SourceValidator.ParseType(candidate.Type);
                 var value = SourceValidator.NormalizeValue(type, candidate.Value);
-                prepared.Add(new Source
+                prepared.Add((new Source
                 {
                     Type = type,
                     Value = value,
                     Label = SourceValidator.NormalizeLabel(candidate.Label),
                     IsShowcaseSource = candidate.IsShowcaseSource ?? SourceValidator.DefaultShowcase(type, value),
                     Enabled = true,
-                });
+                    CreatedAt = _time.GetUtcNow(),
+                }, CheckChannels(candidate.ChannelIds)));
             }
             catch (BridgeException ex)
             {
@@ -232,16 +252,37 @@ public sealed class SourceCatalog(
         var seen = _sources.List().Select(SourceKey.Of).ToHashSet();
         var blocklist = SourceBlocklist.Load(_blocks);
         var added = 0;
-        foreach (var source in prepared)
+        foreach (var (source, channelIds) in prepared)
         {
             if (!blocklist.IsBlocked(source) && seen.Add(SourceKey.Of(source)))
             {
-                _sources.Add(source);
+                Assign(_sources.Add(source), channelIds);
                 added++;
             }
         }
 
         return new AddManyResult(added, prepared.Count - added);
+    }
+
+    private IReadOnlyList<long> CheckChannels(IReadOnlyList<long>? channelIds)
+    {
+        if (channelIds is null || channelIds.Count == 0)
+        {
+            return [];
+        }
+
+        var known = channels?.List().Select(c => c.Id).ToHashSet() ?? [];
+        return channelIds.All(known.Contains)
+            ? channelIds
+            : throw new BridgeException(BridgeErrorCodes.Validation, "Einen der Kanäle gibt es nicht mehr.");
+    }
+
+    private void Assign(long sourceId, IReadOnlyList<long> channelIds, bool replace = false)
+    {
+        if (replace || channelIds.Count > 0)
+        {
+            sourceChannels?.SetForSource(sourceId, channelIds);
+        }
     }
 
     private void EnsureNotBlocked(Source source, bool unblock)
@@ -298,6 +339,7 @@ public sealed class SourceCatalog(
         LastError = source.LastError,
         FetchPath = DbValue.FromEnum(DefaultFetchPath(source.Type)),
         LastFetchPath = lastPath is { } path ? DbValue.FromEnum(path) : null,
+        ChannelIds = sourceChannels?.ListBySource(source.Id) ?? [],
         Blocked = (blocklist ?? SourceBlocklist.Load(_blocks)).IsBlocked(source),
     };
 }

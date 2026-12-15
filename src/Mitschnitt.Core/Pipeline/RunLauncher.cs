@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Mitschnitt.Core.Channels;
+using Mitschnitt.Core.Scheduling;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Storage.Repositories;
 
@@ -8,7 +10,7 @@ namespace Mitschnitt.Core.Pipeline;
 /// <summary>
 /// Startet Läufe auf Wunsch (Knopf „Folge jetzt erzeugen“, <c>--run-now</c>) im Hintergrund und lehnt ab, solange ein Lauf
 /// aktiv ist (quickstart.md › V6). Das Sammelfenster reicht vom Ende des letzten abgeschlossenen Laufs, höchstens aber
-/// <see cref="AppSettings.FreshnessDays"/> zurück (data-model.md › runs.collect_since). Beim Beenden der App wird der Lauf
+/// das längste Aktualitätsfenster der aktiven Kanäle zurück (data-model.md › runs.collect_since). Beim Beenden der App wird der Lauf
 /// abgebrochen und bleibt zum Fortsetzen aktiv.
 /// </summary>
 public sealed class RunLauncher : IDisposable
@@ -18,6 +20,7 @@ public sealed class RunLauncher : IDisposable
     private readonly SettingsStore _settings;
     private readonly TimeProvider _time;
     private readonly ILogger<RunLauncher> _logger;
+    private readonly ChannelRepository? _channels;
     private readonly CancellationTokenSource _stopping = new();
     private readonly Lock _gate = new();
     private Task _current = Task.CompletedTask;
@@ -28,8 +31,10 @@ public sealed class RunLauncher : IDisposable
         RunRepository runs,
         SettingsStore settings,
         TimeProvider? time = null,
-        ILogger<RunLauncher>? logger = null)
+        ILogger<RunLauncher>? logger = null,
+        ChannelRepository? channels = null)
     {
+        _channels = channels;
         _orchestrator = orchestrator ?? throw new ArgumentNullException(nameof(orchestrator));
         _runs = runs ?? throw new ArgumentNullException(nameof(runs));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -63,7 +68,7 @@ public sealed class RunLauncher : IDisposable
 
     /// <summary>Startet einen Lauf im Hintergrund.</summary>
     /// <returns>false, wenn schon ein Lauf aktiv ist oder die App beendet wird.</returns>
-    public bool TryStart(RunTrigger trigger)
+    public bool TryStart(RunTrigger trigger, RunKind kind = RunKind.Podcast)
     {
         lock (_gate)
         {
@@ -72,7 +77,7 @@ public sealed class RunLauncher : IDisposable
                 return false;
             }
 
-            var request = new RunRequest { Trigger = trigger, CollectSince = CollectSince() };
+            var request = new RunRequest { Kind = kind, Trigger = trigger, CollectSince = CollectSince(kind) };
             _current = Task.Run(() => RunAsync(token => _orchestrator.StartAsync(request, token)));
             return true;
         }
@@ -113,14 +118,12 @@ public sealed class RunLauncher : IDisposable
         }
     }
 
-    /// <summary>Beginn des Sammelfensters für einen Lauf ab jetzt.</summary>
-    public DateTimeOffset CollectSince()
-    {
-        var now = _time.GetUtcNow();
-        var earliest = now.AddDays(-FreshnessDays());
-        var lastEnd = _runs.GetLatestCompleted()?.FinishedAt;
-        return lastEnd is { } end && end > earliest && end <= now ? end : earliest;
-    }
+    /// <summary>
+    /// Beginn des Sammelfensters für einen Lauf ab jetzt. Der Podcast-Lauf zählt ab dem letzten Podcast-Lauf, weil nur er
+    /// über die Websuche sammelt; der Überblicks-Lauf ab dem letzten Lauf jeder Art.
+    /// </summary>
+    public DateTimeOffset CollectSince(RunKind kind = RunKind.Podcast) => ScheduleCalculator.CollectSince(
+        _runs.GetLatestCompleted(kind == RunKind.Podcast ? kind : null)?.FinishedAt, _time.GetUtcNow(), FreshnessDays());
 
     /// <summary>Bricht einen laufenden Lauf ab; er bleibt aktiv und wird beim nächsten Start fortgesetzt.</summary>
     public void Dispose() => _stopping.Cancel();
@@ -131,7 +134,7 @@ public sealed class RunLauncher : IDisposable
     {
         try
         {
-            return Math.Max(1, _settings.Load().FreshnessDays);
+            return Math.Max(1, ChannelScope.MaxFreshnessDays(_channels?.List() ?? [], _settings.Load()));
         }
         catch (InvalidDataException ex)
         {

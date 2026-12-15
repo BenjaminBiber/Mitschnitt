@@ -40,4 +40,7 @@ public sealed class RunCheckpointStore(RunStepRepository steps, TimeProvider? ti
 
     /// <summary>Hält alle laufenden Checkpoints des Laufs an.</summary>
     public int PauseRunning(long runId) => _steps.PauseRunning(runId);
+
+    /// <summary>Schließt alle laufenden Checkpoints des Laufs mit Fehler ab.</summary>
+    public int FailRunning(long runId, string error) => _steps.FailRunning(runId, error, _time.GetUtcNow());
 }

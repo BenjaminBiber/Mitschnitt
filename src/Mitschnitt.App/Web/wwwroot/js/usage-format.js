@@ -2,6 +2,7 @@
 import { formatNumber, formatPercent, formatUsd } from "./format.js";
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const KIND_LABELS = { PODCAST: "Podcast", OVERVIEW: "Überblick" };
 const SERVICE_LABELS = { ELEVENLABS: "ElevenLabs", X_API: "X (API)" };
 
 /** Monat "2026-03" um delta Monate verschoben, z. B. („2026-01“, −1) → „2025-12“. Ungültiges bleibt unverändert. */
@@ -21,6 +22,20 @@ export function monthLabel(month) {
 
 /** Ob nach dem angezeigten noch ein späterer Monat gewählt werden darf (nie nach dem aktuellen). */
 export const hasNextMonth = (month, currentMonth) => MONTH.test(month ?? "") && MONTH.test(currentMonth ?? "") && month < currentMonth;
+
+/** Name einer Laufart; ohne Art Aufrufe außerhalb eines Laufs (Steckbriefe, Vorschläge). */
+export const kindLabel = (kind) => KIND_LABELS[kind] ?? "Außerhalb eines Laufs";
+
+/**
+ * Zeilen „Verbrauch je Laufart“ aus claude.byKind mit Kosten je Lauf (null ohne Lauf oder ohne gemeldete Kosten).
+ * Leer, solange nur eine Art vorkommt: Dann sagen die Kennzahlen darüber schon alles.
+ */
+export function kindRows(byKind) {
+  const rows = (byKind ?? []).map((row) => ({
+    ...row, label: kindLabel(row.kind), costPerRun: row.runs > 0 && typeof row.reportedCostUsd === "number" ? row.reportedCostUsd / row.runs : null,
+  }));
+  return rows.length > 1 || rows.some((row) => row.kind === "OVERVIEW") ? rows : [];
+}
 
 export const serviceLabel = (service) => SERVICE_LABELS[service] ?? service ?? "";
 
@@ -56,7 +71,7 @@ export const warningAffects = (report, event) => Boolean(report && event && repo
 const columnKind = (status) => (status === "FAILED" || status === "BLOCKED" ? "failed" : status === "NOTHING" ? "nothing" : "ok");
 
 /**
- * Säulen für „Kosten je Lauf“: [{ runId, status, startedAt, calls, cost, kind, share }], ältester Lauf zuerst, Aufrufe
+ * Säulen für „Kosten je Lauf“: [{ runId, status, startedAt, calls, cost, kind, runKind, share }], ältester Lauf zuerst, Aufrufe
  * außerhalb eines Laufs am Ende. kind: ok | failed | nothing; share ist der Anteil an der höchsten Säule (0…1).
  * Ohne gemeldete Kosten bleibt die Liste leer.
  */
@@ -64,7 +79,7 @@ export function costColumns(runs) {
   const rows = (runs ?? []).map((run) => ({
     runId: run.runId ?? null, status: run.status ?? null, startedAt: run.startedAt ?? null, calls: run.calls ?? 0,
     cost: typeof run.reportedCostUsd === "number" && Number.isFinite(run.reportedCostUsd) ? run.reportedCostUsd : 0,
-    kind: columnKind(run.status),
+    kind: columnKind(run.status), runKind: run.kind ?? "PODCAST",
   }));
   const max = Math.max(0, ...rows.map((row) => row.cost));
   if (max <= 0) return [];

@@ -58,4 +58,13 @@ public sealed record EpisodeTopicView
 
     /// <summary>Grund des Hörers zu einem Daumen runter oder null.</summary>
     public string? RatingReason { get; init; }
+
+    /// <summary>Themenkanal; null bei älteren Folgen, gelöschtem Kanal oder Tipp ohne Kanal.</summary>
+    public long? ChannelId { get; init; }
+
+    /// <summary>Name des Kanals zum Zeitpunkt der Folge; null bei älteren Folgen und Tipps ohne Kanal.</summary>
+    public string? ChannelName { get; init; }
+
+    /// <summary><c>DEEP</c> (vertieft) oder <c>BRIEF</c> (Kurzmeldung).</summary>
+    public string Depth { get; init; } = "DEEP";
 }

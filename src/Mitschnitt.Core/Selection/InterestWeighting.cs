@@ -14,7 +14,9 @@ public sealed class InterestWeighting(
     RatingRepository ratings,
     EpisodeTopicRepository topics,
     CandidateRepository candidates,
-    InterestRepository interests)
+    InterestRepository interests,
+    ItemRatingRepository? itemRatings = null,
+    ChannelItemRepository? channelItems = null)
 {
     private readonly RatingRepository _ratings = ratings ?? throw new ArgumentNullException(nameof(ratings));
     private readonly EpisodeTopicRepository _topics = topics ?? throw new ArgumentNullException(nameof(topics));
@@ -40,19 +42,49 @@ public sealed class InterestWeighting(
             Revert(ParseDelta(previous.AppliedDelta));
         }
 
+        // Je Meldung zählt eine Bewertung: Die des Folgenthemas löst eine frühere aus dem Überblick ab.
+        if (topic.CandidateId is { } rated)
+        {
+            RemoveItemRating(rated);
+        }
+
         if (value is null)
         {
             _ratings.DeleteByEpisodeTopic(episodeTopicId);
             return true;
         }
 
-        var kept = value == RatingValue.Down && !string.IsNullOrWhiteSpace(reason) ? reason.Trim() : null;
-        var applied = kept is null ? Apply(InterestIdsOf(topic), value.Value) : new Dictionary<long, double>();
+        var kept = KeptReason(value.Value, reason);
+        var applied = kept is null ? Apply(InterestIdsOf(topic), value.Value) : [];
         _ratings.Upsert(new Rating
         {
             EpisodeTopicId = episodeTopicId, Value = value.Value, Reason = kept, AppliedDelta = FormatDelta(applied), RatedAt = ratedAt,
         });
         return true;
+    }
+
+    /// <summary>
+    /// Setzt die Bewertung einer Meldung im Überblick (null entfernt sie). Sie wirkt wie die eines Folgenthemas, aber nur auf
+    /// die Stichworte des Kanals, in dem bewertet wurde.
+    /// </summary>
+    public void RateItem(Candidate candidate, long? channelId, string title, RatingValue? value, DateTimeOffset ratedAt, string? reason = null)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        var store = itemRatings ?? throw new InvalidOperationException("Bewertungen im Überblick sind nicht eingerichtet.");
+        RemoveItemRating(candidate.Id);
+        if (value is null)
+        {
+            return;
+        }
+
+        var kept = KeptReason(value.Value, reason);
+        var inChannel = channelItems?.ListByCandidate(candidate.Id).FirstOrDefault(i => i.ChannelId == channelId);
+        var applied = kept is null ? Apply(inChannel?.InterestIds ?? IdList.Parse(candidate.InterestIds), value.Value) : [];
+        store.Upsert(new ItemRating
+        {
+            CandidateId = candidate.Id, ChannelId = inChannel?.ChannelId, Title = title, Value = value.Value, Reason = kept,
+            AppliedDelta = FormatDelta(applied), RatedAt = ratedAt,
+        });
     }
 
     /// <summary>Liest <c>applied_delta</c> (<c>{"interestId": delta}</c>); unlesbare Werte ergeben eine leere Zuordnung.</summary>
@@ -81,6 +113,18 @@ public sealed class InterestWeighting(
     /// <summary>Schreibt <c>applied_delta</c>, Schlüssel aufsteigend.</summary>
     public static string FormatDelta(IReadOnlyDictionary<long, double> delta) =>
         JsonSerializer.Serialize(delta.OrderBy(d => d.Key).ToDictionary(d => d.Key.ToString(CultureInfo.InvariantCulture), d => d.Value));
+
+    private static string? KeptReason(RatingValue value, string? reason) =>
+        value == RatingValue.Down && !string.IsNullOrWhiteSpace(reason) ? reason.Trim() : null;
+
+    private void RemoveItemRating(long candidateId)
+    {
+        if (itemRatings?.Get(candidateId) is { } previous)
+        {
+            Revert(ParseDelta(previous.AppliedDelta));
+            itemRatings.Delete(candidateId);
+        }
+    }
 
     private Dictionary<long, double> Apply(IEnumerable<long> interestIds, RatingValue value)
     {

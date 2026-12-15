@@ -1,5 +1,5 @@
 {
-  "$comment": "version 1",
+  "$comment": "version 2",
   "type": "object",
   "required": ["items"],
   "properties": {
@@ -7,15 +7,26 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "score", "kind", "interestIds", "reason"],
+        "required": ["id", "kind", "channels"],
         "properties": {
           "id": { "type": "integer" },
-          "score": { "type": "integer", "minimum": 0, "maximum": 100 },
           "kind": { "type": "string", "enum": ["TOOL", "MODEL", "RESEARCH", "ANNOUNCEMENT", "SHOWCASE", "OTHER"] },
-          "interestIds": { "type": "array", "items": { "type": "integer" } },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["channelId", "score", "interestIds"],
+              "properties": {
+                "channelId": { "type": "integer" },
+                "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+                "interestIds": { "type": "array", "items": { "type": "integer" } }
+              },
+              "additionalProperties": false
+            }
+          },
+          "sentence": { "type": "string" },
           "duplicateOfId": { "type": "integer" },
-          "updateOfCoveredId": { "type": "integer" },
-          "reason": { "type": "string" }
+          "updateOfCoveredId": { "type": "integer" }
         },
         "additionalProperties": false
       }

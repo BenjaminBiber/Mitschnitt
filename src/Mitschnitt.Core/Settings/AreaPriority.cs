@@ -2,18 +2,18 @@ using System.Text.Json.Serialization;
 
 namespace Mitschnitt.Core.Settings;
 
-/// <summary>Wichtigkeit eines Themenbereichs (<c>settings.json</c> › <c>areaPriorities</c>); in JSON klein geschrieben.</summary>
+/// <summary>Frühere Wichtigkeit eines Themenbereichs (<c>settings.json</c> › <c>areaPriorities</c>), nur noch für die Übernahme in die Kanäle.</summary>
 public enum AreaPriority
 {
-    /// <summary>Weniger wichtig: kein fester Platz, Rangfolge mal 0,7.</summary>
+    /// <summary>Weniger wichtig.</summary>
     [JsonStringEnumMemberName("low")]
     Low,
 
-    /// <summary>Normal: ein fester Platz, Rangfolge unverändert.</summary>
+    /// <summary>Normal.</summary>
     [JsonStringEnumMemberName("normal")]
     Normal,
 
-    /// <summary>Wichtig: zwei feste Plätze, Rangfolge mal 1,4, im Hörerprofil als Schwerpunkt.</summary>
+    /// <summary>Wichtig.</summary>
     [JsonStringEnumMemberName("high")]
     High,
 }

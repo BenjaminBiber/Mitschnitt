@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Mitschnitt.Core.Channels;
+using Mitschnitt.Core.Overview;
 using Mitschnitt.Core.Selection;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Speech;
@@ -8,14 +10,15 @@ namespace Mitschnitt.Core.Pipeline.Steps;
 
 /// <summary>
 /// Schritt 6 <c>SELECT</c> (contracts/pipeline-schritte.md): wählt aus den <c>SCORED</c>-Kandidaten aus <c>MERGE</c> die
-/// Themen nach research.md › R14 mit dem Zeichenbudget aus <see cref="CharacterBudget"/>, legt die Folge an
-/// (<c>FULL</c>, <c>SHORT</c> bei höchstens zwei Themen, <c>NOTHING</c> ohne Thema) samt Themenbeiträgen und setzt die
-/// Kandidaten auf <c>SELECTED</c>. Ergebnis <c>{episodeId, kind, chars, topics[]}</c>; gibt es zum Lauf schon eine Folge
-/// (Fortsetzung nach Abbruch), wird sie wiederverwendet.
+/// Meldungen in Blöcken je Kanal (<see cref="EpisodePlanner"/>) mit dem Zeichenbudget aus <see cref="CharacterBudget"/>, legt
+/// die Folge an (<c>FULL</c>, <c>SHORT</c> bei höchstens zwei vertieften Meldungen, <c>NOTHING</c> ohne Meldung) samt
+/// Themenbeiträgen und setzt die Kandidaten auf <c>SELECTED</c>. Ergebnis
+/// <c>{episodeId, kind, chars, topics[], briefs[], missing[]}</c>; gibt es zum Lauf schon eine Folge (Fortsetzung nach
+/// Abbruch), wird sie wiederverwendet.
 /// </summary>
 public sealed class SelectStep : IRunStep
 {
-    /// <summary>Höchstzahl der Themen einer Kurzfolge.</summary>
+    /// <summary>Höchstzahl der vertieften Meldungen einer Kurzfolge.</summary>
     public const int ShortMaxTopics = 2;
 
     /// <summary>Titel des Flaute-Eintrags.</summary>
@@ -24,12 +27,16 @@ public sealed class SelectStep : IRunStep
     /// <summary><c>item_key</c> des Zeichenbudgets.</summary>
     public const string BudgetItem = "budget";
 
+    /// <summary>Höchstzahl der Quellenlinks einer Kurzmeldung.</summary>
+    public const int MaxBriefSources = 3;
+
     private const string EmptyScript = """{"dialogue":[]}""";
 
     private readonly SettingsStore _settings;
     private readonly CandidateRepository _candidates;
     private readonly FindingRepository _findings;
-    private readonly InterestRepository _interests;
+    private readonly ChannelRanking _ranking;
+    private readonly ChannelScopeFactory _scopes;
     private readonly EpisodeRepository _episodes;
     private readonly EpisodeTopicRepository _episodeTopics;
     private readonly CharacterBudget _budget;
@@ -40,7 +47,8 @@ public sealed class SelectStep : IRunStep
         SettingsStore settings,
         CandidateRepository candidates,
         FindingRepository findings,
-        InterestRepository interests,
+        ChannelRanking ranking,
+        ChannelScopeFactory scopes,
         EpisodeRepository episodes,
         EpisodeTopicRepository episodeTopics,
         CharacterBudget budget,
@@ -49,7 +57,8 @@ public sealed class SelectStep : IRunStep
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _candidates = candidates ?? throw new ArgumentNullException(nameof(candidates));
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
-        _interests = interests ?? throw new ArgumentNullException(nameof(interests));
+        _ranking = ranking ?? throw new ArgumentNullException(nameof(ranking));
+        _scopes = scopes ?? throw new ArgumentNullException(nameof(scopes));
         _episodes = episodes ?? throw new ArgumentNullException(nameof(episodes));
         _episodeTopics = episodeTopics ?? throw new ArgumentNullException(nameof(episodeTopics));
         _budget = budget ?? throw new ArgumentNullException(nameof(budget));
@@ -59,13 +68,9 @@ public sealed class SelectStep : IRunStep
     /// <inheritdoc />
     public string Name => PipelineSteps.Select;
 
-    /// <summary>Art der Folge nach Zahl der Themen.</summary>
-    public static EpisodeKind KindFor(int topics) => topics switch
-    {
-        0 => EpisodeKind.Nothing,
-        <= ShortMaxTopics => EpisodeKind.Short,
-        _ => EpisodeKind.Full,
-    };
+    /// <summary>Art der Folge nach Zahl der vertieften Meldungen und Kurzmeldungen.</summary>
+    public static EpisodeKind KindFor(int deep, int briefs) =>
+        deep + briefs == 0 ? EpisodeKind.Nothing : deep <= ShortMaxTopics ? EpisodeKind.Short : EpisodeKind.Full;
 
     /// <inheritdoc />
     public async Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)
@@ -93,38 +98,35 @@ public sealed class SelectStep : IRunStep
                 _candidates.SetStatus(topic.CandidateId!.Value, CandidateStatus.Selected);
             }
 
-            return Result(existing, budget, topics.Select(t => t.CandidateId).OfType<long>().ToList());
+            return Result(existing, budget, topics.Where(t => t.CandidateId is not null).Select(t => (t.CandidateId!.Value, t.Depth)));
         }
 
-        var interests = _interests.List();
-        var selectedWeights = interests.Where(i => i.Selected).ToDictionary(i => i.Id, i => i.Weight);
-        var deselected = interests.Where(i => !i.Selected).Select(i => i.Id).ToHashSet();
-        var selectedAreas = interests.Where(i => i.Selected && !string.IsNullOrEmpty(i.Area)).ToDictionary(i => i.Id, i => i.Area!);
-
+        var scope = _scopes.Create();
+        var channels = scope.Active.ToDictionary(c => c.Id);
         var scored = MergedCandidates(context.GetOutput(PipelineSteps.Merge))
             .Select(_candidates.Get).OfType<Candidate>().Where(c => c.Status == CandidateStatus.Scored).ToDictionary(c => c.Id);
-        var firstFindings = scored.Values.ToDictionary(c => c.Id, c => _findings.ListByCandidate(c.Id).OrderBy(f => f.FirstSeenAt).FirstOrDefault());
-        var selectable = scored.Values.Select(c =>
-        {
-            var interestIds = ParseIds(c.InterestIds).ToList();
-            var assignment = InterestWeights.InterestOf(interestIds, selectedWeights, deselected);
-            var areas = interestIds.Where(selectedAreas.ContainsKey).Select(id => selectedAreas[id]).Distinct(StringComparer.Ordinal).ToList();
-            return new SelectableCandidate
+
+        // Eine Meldung in mehreren Kanälen gehört in der Folge dem, in dem sie am stärksten ist.
+        var ranked = scope.Active.SelectMany(c => _ranking.For(c, scope)).Where(r => scored.ContainsKey(r.Candidate.Id))
+            .GroupBy(r => r.Candidate.Id).ToDictionary(g => g.Key, g => g.MaxBy(Strength)!);
+        var findings = scored.Keys.ToDictionary(id => id, id => ranked.TryGetValue(id, out var r)
+            ? r.Findings
+            : [.. _findings.ListByCandidate(id).OrderBy(f => f.FirstSeenAt)]);
+        var plan = EpisodePlanner.Plan(
+            scored.Values.Where(c => ranked.ContainsKey(c.Id) || c.Origin == CandidateOrigin.Tip).Select(c => new PlannableItem
             {
                 Id = c.Id,
-                Origin = c.Origin,
-                Score = c.Score ?? 0,
-                Weight = assignment.Weight * AreaPriorities.FactorOf(areas, settings.AreaPriorities),
-                MainTopicId = assignment.MainTopicId,
-                FirstSeenAt = firstFindings[c.Id]?.FirstSeenAt ?? DateTimeOffset.MaxValue,
-                Kind = c.Kind,
-                Areas = areas,
-            };
-        });
-        var picked = Ranker.Select(selectable, settings.MaxTopics, settings.MinScore, budget, settings.ShowcaseSlots,
-            area => AreaPriorities.Slots(AreaPriorities.Of(settings.AreaPriorities, area)));
+                ChannelId = ranked.GetValueOrDefault(c.Id)?.Channel.Id,
+                Strength = ranked.TryGetValue(c.Id, out var r) ? Strength(r) : 0,
+                IsTip = c.Origin == CandidateOrigin.Tip,
+                IsShowcase = c.Kind == CandidateKind.Showcase,
+                HasSentence = !string.IsNullOrWhiteSpace(c.Sentence),
+                FirstSeenAt = findings[c.Id].Select(f => f.FirstSeenAt).DefaultIfEmpty(DateTimeOffset.MaxValue).Min(),
+            }),
+            scope.Active, settings.MaxTopics, budget, settings.ShowcaseSlots, c => c.MaxBriefs ?? settings.MaxBriefs);
 
-        var kind = KindFor(picked.Count);
+        var deep = plan.Items.Count(i => i.Depth == TopicDepth.Deep);
+        var kind = KindFor(deep, plan.Items.Count - deep);
         var episode = new Episode
         {
             RunId = context.RunId,
@@ -133,39 +135,59 @@ public sealed class SelectStep : IRunStep
             Hook = "",
             Script = EmptyScript,
             CreatedAt = _time.GetUtcNow(),
+            MissingChannels = [.. plan.MissingChannels.Select(id => channels[id].Name)],
         };
         episode = episode with { Id = _episodes.Add(episode) };
 
-        foreach (var topic in picked)
+        foreach (var item in plan.Items)
         {
-            var candidate = scored[topic.Id];
+            var candidate = scored[item.Id];
             var updateOfEpisode = candidate.UpdateOfCandidateId is { } of
                 ? _episodeTopics.ListByCandidate(of).Select(t => (long?)t.EpisodeId).FirstOrDefault()
                 : null;
+            var first = findings[item.Id].Count > 0 ? findings[item.Id][0] : null;
+            var brief = item.Depth == TopicDepth.Brief;
             _episodeTopics.Add(new EpisodeTopic
             {
                 EpisodeId = episode.Id,
                 CandidateId = candidate.Id,
-                Position = topic.Position,
-                IsMain = topic.IsMain,
+                Position = item.Position,
+                IsMain = item.IsMain,
                 IsShowcase = candidate.Kind == CandidateKind.Showcase,
                 IsUpdate = candidate.UpdateOfCandidateId is not null,
                 UpdateOfEpisodeId = updateOfEpisode,
                 IsTip = candidate.Origin == CandidateOrigin.Tip,
-                Title = firstFindings[candidate.Id]?.Title ?? "",
-                Summary = "",
+                Title = first?.Title ?? "",
+                Summary = brief ? candidate.Sentence! : "",
                 Facts = "[]",
-                ImageUrl = firstFindings[candidate.Id]?.ImageUrl,
+                SourceUrls = brief
+                    ? JsonSerializer.Serialize(findings[item.Id].Select(f => f.Url).Distinct(StringComparer.Ordinal).Take(MaxBriefSources))
+                    : "[]",
+                ImageUrl = first?.ImageUrl,
+                ChannelId = item.ChannelId,
+                ChannelName = item.ChannelId is { } channel ? channels[channel].Name : null,
+                Depth = item.Depth,
             });
             _candidates.SetStatus(candidate.Id, CandidateStatus.Selected);
         }
 
-        return Result(episode, budget, picked.Select(t => t.Id).ToList());
+        return Result(episode, budget, plan.Items.Select(i => (i.Id, i.Depth)));
     }
 
-    private static StepResult Result(Episode episode, int chars, IReadOnlyList<long> topics)
+    private static double Strength(RankedItem item) => item.Rank * ChannelPriorities.Factor(item.Channel.Priority);
+
+    private static StepResult Result(Episode episode, int chars, IEnumerable<(long Id, TopicDepth Depth)> items)
     {
-        var output = JsonSerializer.Serialize(new { episodeId = episode.Id, kind = episode.Kind.ToString().ToUpperInvariant(), chars, topics });
+        var byDepth = items.ToLookup(i => i.Depth, i => i.Id);
+        var output = JsonSerializer.Serialize(new
+        {
+            episodeId = episode.Id,
+            kind = episode.Kind.ToString().ToUpperInvariant(),
+            chars,
+            topics = byDepth[TopicDepth.Deep],
+            briefs = byDepth[TopicDepth.Brief],
+            missing = episode.MissingChannels,
+        });
         return episode.Kind == EpisodeKind.Nothing ? StepResult.Nothing(output) : StepResult.Done(output);
     }
 
@@ -173,14 +195,6 @@ public sealed class SelectStep : IRunStep
     {
         using var document = JsonDocument.Parse(output ?? "{}");
         return document.RootElement.TryGetProperty("chars", out var chars) && chars.TryGetInt32(out var value) ? value : 0;
-    }
-
-    private static IEnumerable<long> ParseIds(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        return document.RootElement.ValueKind == JsonValueKind.Array
-            ? document.RootElement.EnumerateArray().Where(e => e.TryGetInt64(out _)).Select(e => e.GetInt64()).ToList()
-            : [];
     }
 
     private static List<long> MergedCandidates(string? output)

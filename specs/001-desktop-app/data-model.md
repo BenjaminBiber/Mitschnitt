@@ -7,6 +7,9 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 
 ## Tabellen
 
+Themenkanäle (`channels`, `source_channels`, `channel_items`, `item_ratings`) und die Spalten aus Migration `0007` beschreibt
+[002/data-model.md](../002-themenkanaele/data-model.md).
+
 ### `sources` – Quelle
 | Feld | Typ | Regeln |
 |---|---|---|
@@ -18,6 +21,7 @@ Speicherorte siehe [plan.md › Technical Context](plan.md). SQLite-Tabellen in 
 | enabled | bool | |
 | cursor | text? | JSON je Typ (z. B. `{"since":…,"seen":[…]}`, `{"userId":…,"sinceId":…}`) |
 | last_fetched_at, last_error | text? | |
+| created_at, last_success_at | text? | angelegt, letzter erfolgreicher Abruf (Migration `0007`); Grundlage der Abdeckung |
 - Eindeutig: (`type`, `value`); beim Anlegen und Übernehmen gilt zusätzlich der bereinigte Wert ohne Groß-/Kleinschreibung
   als Dublette (`SourceKey`).
 - Keine Startquellen: Quellen entstehen nur aus Nutzeraktionen (Hinzufügen, übernommene Vorschläge aus dem Themenkatalog,
@@ -31,7 +35,7 @@ Eingebettete Datei `src/Mitschnitt.Core/Interests/source-catalog.json` (`{versio
 `SourceCatalogData` (research.md › R16).
 | Feld | Typ | Regeln |
 |---|---|---|
-| area | text | Schlüssel aus `TopicAreas` (`ki`, `tech`, `agrar`) |
+| area | text | Schlüssel der Vorlage aus `TopicAreas` (`ki`, `tech`, `agrar`), bei Kanälen `template_key` |
 | tiles | text[] | Kacheln des Bereichs; leer = allgemeine Quelle des Bereichs |
 | type, value | text | wie `sources.type`/`value`; `value` steht bereinigt (`SourceValidator.NormalizeValue` ändert ihn nicht) |
 | label | text | Anzeigename |
@@ -66,8 +70,10 @@ Eingebettete Datei `src/Mitschnitt.Core/Interests/source-catalog.json` (`{versio
 | run_id | int | Lauf, in dem er entstand |
 | kind | text | `TOOL`, `MODEL`, `RESEARCH`, `ANNOUNCEMENT`, `SHOWCASE`, `OTHER` |
 | origin | text | `AUTO`, `TIP` |
-| score | int? | 0–100 aus Vorsortieren |
-| interest_ids | text | JSON-Liste |
+| score | int? | höchste Punktzahl über alle Kanäle; je Kanal in `channel_items` |
+| interest_ids | text | JSON-Liste über alle Kanäle |
+| sentence | text? | belegter Satz für Überblick und Kurzmeldung |
+| scored_at, scored_run_id, scored_channel_ids, duplicate_of_candidate_id | | wann, von welchem Lauf und für welche Kanäle eingeordnet; Dublette von |
 | update_of_candidate_id | int? | |
 | status | text | `NEW` → `SCORED` / `REJECTED` → `SELECTED` / `DROPPED` → `COVERED` |
 | reject_reason | text? | |
@@ -82,11 +88,11 @@ Eingebettete Datei `src/Mitschnitt.Core/Interests/source-catalog.json` (`{versio
 ### `interests` – Interessenthema
 | Feld | Typ | Regeln |
 |---|---|---|
-| id, name, description? | | Name eindeutig |
+| id, name, description? | | Name je Kanal eindeutig |
+| channel_id | int | Themenkanal |
 | predefined | bool | Seed-Kacheln |
 | selected | bool | Ersteinrichtung: mind. 3 |
 | weight | real | 0,2–2,0, Start 1,0 |
-| area | text? | Themenbereich: `ki`, `tech`, `agrar` (Katalog `TopicAreas`) oder null; bestimmt das Hörerprofil der Prompts |
 
 ### `ratings` – Bewertung
 | Feld | Typ | Regeln |
@@ -113,6 +119,7 @@ Eingebettete Datei `src/Mitschnitt.Core/Interests/source-catalog.json` (`{versio
 | Feld | Typ | Regeln |
 |---|---|---|
 | id | int | |
+| kind | text | `PODCAST` (Vorgabe), `OVERVIEW` |
 | trigger | text | `SCHEDULED`, `CATCH_UP`, `MANUAL` |
 | scheduled_for | text? | Termin, zu dem er gehört |
 | collect_since | text | Ende des vorigen Laufs bzw. Aktualitätsfenster |
@@ -149,7 +156,7 @@ Das Limit wird beim Vormerken durchgesetzt (`Core/Usage/UsageLedger`).
 | Feld | Typ | Regeln |
 |---|---|---|
 | id, run_id | int | eine Folge je Lauf |
-| kind | text | `FULL`, `SHORT` (≤ 2 Themen), `NOTHING` (Flaute, keine Audio) |
+| kind | text | `FULL`, `SHORT` (≤ 2 vertiefte Meldungen), `NOTHING` (Flaute, keine Audio) |
 | title, hook | text | |
 | script | text | JSON `{dialogue:[{speaker:"A"|"B", text}], closing:[{text}]?}` |
 | audio_file | text? | relativer Pfad unter `media/` |
@@ -166,7 +173,9 @@ mind. 1, sonst Thema verworfen), `background` (JSON `[{question, answer, sourceU
 Hintergrund aus allgemeinen Quellen, getrennt von `facts` und `source_urls`; Migration `0005`; ältere Beiträge `[]`; gesperrte Domains werden aussortiert),
 `open_questions` (JSON, nur was weder Quellen noch Hintergrund klären), `links` (JSON `[{type, url, label}]`, ≤ 4,
 Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON, alle Fundstellen),
-`image_url?`, `suggestion?` (JSON `{projectId, projectName, area, idea, benefit}`).
+`image_url?`, `suggestion?` (JSON `{projectId, projectName, area, idea, benefit}`), `channel_id?`, `channel_name?`,
+`depth` (`DEEP`, `BRIEF`). Eine Kurzmeldung (`BRIEF`) trägt in `summary` den belegten Satz und in `source_urls` bis zu drei
+Fundstellen; Analyse und Einsatzvorschlag bleiben leer.
 
 ### `pronunciations` – Aussprache
 `term` (eindeutig, Groß-/Kleinschreibung beachtet), `spoken`, `enabled`.
@@ -178,7 +187,7 @@ Typen `REPO`, `DEMO`, `DOCS`, `ARTICLE`, `VIDEO`, `OTHER`), `source_urls` (JSON,
 | kind | text | `DOMAIN`, `X_ACCOUNT`, `SUBREDDIT`, `GITHUB_OWNER` |
 | value | text | normalisiert (`SourceBlockNormalizer`): Domain ohne Schema, Port, Pfad, `www.` und Schlusspunkt, kleingeschrieben, IDN als Punycode, mindestens ein Punkt; Konten ohne `@`/`r/`, kleingeschrieben; Adressen wie `https://x.com/<h>` werden angenommen |
 | created_at | text | |
-- Eindeutig: (`kind`, `value`). Gilt global für alle Themenbereiche.
+- Eindeutig: (`kind`, `value`). Gilt global für alle Themenkanäle.
 - Abgleich (`SourceBlocklist`): Eine Domain trifft sich und alle Unterdomains (`beispiel.de` trifft `news.beispiel.de`,
   nicht `xbeispiel.de`); Konten werden auch aus Adressen gelesen (`reddit.com/r/<s>`, `x.com|twitter.com/<h>`,
   `github.com/<o>`). Eine Quelle ist gesperrt über ihr Konto (Reddit, X-Account), die Domain ihrer Adresse (Feed,
@@ -197,9 +206,8 @@ Lauf:     RUNNING ──► SUCCEEDED | PARTIAL | NOTHING | FAILED
 
 Kandidat: NEW ─prefilter─► SCORED ─select─► SELECTED ─analyze ok─► COVERED (nach Abschluss)
            │                 │                 └─analyze usable:false─► DROPPED
-           └─► REJECTED      └─► (nicht gewählt, bleibt SCORED; ab minScore und mit Fundstück im Aktualitätsfenster
-                                  holt MERGE ihn im nächsten Lauf als NEW nach, höchstens 60 je Lauf, sonst verfällt
-                                  er mit den Fundstücken)
+           └─► REJECTED      └─► (nicht gewählt, bleibt SCORED; mit Fundstück im Aktualitätsfenster nimmt MERGE ihn im
+                                  nächsten Podcast-Lauf ohne neue Bewertung mit, sonst verfällt er mit den Fundstücken)
 
 Tipp:     OPEN ─► TAKEN | REJECTED (auch sofort in MERGE, wenn die Adresse gesperrt ist)
 Projekt-Steckbrief: PENDING ─► READY ⇄ STALE | FAILED
@@ -211,9 +219,10 @@ aus, Schritt endgültig fehlgeschlagen).
 
 ## Einstellungen (`settings.json`, Schema-Version 1)
 
-`enabled` (Hauptschalter), `autostart`, `materialMode false` (Material-Ansicht der 3D-Kassette), `schedule {days[], time "06:00", leadMinutes 60}`,
-`freshnessDays 7`, `maxTopics 6`, `showcaseSlots 2`, `areaPriorities {}` (je Bereichsschlüssel `low`|`high`, fehlend =
-normal; setzt nur die Themen-Ansicht über `interests.setAreaPriority`, `settings.save` lässt es stehen), `minScore 60`,
+`enabled` (Hauptschalter), `autostart`, `cassette3d true` (Kassettenansicht 3D oder 2D), `materialMode false` (Material-Ansicht der 3D-Kassette), `schedule {days[], time "06:00", leadMinutes 60}`,
+`freshnessDays 7`, `maxTopics 6`, `showcaseSlots 2`, `maxBriefs 3`, `overview {enabled true, time "05:00", days[] alle,
+maxItems 10, maxClassificationsPerDay 300}`, `areaPriorities {}` (Altbestand; wird einmalig nach `channels.priority`
+übernommen und danach nicht mehr ausgewertet), `minScore 60`,
 `maxDialogueSeconds 360`,
 `maxClosingSeconds 60`, `maxEpisodeChars 6200`, `models {prefilter "haiku", webSearch "sonnet",
 analyze "sonnet", suggest "sonnet", brief "sonnet", script "opus"}` (Auswahl selbst ist regelbasiert,

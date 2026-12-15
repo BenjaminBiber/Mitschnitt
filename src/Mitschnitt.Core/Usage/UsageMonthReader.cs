@@ -61,6 +61,7 @@ public sealed class UsageMonthReader(UsageLedger ledger, RunRepository runs, Lim
             WebSearches = calls.Sum(c => c.WebSearches),
             ReportedCostUsd = Cost(calls),
             DurationMs = calls.Sum(c => c.DurationMs),
+            ByKind = [.. byRun.GroupBy(r => r.Kind).OrderBy(g => g.Key is null).ThenByDescending(g => g.Key, StringComparer.Ordinal).Select(KindView)],
             Runs = byRun,
         };
     }
@@ -68,6 +69,7 @@ public sealed class UsageMonthReader(UsageLedger ledger, RunRepository runs, Lim
     private static ClaudeRunUsage RunView(long? runId, Run? run, List<ClaudeCallRecord> calls) => new()
     {
         RunId = runId,
+        Kind = run is null ? null : DbValue.FromEnum(run.Kind),
         Status = run is null ? null : DbValue.FromEnum(run.Status),
         StartedAt = run?.StartedAt,
         Calls = calls.Count,
@@ -77,6 +79,18 @@ public sealed class UsageMonthReader(UsageLedger ledger, RunRepository runs, Lim
         ReportedCostUsd = Cost(calls),
         DurationMs = calls.Sum(c => c.DurationMs),
         Steps = RunStepUsage.Summarize(calls),
+    };
+
+    private static ClaudeKindUsage KindView(IGrouping<string?, ClaudeRunUsage> runs) => new()
+    {
+        Kind = runs.Key,
+        Runs = runs.Count(r => r.RunId is not null && r.Kind is not null),
+        Calls = runs.Sum(r => r.Calls),
+        InputTokens = runs.Sum(r => r.InputTokens),
+        OutputTokens = runs.Sum(r => r.OutputTokens),
+        WebSearches = runs.Sum(r => r.WebSearches),
+        ReportedCostUsd = runs.Any(r => r.ReportedCostUsd is not null) ? runs.Sum(r => r.ReportedCostUsd ?? 0) : null,
+        DurationMs = runs.Sum(r => r.DurationMs),
     };
 
     private static double? Cost(IReadOnlyCollection<ClaudeCallRecord> calls) =>

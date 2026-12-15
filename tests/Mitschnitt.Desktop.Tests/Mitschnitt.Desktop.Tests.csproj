@@ -21,4 +21,11 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mitschnitt.Desktop\Mitschnitt.Desktop.csproj" />
   </ItemGroup>
+
+  <!-- Wie in Mitschnitt.Desktop: WPF- und WinForms-Teile des WebView2-Pakets weglassen, sonst Versionskonflikt (MSB3277). -->
+  <Target Name="MitschnittDropWebView2UiAssemblies" BeforeTargets="ResolveAssemblyReferences" Condition="'$(MitschnittWindows)' == 'true'">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 </Project>

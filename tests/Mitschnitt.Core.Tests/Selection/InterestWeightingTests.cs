@@ -21,8 +21,9 @@ public sealed class InterestWeightingTests : TempDatabase
         var candidates = new CandidateRepository(Database);
         _weighting = new InterestWeighting(_ratings, topics, candidates, _interests);
 
-        _a = _interests.Add(new Interest { Name = "A", Selected = true });
-        _b = _interests.Add(new Interest { Name = "B", Selected = false, Weight = 1.95 });
+        var channel = Database.AddChannel();
+        _a = _interests.Add(new Interest { ChannelId = channel, Name = "A", Selected = true });
+        _b = _interests.Add(new Interest { ChannelId = channel, Name = "B", Selected = false, Weight = 1.95 });
         var runId = new RunRepository(Database).Add(new Run { Trigger = RunTrigger.Manual, CollectSince = T0, StartedAt = T0 });
         var candidateId = candidates.Add(new Candidate
         {

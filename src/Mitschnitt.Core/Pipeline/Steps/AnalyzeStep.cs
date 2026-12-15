@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Claude;
-using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Prompts;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Sources;
@@ -53,13 +53,13 @@ public sealed class AnalyzeStep : IRunStep
     private readonly PromptLibrary _prompts;
     private readonly IPreviewImageResolver _images;
     private readonly string _workingDirectory;
-    private readonly InterestRepository? _interests;
+    private readonly ChannelProfile? _profiles;
     private readonly TimeSpan _timeout;
     private readonly SourceBlockRepository? _blocks;
 
     /// <summary>
     /// Erstellt den Schritt; <paramref name="workingDirectory"/> ist der leere Arbeitsordner der Aufrufe. Aus
-    /// <paramref name="interests"/> entsteht das Hörerprofil des Prompts.
+    /// <paramref name="profiles"/> entsteht das Hörerprofil des Prompts.
     /// </summary>
     public AnalyzeStep(
         SettingsStore settings,
@@ -72,11 +72,11 @@ public sealed class AnalyzeStep : IRunStep
         IPreviewImageResolver images,
         string workingDirectory,
         TimeSpan? timeout = null,
-        InterestRepository? interests = null,
+        ChannelProfile? profiles = null,
         SourceBlockRepository? blocks = null)
     {
         _blocks = blocks;
-        _interests = interests;
+        _profiles = profiles;
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _candidates = candidates ?? throw new ArgumentNullException(nameof(candidates));
@@ -118,7 +118,7 @@ public sealed class AnalyzeStep : IRunStep
         }
 
         // Verworfene Themen sind schon aus der Folge entfernt; ihre Checkpoints zählen trotzdem mit.
-        var topics = _episodeTopics.ListByEpisode(episodeId.Value).Where(t => t.CandidateId is not null).ToList();
+        var topics = _episodeTopics.ListByEpisode(episodeId.Value).Where(t => t.CandidateId is not null && t.Depth == TopicDepth.Deep).ToList();
         Directory.CreateDirectory(_workingDirectory);
         var model = _settings.Load().Models.Analyze;
 
@@ -146,9 +146,11 @@ public sealed class AnalyzeStep : IRunStep
             return StepResult.Failed(failed.Message!);
         }
 
-        var analyzed = _episodeTopics.ListByEpisode(episodeId.Value).Count;
+        // Kurzmeldungen brauchen keine Analyse und tragen die Folge notfalls allein.
+        var remaining = _episodeTopics.ListByEpisode(episodeId.Value);
+        var analyzed = remaining.Count(t => t.Depth == TopicDepth.Deep);
         var output = JsonSerializer.Serialize(new { analyzed, dropped = topics.Count - analyzed });
-        return analyzed == 0 ? StepResult.Nothing(output) : StepResult.Done(output);
+        return remaining.Count == 0 ? StepResult.Nothing(output) : StepResult.Done(output);
     }
 
     private async Task<StepResult> AnalyzeTopicAsync(RunStepContext context, EpisodeTopic topic, string model, CancellationToken cancellationToken)
@@ -160,7 +162,7 @@ public sealed class AnalyzeStep : IRunStep
         var isTip = candidate.Origin == CandidateOrigin.Tip;
         var values = new Dictionary<string, string>
         {
-            ["profile"] = _interests is null ? TopicAreas.EmptyProfile : TopicAreas.Profile(_interests.List()),
+            ["profile"] = _profiles?.ForChannel(topic.ChannelId) ?? ChannelProfile.Empty,
             ["title"] = QuoteBlock.Escape(topic.Title),
             ["tip"] = isTip ? " (Tipp des Hörers)" : "",
             ["sources"] = SourceBlocks(findings),

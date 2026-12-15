@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
 
@@ -12,6 +13,9 @@ public static class SourceItems
 {
     /// <summary><c>item_key</c> einer Quelle.</summary>
     public static string Key(Source source) => $"source:{source.Id}";
+
+    /// <summary><c>item_key</c> des Suchauftrags eines Themenkanals.</summary>
+    public static string Key(Channel channel) => $"channel:{channel.Id}";
 
     /// <summary>Kennung der Quelle aus einem <c>item_key</c> <c>source:&lt;id&gt;</c>; null bei anderen Elementen.</summary>
     public static long? ParseKey(string? itemKey) =>
@@ -34,14 +38,14 @@ public static class SourceItems
 
     /// <summary>
     /// Lässt gesperrte Quellen weg (Sperrliste, spec.md › FR-059); je übersprungene Quelle ein Hinweis, wenn
-    /// <paramref name="context"/> gesetzt ist.
+    /// <paramref name="context"/> gesetzt ist. Mit <paramref name="scope"/> fallen auch Quellen ohne aktiven Kanal weg.
     /// </summary>
-    public static List<Source> WithoutBlocked(IEnumerable<Source> targets, SourceBlocklist blocklist, RunStepContext? context)
+    public static List<Source> WithoutBlocked(IEnumerable<Source> targets, SourceBlocklist blocklist, RunStepContext? context, ChannelScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(blocklist);
         var kept = new List<Source>();
-        foreach (var source in targets)
+        foreach (var source in targets.Where(s => scope is null || scope.ServesAny(s.Id)))
         {
             if (blocklist.Match(source) is { } block)
             {

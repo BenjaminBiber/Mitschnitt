@@ -9,6 +9,8 @@ public sealed class DummyStep(string name, Func<RunStepContext, CancellationToke
 
     public string Name => name;
 
+    public bool AppliesTo(Core.Storage.Repositories.RunKind kind) => true;
+
     public int Executions => Volatile.Read(ref _executions);
 
     public Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)

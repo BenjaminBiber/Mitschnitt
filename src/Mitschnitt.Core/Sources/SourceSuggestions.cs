@@ -5,66 +5,69 @@ namespace Mitschnitt.Core.Sources;
 
 /// <summary>
 /// Quellenvorschläge aus dem Themenkatalog (<see cref="SourceCatalogData"/>) für die gewählten Themen: Einträge der gewählten
-/// Kacheln und die allgemeinen Einträge jedes Bereichs, in dem mindestens ein Thema gewählt ist (auch ein eigenes mit
-/// Bereich). Dieselbe Quelle aus zwei Bereichen erscheint einmal. Kachel-Treffer stehen vor allgemeinen Quellen, freie vor
-/// kostenpflichtigen. Jeder Vorschlag trägt <see cref="SourceSuggestion.Exists"/>; der Filter (Sperrliste) wirkt vorher.
+/// Kacheln und die allgemeinen Einträge jeder Vorlage, deren Kanal mindestens ein gewähltes Thema hat (auch ein eigenes).
+/// Kanäle ohne Vorlage haben keine Vorschläge aus dem Katalog. Pausierte Kanäle zählen in der Gesamtliste nur, solange
+/// keiner aktiv ist (Ersteinrichtung). Dieselbe Quelle aus zwei Kanälen erscheint einmal und nennt
+/// beide. Kachel-Treffer stehen vor allgemeinen Quellen, freie vor kostenpflichtigen. Jeder Vorschlag trägt <see cref="SourceSuggestion.Exists"/>; der Filter (Sperrliste) wirkt vorher.
 /// </summary>
 public sealed class SourceSuggestions(
     SourceRepository sources,
     InterestRepository interests,
+    ChannelRepository channels,
     ISourceSuggestionFilter? filter = null,
     SourceCatalogData? catalog = null)
 {
     private readonly SourceRepository _sources = sources ?? throw new ArgumentNullException(nameof(sources));
     private readonly InterestRepository _interests = interests ?? throw new ArgumentNullException(nameof(interests));
+    private readonly ChannelRepository _channels = channels ?? throw new ArgumentNullException(nameof(channels));
     private readonly ISourceSuggestionFilter _filter = filter ?? AllowAllSourceSuggestions.Instance;
     private readonly SourceCatalogData _catalog = catalog ?? SourceCatalogData.Default;
 
-    /// <summary>Vorschläge für die gewählten Themen, auf Wunsch nur für einen Bereich.</summary>
-    public IReadOnlyList<SourceSuggestion> List(string? areaKey = null) =>
-        Select(_catalog, _interests.ListSelected(), _sources.List(), _filter, areaKey);
+    /// <summary>Vorschläge für die gewählten Themen, auf Wunsch nur für einen Kanal.</summary>
+    public IReadOnlyList<SourceSuggestion> List(long? channelId = null) =>
+        Select(_catalog, _channels.List(), _interests.ListSelected(), _sources.List(), _filter, channelId);
 
-    /// <summary>Wie viele Vorschläge ein Bereich für die gewählten Themen hat und wie viele davon noch fehlen.</summary>
-    public (int Total, int Missing) AreaState(TopicArea area)
+    /// <summary>Wie viele Vorschläge ein Kanal für die gewählten Themen hat und wie viele davon noch fehlen.</summary>
+    public (int Total, int Missing) ChannelState(long channelId)
     {
-        ArgumentNullException.ThrowIfNull(area);
-        var list = List(area.Key);
+        var list = List(channelId);
         return (list.Count, list.Count(s => !s.Exists));
     }
 
     /// <summary>Kern der Auswahl, ohne Datenbank.</summary>
     public static IReadOnlyList<SourceSuggestion> Select(
         SourceCatalogData catalog,
+        IEnumerable<Channel> channels,
         IEnumerable<Interest> interests,
         IEnumerable<Source> existing,
         ISourceSuggestionFilter? filter = null,
-        string? areaKey = null)
+        long? channelId = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(channels);
         ArgumentNullException.ThrowIfNull(interests);
         ArgumentNullException.ThrowIfNull(existing);
         filter ??= AllowAllSourceSuggestions.Instance;
 
         var selected = interests.Where(i => i.Selected).ToList();
         var have = existing.Select(SourceKey.Of).ToHashSet();
-        var only = areaKey is null ? null : TopicAreas.Find(areaKey);
-        if (areaKey is not null && only is null)
-        {
-            return [];
-        }
+        var all = channels.ToList();
+        var wanted = channelId is { } only ? all.Where(c => c.Id == only)
+            : all.Any(c => c.Active) ? all.Where(c => c.Active)
+            : all;
 
-        var picked = new List<(CatalogEntry Entry, List<string> Tiles)>();
+        var picked = new List<(CatalogEntry Entry, List<long> Channels, List<string> Tiles)>();
         var byKey = new Dictionary<(SourceType, string), int>();
-        foreach (var area in TopicAreas.All.Where(a => only is null || a == only))
+        foreach (var channel in wanted)
         {
-            var inArea = selected.Where(i => TopicAreas.Find(i.Area) == area).ToList();
-            if (inArea.Count == 0)
+            var inChannel = selected.Where(i => i.ChannelId == channel.Id).ToList();
+            if (channel.TemplateKey is null || inChannel.Count == 0)
             {
                 continue;
             }
 
-            var tiles = inArea.Where(i => i.Predefined).Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in catalog.ForArea(area.Key))
+            var tiles = inChannel.Where(i => i.Predefined).Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in catalog.ForArea(channel.TemplateKey))
             {
                 var matched = entry.Tiles.Where(tiles.Contains).ToList();
                 if (!entry.IsGeneral && matched.Count == 0)
@@ -80,12 +83,13 @@ public sealed class SourceSuggestions(
 
                 if (byKey.TryGetValue(key, out var index))
                 {
+                    picked[index].Channels.Add(channel.Id);
                     picked[index].Tiles.AddRange(matched.Where(t => !picked[index].Tiles.Contains(t)));
                     continue;
                 }
 
                 byKey[key] = picked.Count;
-                picked.Add((entry, matched));
+                picked.Add((entry, [channel.Id], matched));
             }
         }
 
@@ -99,7 +103,7 @@ public sealed class SourceSuggestions(
                     Type = DbValue.FromEnum(p.Entry.Type),
                     Value = p.Entry.Value,
                     Label = p.Entry.Label,
-                    Area = p.Entry.Area,
+                    ChannelIds = p.Channels,
                     Tiles = p.Tiles,
                     Access = AccessText(p.Entry.Access),
                     Reason = p.Entry.Reason,

@@ -31,6 +31,20 @@ public sealed class RatingRepository(Database database) : RepositoryBase(databas
         "ORDER BY r.rated_at DESC, r.id DESC LIMIT $count;",
         r => new RatedTopic(r.Text("title"), r.Enum<RatingValue>("value"), r.TextOrNull("reason")), ("$count", count));
 
+    /// <summary>
+    /// Wie <see cref="ListRecent"/>, aber nur Bewertungen zu Meldungen des Kanals, aus Folgen wie aus dem Überblick.
+    /// Themenbeiträge ohne jede Kanalzuordnung (ältere Folgen) zählen überall.
+    /// </summary>
+    public IReadOnlyList<RatedTopic> ListRecentForChannel(long channelId, int count) => Query(
+        "SELECT title, value, reason FROM (" +
+        "SELECT t.title, r.value, r.reason, r.rated_at FROM ratings r JOIN episode_topics t ON t.id = r.episode_topic_id " +
+        "WHERE CASE WHEN t.channel_id IS NOT NULL THEN t.channel_id = $channel ELSE " +
+        "EXISTS (SELECT 1 FROM channel_items i WHERE i.candidate_id = t.candidate_id AND i.channel_id = $channel) " +
+        "OR NOT EXISTS (SELECT 1 FROM channel_items i WHERE i.candidate_id = t.candidate_id) END " +
+        "UNION ALL SELECT title, value, reason, rated_at FROM item_ratings WHERE channel_id = $channel) " +
+        "ORDER BY rated_at DESC LIMIT $count;",
+        r => new RatedTopic(r.Text("title"), r.Enum<RatingValue>("value"), r.TextOrNull("reason")), ("$channel", channelId), ("$count", count));
+
     /// <summary>Entfernt die Bewertung eines Themenbeitrags.</summary>
     public bool DeleteByEpisodeTopic(long episodeTopicId) =>
         Execute("DELETE FROM ratings WHERE episode_topic_id = $topic;", ("$topic", episodeTopicId)) == 1;

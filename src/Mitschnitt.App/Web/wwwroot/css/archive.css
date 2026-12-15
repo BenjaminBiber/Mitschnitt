@@ -273,3 +273,10 @@ a.nextprev:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink);trans
   .side{position:static}
   .np{grid-template-columns:1fr}
 }
+
+/* Folge in Blöcken je Kanal: Name im Kopf der Meldung und im Inhalt, Kurzmeldungen kleiner */
+.topic__channel{font-size:12.5px;font-weight:700;overflow-wrap:anywhere}
+.topic--brief{gap:8px;padding-top:18px}
+.topic--brief .topic__title{font-size:18px;line-height:1.25}
+.chapters .ch-channel{display:block;margin-bottom:2px;color:var(--ink);font-size:11px;font-weight:700}
+.chapters .is-brief .ch-name{font-weight:500}

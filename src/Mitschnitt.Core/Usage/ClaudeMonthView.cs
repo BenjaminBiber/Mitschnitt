@@ -21,6 +21,9 @@ public sealed record ClaudeMonthView
     /// <summary>Gesamtdauer der Aufrufe.</summary>
     public long DurationMs { get; init; }
 
+    /// <summary>Verbrauch je Laufart: Podcast, Überblick, außerhalb eines Laufs; nur was vorkam.</summary>
+    public required IReadOnlyList<ClaudeKindUsage> ByKind { get; init; }
+
     /// <summary>Läufe mit Aufrufen im Monat, neueste zuerst; Aufrufe ohne Lauf stehen am Ende.</summary>
     public required IReadOnlyList<ClaudeRunUsage> Runs { get; init; }
 }

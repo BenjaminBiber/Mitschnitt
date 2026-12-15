@@ -1,6 +1,6 @@
 // Einstellungen (contracts/ui-contract.md): links die Bereiche mit Kurzfassung und Markierung für Ungespeichertes, in der
 // Mitte die Einstellungen als Zeilen (Beschriftung links, Bedienelement rechts), rechts eine Spalte mit dem, was daraus
-// folgt (nächste Läufe, Länge der Folge, Prüfung, Hörprobe, Verbrauch). Bereiche: Allgemein · Zeitplan · Folge · Claude ·
+// folgt (nächste Läufe, Länge der Folge, Prüfung, Hörprobe, Verbrauch). Bereiche: Allgemein · Zeitplan · Überblick · Folge · Claude ·
 // Stimmen · Zugänge · Telegram · Limits · Über & Updates.
 // Der Entwurf liegt in state.settingsDraft und zeichnet die Ansicht beim Tippen nicht neu; Markierungen, Kurzfassungen,
 // Seitenspalte und Speichern-Leiste folgen ihm direkt im DOM (refreshLive). Erst Speichern prüft und schreibt.
@@ -15,12 +15,12 @@ import { replay, reducedMotion } from "../motion.js";
 import { formatAmount, meterWidth, percentText, serviceLabel, monthLabel } from "../usage-format.js";
 import { openTelegramGuide, guideStart, describeProfile } from "../telegram-guide.js";
 import {
-  SETTINGS_TABS, DAYS, MODEL_STEPS, MODEL_SUGGESTIONS, SPEECH_STYLES, SPEECH_PROVIDERS, NUMBER_FIELDS,
+  SETTINGS_TABS, DAYS, MODEL_STEPS, MODEL_SUGGESTIONS, CASSETTE_VIEWS, cassetteViewText, SPEECH_STYLES, SPEECH_PROVIDERS, NUMBER_FIELDS,
   settingsTab, getPath, setPath, parseNumber, toggleDay, validateSettings, tabOfPath, serverErrors, isDirty,
   secretStatusLabel, claudeCheckText, voiceOptions, changedPaths, minutesText, startTime, nextRuns, tabSummary, telegramPlan,
 } from "../settings-form.js";
 
-const FORM_TABS = new Set(["general", "schedule", "episode", "claude", "speech", "telegram", "limits"]);
+const FORM_TABS = new Set(["general", "schedule", "overview", "episode", "claude", "speech", "telegram", "limits"]);
 const DEFAULT_PREVIEW_TEXT = "Hallo, das ist eine Hörprobe für Mitschnitt. Klingt das gut?";
 // Anfragen der Ersteinrichtung; antwortet die App darauf nicht, soll die Ansicht nicht lange warten.
 const QUICK_TIMEOUT_MS = 5000;
@@ -32,6 +32,7 @@ const SAVED_SHOWN_MS = 1600;
 const TAB_KEYS = {
   general: ["folderPick"],
   schedule: [],
+  overview: [],
   episode: [],
   claude: ["claudeCheck", "claudeProfiles"],
   speech: ["preview", "pronunciations", "elevenVoices"],
@@ -44,6 +45,7 @@ const TAB_KEYS = {
 const LEADS = {
   general: "Was Mitschnitt im Hintergrund tut und wohin fertige Folgen zusätzlich kopiert werden.",
   schedule: "An welchen Tagen eine Folge entsteht und wann sie fertig sein soll.",
+  overview: "Wann Mitschnitt die Quellen zwischendurch abruft, damit der Überblick aktuell bleibt. Dabei entsteht keine Folge.",
   episode: "Wie viele Themen eine Folge aufnimmt und wie lang sie höchstens wird.",
   claude: "Mitschnitt ruft ausschließlich den lokalen claude-Prozess mit dem gewählten Konto auf – kein API-Schlüssel.",
   speech: "Wer die Folge spricht und wie. Die Hörprobe rechts nutzt die Auswahl sofort, auch ungespeichert.",
@@ -619,7 +621,7 @@ function panelContent(tab, state, ctx, changed) {
   const invalidPaths = new Set((save?.status === "error" ? save.errors : []).map((e) => e.path).filter(Boolean));
   const opts = { changed, invalidPaths };
   const groups = {
-    general: generalGroups, schedule: scheduleGroups, episode: episodeGroups, claude: claudeGroups, speech: speechGroups, telegram: telegramGroups,
+    general: generalGroups, schedule: scheduleGroups, overview: overviewGroups, episode: episodeGroups, claude: claudeGroups, speech: speechGroups, telegram: telegramGroups,
     limits: limitGroups,
   }[tab](ctx, draft, state, opts);
   return [
@@ -642,9 +644,13 @@ function generalGroups(ctx, draft, state, { changed, invalidPaths }) {
       row("enabled", "Mitschnitt aktiv", "Aus heißt: keine Läufe nach Zeitplan. Archiv und Player bleiben nutzbar.", sw("enabled", "Mitschnitt aktiv"), { changed }),
       row("autostart", texts.autostart, "Startet Mitschnitt beim Anmelden im Hintergrund.", sw("autostart", texts.autostart), { changed }),
     ]),
-    group("palette", "Darstellung",
-      row("materialMode", "Material-Ansicht", "Kassette und Spieler mit Farbe und Licht statt als reine Tintenzeichnung. Wirkt nach dem Speichern; ohne 3D bleibt die Zeichnung.",
-        sw("materialMode", "Material-Ansicht"), { changed })),
+    group("palette", "Darstellung", [
+      row("cassette3d", "Kassettenansicht", "2D zeigt flache Kassetten und entlastet Grafikkarte und Speicher, falls die App ruckelt. Wirkt nach dem Speichern.",
+        segment({ value: draft.cassette3d === false ? "2d" : "3d", options: CASSETTE_VIEWS, ariaLabel: "Kassettenansicht", onChange: (value) => edit(ctx, "cassette3d", value === "3d") }),
+        { changed, forId: null }),
+      row("materialMode", "Material-Ansicht", "Kassette und Spieler mit Farbe und Licht statt als reine Tintenzeichnung. Nur in der 3D-Ansicht; wirkt nach dem Speichern.",
+        sw("materialMode", "Material-Ansicht"), { changed }),
+    ]),
     group("folder", "Ablage",
       row("outputFolder", "Ausgabeordner",
         pick?.status === "error" ? `Ordnerauswahl nicht möglich: ${pick.error.message} Den Pfad kannst du auch eintippen.`
@@ -657,22 +663,45 @@ function generalGroups(ctx, draft, state, { changed, invalidPaths }) {
   ];
 }
 
+/** Zeile mit den Wochentagen eines Zeitplans (path z. B. "schedule.days"). */
+function daysRow(ctx, draft, path, { changed, invalidPaths }) {
+  const days = getPath(draft, path) ?? [];
+  return row(path, "Wochentage", "Mindestens ein Tag.",
+    chips(DAYS.map((day) => ({ value: day.id, label: day.label, checked: days.includes(day.id) })), {
+      ariaLabel: "Wochentage",
+      onChange: (value, checked) => {
+        ctx.store.set((s) => {
+          const current = draftOf(s);
+          return { settingsDraft: setPath(current, path, toggleDay(getPath(current, path), value, checked)) };
+        });
+        refreshLive(ctx);
+      },
+    }), { changed, invalid: invalidPaths.has(path), forId: null });
+}
+
+function overviewGroups(ctx, draft, state, opts) {
+  const { changed, invalidPaths } = opts;
+  return [
+    group("event_repeat", "Zeitplan", [
+      row("overview.enabled", "Nach Zeitplan aktualisieren", "Aus heißt: nur noch von Hand und mit jeder Folge.",
+        switchControl({ id: fieldId("overview.enabled"), checked: getPath(draft, "overview.enabled") !== false, label: "Nach Zeitplan aktualisieren", onChange: (value) => edit(ctx, "overview.enabled", value) }), { changed }),
+      daysRow(ctx, draft, "overview.days", opts),
+      row("overview.time", "Beginn", "Ein verpasster Termin wird einmal nachgeholt. Läuft gerade eine Folge, entfällt er.",
+        framed(textInput(ctx, draft, "overview.time", { type: "time", invalid: invalidPaths.has("overview.time") }), { unit: "Uhr", cls: "in--time" }),
+        { changed, invalid: invalidPaths.has("overview.time") }),
+    ]),
+    group("speed", "Umfang", [
+      numberRow(ctx, draft, "overview.maxItems", "Meldungen je Kanal", "So viele zeigt der Überblick höchstens. Je Kanal unter „Themen“ einstellbar.", opts),
+      numberRow(ctx, draft, "overview.maxClassificationsPerDay", "Einordnungen je Tag", "So viele neue Meldungen ordnet das kleine Modell höchstens ein. Der Rest wartet auf den nächsten Lauf; 0 heißt: nur sammeln.", { ...opts, step: 50 }),
+    ]),
+  ];
+}
+
 function scheduleGroups(ctx, draft, state, opts) {
   const { changed, invalidPaths } = opts;
-  const days = getPath(draft, "schedule.days") ?? [];
   return [
     group("event_repeat", "Rhythmus", [
-      row("schedule.days", "Wochentage", "Mindestens ein Tag.",
-        chips(DAYS.map((day) => ({ value: day.id, label: day.label, checked: days.includes(day.id) })), {
-          ariaLabel: "Wochentage",
-          onChange: (value, checked) => {
-            ctx.store.set((s) => {
-              const current = draftOf(s);
-              return { settingsDraft: setPath(current, "schedule.days", toggleDay(getPath(current, "schedule.days"), value, checked)) };
-            });
-            refreshLive(ctx);
-          },
-        }), { changed, invalid: invalidPaths.has("schedule.days"), forId: null }),
+      daysRow(ctx, draft, "schedule.days", opts),
       row("schedule.time", "Folge fertig um", "Zu dieser Uhrzeit liegt die Folge bereit.",
         framed(textInput(ctx, draft, "schedule.time", { type: "time", invalid: invalidPaths.has("schedule.time") }), { unit: "Uhr", cls: "in--time" }),
         { changed, invalid: invalidPaths.has("schedule.time") }),
@@ -686,7 +715,8 @@ function episodeGroups(ctx, draft, state, opts) {
   const score = numberSpec("minScore");
   return [
     group("filter_list", "Auswahl der Themen", [
-      numberRow(ctx, draft, "maxTopics", "Themen je Folge", null, opts),
+      numberRow(ctx, draft, "maxTopics", "Themen je Folge", "So viele Meldungen vertieft eine Folge höchstens.", opts),
+      numberRow(ctx, draft, "maxBriefs", "Kurzmeldungen je Kanal", "Ein bis zwei Sätze nach den vertieften Meldungen; 0 schaltet sie ab. Je Kanal unter „Themen“ einstellbar.", opts),
       numberRow(ctx, draft, "showcaseSlots", "Plätze für Projekt-Vorstellungen", "Höchstens so viele wie Themen.", opts),
       row("minScore", "Mindestpunktzahl", "Neuigkeiten darunter fallen weg. Höher heißt: strenger.",
         slider({ id: fieldId("minScore"), value: getPath(draft, "minScore"), min: score.min, max: score.max, label: "Mindestpunktzahl", onInput: (value) => edit(ctx, "minScore", value) }),
@@ -981,7 +1011,7 @@ function openGuide(ctx) {
 // ---------- Seitenspalte ----------
 
 /** Bereiche, deren Seitenspalte nur aus dem Entwurf folgt und deshalb beim Tippen mitläuft. */
-const LIVE_ASIDES = new Set(["general", "schedule", "episode", "telegram", "limits"]);
+const LIVE_ASIDES = new Set(["general", "schedule", "overview", "episode", "telegram", "limits"]);
 
 function asideCards(tab, state, ctx, { still = false } = {}) {
   const draft = draftOf(state);
@@ -994,7 +1024,7 @@ function asideCards(tab, state, ctx, { still = false } = {}) {
         ["Läufe nach Zeitplan", draft.enabled ? "An" : "Aus"],
         ["Nächste Folge", next ? `${next.day} ${next.date}, ${next.time}` : "–"],
         ["Ausgabeordner", String(draft.outputFolder ?? "").trim() ? "gesetzt" : "keine Kopie"],
-        ["Kassette", draft.materialMode === true ? "Material" : "Zeichnung"],
+        ["Kassette", cassetteViewText(draft)],
       ]), o)];
     }
     case "schedule": {
@@ -1007,6 +1037,13 @@ function asideCards(tab, state, ctx, { still = false } = {}) {
         runs.length ? el("ul", { class: "runs" }, runs.map((r) => el("li", {}, el("b", {}, `${r.day} ${r.date}`), el("span", {}, `Start ${start} · fertig ${r.time}`))))
           : el("p", { class: "muted" }, "Kein Lauf geplant."),
       ], o)];
+    }
+    case "overview": {
+      if (!draft) return [];
+      const runs = draft.enabled && draft.overview?.enabled !== false ? nextRuns(draft.overview, new Date(), 3) : [];
+      return [card("newspaper", "Nächste Termine", runs.length
+        ? el("ul", { class: "runs" }, runs.map((r) => el("li", {}, el("b", {}, `${r.day} ${r.date}`), el("span", {}, `Start ${r.time}`))))
+        : el("p", { class: "muted" }, draft.enabled ? "Nach Zeitplan abgeschaltet." : "Hauptschalter ist aus."), o)];
     }
     case "episode": {
       if (!draft) return [];

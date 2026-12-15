@@ -5,6 +5,9 @@ namespace Mitschnitt.Core.Pipeline;
 /// <summary>Auftrag für einen neuen Lauf.</summary>
 public sealed record RunRequest
 {
+    /// <summary>Laufart; sie bestimmt die Schritte.</summary>
+    public RunKind Kind { get; init; } = RunKind.Podcast;
+
     /// <summary>Auslöser.</summary>
     public required RunTrigger Trigger { get; init; }
 

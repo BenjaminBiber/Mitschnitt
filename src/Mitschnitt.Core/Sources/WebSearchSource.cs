@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Claude;
 using Mitschnitt.Core.Prompts;
 using Mitschnitt.Core.Storage.Repositories;
@@ -8,7 +9,8 @@ namespace Mitschnitt.Core.Sources;
 
 /// <summary>
 /// Reddit- und X-Quellen über die Websuche des <c>claude</c>-Prozesses (research.md › R5, Schritt <c>COLLECT_WEB</c>):
-/// ein Aufruf je Quelle; übernommen werden nur Fundstücke mit passendem Host und einem Datum im Fenster.
+/// ein Aufruf je Quelle; übernommen werden nur Fundstücke mit passendem Host und einem Datum im Fenster. Dazu der Suchauftrag
+/// eines Themenkanals (specs/002-themenkanaele/research.md › K12), der im ganzen Netz sucht.
 /// </summary>
 public sealed class WebSearchSource
 {
@@ -17,6 +19,9 @@ public sealed class WebSearchSource
 
     /// <summary>Prompt- und Schemaname.</summary>
     public const string PromptName = "websearch";
+
+    /// <summary>Prompt- und Schemaname des Suchauftrags.</summary>
+    public const string ChannelPromptName = "channel-search";
 
     private const int MaxTextLength = 4000;
 
@@ -50,7 +55,7 @@ public sealed class WebSearchSource
     /// Sammelt eine Quelle. Ein fehlgeschlagener Aufruf liefert eine leere Liste (Quelle gilt als leer).
     /// Fundstücke ohne lesbares Datum werden verworfen, da sie nicht im Fenster geprüft werden können.
     /// </summary>
-    public async Task<WebSearchResult> CollectAsync(
+    public Task<WebSearchResult> CollectAsync(
         Source source,
         DateTimeOffset since,
         DateTimeOffset now,
@@ -65,24 +70,60 @@ public sealed class WebSearchSource
         }
 
         var hosts = source.Type == SourceType.Reddit ? RedditHosts : XHosts;
-        var prompt = QuoteBlock.Intro + "\n\n" + _prompts.Render(PromptName, new Dictionary<string, string>
+        return RunAsync(PromptName, $"source:{source.Id}", new Dictionary<string, string>
         {
             ["target"] = Target(source),
-            ["since"] = since.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture),
+            ["since"] = Since(since),
             ["hosts"] = string.Join(", ", hosts),
-        });
+        }, item => ToFinding(item, hosts, since, now) is { } finding ? finding with { SourceId = source.Id } : null,
+            runId, workingDirectory, cancellationToken);
+    }
 
+    /// <summary>
+    /// Suchauftrag eines Themenkanals nach Blickwinkel und gewählten Stichworten. Die Fundstücke gehören nur diesem Kanal und
+    /// haben keine Quelle.
+    /// </summary>
+    public Task<WebSearchResult> SearchAsync(
+        Channel channel,
+        IReadOnlyList<Interest> interests,
+        DateTimeOffset since,
+        DateTimeOffset now,
+        long? runId,
+        string workingDirectory,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        return RunAsync(ChannelPromptName, $"channel:{channel.Id}", new Dictionary<string, string>
+        {
+            ["channel"] = ChannelProfile.Text([channel with { Priority = ChannelPriority.Normal }], interests),
+            ["since"] = Since(since),
+        }, item => ToFinding(item, null, since, now) is { } finding
+            ? finding with { ChannelId = channel.Id, ExternalId = $"{ChannelScope.SearchPrefix}{channel.Id}:{finding.Url}" }
+            : null,
+            runId, workingDirectory, cancellationToken);
+    }
+
+    private async Task<WebSearchResult> RunAsync(
+        string promptName,
+        string itemKey,
+        Dictionary<string, string> values,
+        Func<JsonElement, Finding?> read,
+        long? runId,
+        string workingDirectory,
+        CancellationToken cancellationToken)
+    {
+        var prompt = QuoteBlock.Intro + "\n\n" + _prompts.Render(promptName, values);
         var outcome = await _runner.RunAsync(new ClaudeRequest
         {
             RunId = runId,
             Step = StepName,
-            ItemKey = $"source:{source.Id}",
+            ItemKey = itemKey,
             Model = _model,
             Tools = ClaudeTools.Web,
             DeniedDomains = _deniedDomains,
             SystemPrompt = _prompts.SystemRules(includeStyle: false),
             Prompt = prompt,
-            JsonSchema = _prompts.GetSchema(PromptName).Json,
+            JsonSchema = _prompts.GetSchema(promptName).Json,
             WorkingDirectory = workingDirectory,
             Timeout = _timeout,
         }, cancellationToken).ConfigureAwait(false);
@@ -102,7 +143,7 @@ public sealed class WebSearchSource
 
         foreach (var item in items.EnumerateArray())
         {
-            if (ToFinding(item, source, hosts, since, now) is { } finding && seen.Add(finding.ExternalId))
+            if (read(item) is { } finding && seen.Add(finding.ExternalId))
             {
                 findings.Add(finding);
             }
@@ -123,11 +164,15 @@ public sealed class WebSearchSource
         return hosts.Any(h => host == h || host.EndsWith("." + h, StringComparison.Ordinal));
     }
 
-    private static Finding? ToFinding(JsonElement item, Source source, string[] hosts, DateTimeOffset since, DateTimeOffset now)
+    private static string Since(DateTimeOffset since) =>
+        since.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>Fundstück ohne Quelle; <paramref name="hosts"/> null lässt jede http(s)-Adresse zu.</summary>
+    private static Finding? ToFinding(JsonElement item, string[]? hosts, DateTimeOffset since, DateTimeOffset now)
     {
         var url = Text(item, "url")?.Trim();
         var title = Text(item, "title")?.Trim();
-        if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(title) || !MatchesHost(url, hosts))
+        if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(title) || !(hosts is null ? IsWebAddress(url) : MatchesHost(url, hosts)))
         {
             return null;
         }
@@ -141,7 +186,6 @@ public sealed class WebSearchSource
         var text = Text(item, "text")?.Trim() ?? "";
         return new Finding
         {
-            SourceId = source.Id,
             ExternalId = url,
             Url = url,
             Title = title,
@@ -153,6 +197,9 @@ public sealed class WebSearchSource
             FirstSeenAt = now,
         };
     }
+
+    private static bool IsWebAddress(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
 
     private static string? Text(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

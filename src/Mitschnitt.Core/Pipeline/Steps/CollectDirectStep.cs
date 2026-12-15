@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Mitschnitt.Core.Channels;
 using Mitschnitt.Core.Sources;
 using Mitschnitt.Core.Storage.Repositories;
 
@@ -17,16 +18,18 @@ public sealed class CollectDirectStep : IRunStep
     private readonly RedditApiSource? _reddit;
     private readonly TimeProvider _time;
     private readonly SourceBlockRepository? _blocks;
+    private readonly ChannelScopeFactory? _scopes;
 
     /// <summary>
     /// Erstellt den Schritt; <paramref name="reddit"/> wird nur genutzt, wenn Zugangsdaten hinterlegt sind. Quellen, die
-    /// <paramref name="blocks"/> sperrt, werden nicht abgefragt.
+    /// <paramref name="blocks"/> sperrt oder die laut <paramref name="scopes"/> keinem aktiven Kanal dienen, werden nicht abgefragt.
     /// </summary>
     public CollectDirectStep(
         SourceRepository sources, FindingRepository findings, IEnumerable<ISource> fetchers, RedditApiSource? reddit = null, TimeProvider? time = null,
-        SourceBlockRepository? blocks = null)
+        SourceBlockRepository? blocks = null, ChannelScopeFactory? scopes = null)
     {
         _blocks = blocks;
+        _scopes = scopes;
         ArgumentNullException.ThrowIfNull(fetchers);
         _sources = sources ?? throw new ArgumentNullException(nameof(sources));
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -47,13 +50,16 @@ public sealed class CollectDirectStep : IRunStep
     public string Name => PipelineSteps.CollectDirect;
 
     /// <inheritdoc />
+    public bool AppliesTo(RunKind kind) => true;
+
+    /// <inheritdoc />
     public async Task<StepResult> ExecuteAsync(RunStepContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         var redditApi = _reddit is { IsConfigured: true } ? _reddit : null;
         var targets = SourceItems.WithoutBlocked(
             _sources.ListEnabled().Where(s => _fetchers.ContainsKey(s.Type) || (s.Type == SourceType.Reddit && redditApi is not null)),
-            SourceBlocklist.Load(_blocks), context);
+            SourceBlocklist.Load(_blocks), context, _scopes?.Create());
 
         for (var index = 0; index < targets.Count; index++)
         {

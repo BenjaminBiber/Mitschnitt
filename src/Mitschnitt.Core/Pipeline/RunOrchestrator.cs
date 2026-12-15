@@ -12,13 +12,21 @@ namespace Mitschnitt.Core.Pipeline;
 /// wird der Lauf <c>PAUSED</c> und nach der Wartezeit aus <see cref="RunPausePolicy"/> am Checkpoint fortgesetzt.
 /// Wird der Aufruf abgebrochen (App-Ende), bleibt der Lauf aktiv und wird mit <see cref="ResumeAsync"/> fortgesetzt.
 /// Abbruch, Blockade und Pause werden benachrichtigt (contracts/ui-contract.md › Benachrichtigungen); <see cref="RetryNow"/>
-/// beendet eine Pause vorzeitig. Während die Schritte laufen, hält der Orchestrator das <see cref="ClaudeCallGate"/>, damit
+/// beendet eine Pause vorzeitig. Überblicks-Läufe pausieren und benachrichtigen nie: Sie enden am Abo-Limit <c>PARTIAL</c>, ohne
+/// Netz <c>FAILED</c> (specs/002-themenkanaele/research.md › K9). Während die Schritte laufen, hält der Orchestrator das <see cref="ClaudeCallGate"/>, damit
 /// Steckbrief-Aktualisierungen nicht parallel zu den Claude-Aufrufen des Laufs laufen; in einer Pause ist es frei.
 /// </summary>
 public sealed class RunOrchestrator
 {
     /// <summary>Grund an den Checkpoints, die nach einer Flaute übersprungen werden.</summary>
     public const string NothingReason = "Flaute: kein Thema gewählt";
+
+    /// <summary>Hinweis, wenn ein Überblicks-Lauf am Abo-Limit endet.</summary>
+    public const string OverviewLimitNote =
+        "Nutzungslimit des Claude-Abos erreicht – der Überblick ist unvollständig, der nächste Lauf ordnet den Rest ein.";
+
+    /// <summary>Hinweis, wenn ein Überblicks-Lauf ohne Netz endet.</summary>
+    public const string OverviewOfflineNote = "Kein Netz – der Überblick wurde nicht aktualisiert.";
 
     private readonly IReadOnlyList<IRunStep> _steps;
     private readonly RunRepository _runs;
@@ -98,6 +106,7 @@ public sealed class RunOrchestrator
 
         var runId = _lock.TryAdd(new Run
         {
+            Kind = request.Kind,
             Trigger = request.Trigger,
             ScheduledFor = request.ScheduledFor,
             CollectSince = request.CollectSince,
@@ -108,7 +117,7 @@ public sealed class RunOrchestrator
             return RunStartResult.Busy(_runs.GetActive()?.Id);
         }
 
-        _logger.LogInformation("Lauf {RunId} gestartet ({Trigger}).", runId, request.Trigger);
+        _logger.LogInformation("Lauf {RunId} gestartet ({Kind}, {Trigger}).", runId, request.Kind, request.Trigger);
         var status = await ExecuteAsync(runId.Value, cancellationToken).ConfigureAwait(false);
         return RunStartResult.Completed(runId.Value, status);
     }
@@ -172,10 +181,10 @@ public sealed class RunOrchestrator
                         .ConfigureAwait(false);
                 }
 
-                var finalStatus = Finish(runId, status, failure);
+                var finalStatus = Finish(run, status, failure);
                 if (status == RunStatus.Failed)
                 {
-                    Notify(RunNotifications.Failed(runId, failedStep, failure ?? "unbekannte Ursache"));
+                    Notify(run, RunNotifications.Failed(runId, failedStep, failure ?? "unbekannte Ursache"));
                 }
 
                 return finalStatus;
@@ -183,9 +192,15 @@ public sealed class RunOrchestrator
             catch (RunBlockedException ex)
             {
                 notes.Add(ex.Message);
-                var status = Finish(runId, RunStatus.Blocked, ex.Message);
-                Notify(RunNotifications.Blocked(runId, ex.Message, ex.LoginRequired, _runs.Get(runId)?.ClaudeProfile));
+                var status = Finish(run, RunStatus.Blocked, ex.Message);
+                Notify(run, RunNotifications.Blocked(runId, ex.Message, ex.LoginRequired, _runs.Get(runId)?.ClaudeProfile));
                 return status;
+            }
+            catch (RunPauseException ex) when (run.Kind == RunKind.Overview)
+            {
+                var message = OverviewNote(ex.Reason);
+                notes.Add(message);
+                return Finish(run, ex.Reason == RunPauseReason.UsageLimit ? RunStatus.Partial : RunStatus.Failed, message);
             }
             catch (RunPauseException ex)
             {
@@ -195,15 +210,15 @@ public sealed class RunOrchestrator
                 {
                     const string message = "Seit drei Stunden kein Netz – der Lauf wird wie ein verpasster Termin behandelt.";
                     notes.Add(message);
-                    var status = Finish(runId, RunStatus.Failed, message);
-                    Notify(RunNotifications.Failed(runId, null, message));
+                    var status = Finish(run, RunStatus.Failed, message);
+                    Notify(run, RunNotifications.Failed(runId, null, message));
                     return status;
                 }
 
                 // Je Pause eine Meldung, nicht bei jedem neuen Versuch.
                 var notify = notifiedPause != ex.Reason;
                 notifiedPause = ex.Reason;
-                await PauseAsync(runId, ex, notify, cancellationToken).ConfigureAwait(false);
+                await PauseAsync(run, ex, notify, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -211,25 +226,34 @@ public sealed class RunOrchestrator
     private async Task<(RunStatus Status, string? FailedStep, string? Failure)> RunStepsAsync(
         Run run, RunNotes notes, Action stepDone, CancellationToken cancellationToken)
     {
-        for (var index = 0; index < _steps.Count; index++)
+        var steps = _steps.Where(s => s.AppliesTo(run.Kind)).ToList();
+        for (var index = 0; index < steps.Count; index++)
         {
-            var step = _steps[index];
+            var step = steps[index];
             if (RunCheckpointStore.IsCompleted(_checkpoints.Get(run.Id, step.Name)))
             {
                 continue;
             }
 
             var checkpointId = _checkpoints.Start(run.Id, step.Name);
-            Report(run.Id, RunStatus.Running, step.Name, RunStepStatus.Running);
+            Report(run, RunStatus.Running, step.Name, RunStepStatus.Running);
             var context = new RunStepContext(run, step.Name, _checkpoints, notes, _runs, _progress);
             StepResult result;
             try
             {
                 result = await step.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
             }
-            catch (RunPauseException)
+            catch (RunPauseException ex)
             {
-                _checkpoints.PauseRunning(run.Id);
+                if (run.Kind == RunKind.Overview)
+                {
+                    _checkpoints.FailRunning(run.Id, OverviewNote(ex.Reason));
+                }
+                else
+                {
+                    _checkpoints.PauseRunning(run.Id);
+                }
+
                 throw;
             }
             catch (RunBlockedException ex)
@@ -248,7 +272,7 @@ public sealed class RunOrchestrator
             }
 
             _checkpoints.Finish(checkpointId, result);
-            Report(run.Id, RunStatus.Running, step.Name, ToStepStatus(result.Kind), result.Message);
+            Report(run, RunStatus.Running, step.Name, ToStepStatus(result.Kind), result.Message);
             if (result.Kind == StepResultKind.Failed)
             {
                 notes.Add($"{step.Name}: {result.Message}");
@@ -259,7 +283,7 @@ public sealed class RunOrchestrator
 
             if (result.Kind == StepResultKind.Nothing)
             {
-                foreach (var skipped in _steps.Skip(index + 1).Where(s => s.Name != PipelineSteps.Finalize))
+                foreach (var skipped in steps.Skip(index + 1).Where(s => s.Name != PipelineSteps.Finalize))
                 {
                     _checkpoints.Skip(run.Id, skipped.Name, NothingReason);
                 }
@@ -274,8 +298,12 @@ public sealed class RunOrchestrator
         return (notes.Items.Count > 0 ? RunStatus.Partial : RunStatus.Succeeded, null, null);
     }
 
-    private async Task PauseAsync(long runId, RunPauseException pause, bool notify, CancellationToken cancellationToken)
+    private static string OverviewNote(RunPauseReason reason) =>
+        reason == RunPauseReason.UsageLimit ? OverviewLimitNote : OverviewOfflineNote;
+
+    private async Task PauseAsync(Run run, RunPauseException pause, bool notify, CancellationToken cancellationToken)
     {
+        var runId = run.Id;
         _runs.SetStatus(runId, RunStatus.Paused);
         var retryAfter = _pausePolicy.RetryAfter(pause.Reason);
         _logger.LogWarning("Lauf {RunId} angehalten ({Reason}), neuer Versuch in {RetryAfter}.", runId, pause.Reason, retryAfter);
@@ -291,10 +319,10 @@ public sealed class RunOrchestrator
         {
             // Die Wartezeit läuft ab jetzt, bevor jemand über die Pause informiert wird.
             var delay = Task.Delay(retryAfter, _time, wake.Token);
-            Report(runId, RunStatus.Paused, null, null, pause.Message);
+            Report(run, RunStatus.Paused, null, null, pause.Message);
             if (notify)
             {
-                Notify(RunNotifications.Paused(runId, pause.Reason));
+                Notify(run, RunNotifications.Paused(runId, pause.Reason));
             }
 
             await delay.ConfigureAwait(false);
@@ -313,8 +341,13 @@ public sealed class RunOrchestrator
         }
     }
 
-    private void Notify(Notification notification)
+    private void Notify(Run run, Notification notification)
     {
+        if (run.Kind == RunKind.Overview)
+        {
+            return;
+        }
+
         try
         {
             _notifier?.Show(notification);
@@ -326,18 +359,19 @@ public sealed class RunOrchestrator
         }
     }
 
-    private RunStatus Finish(long runId, RunStatus status, string? message)
+    private RunStatus Finish(Run run, RunStatus status, string? message)
     {
-        _runs.SetStatus(runId, status, _time.GetUtcNow());
-        _logger.LogInformation("Lauf {RunId} beendet: {Status}.", runId, status);
-        Report(runId, status, null, null, message);
+        _runs.SetStatus(run.Id, status, _time.GetUtcNow());
+        _logger.LogInformation("Lauf {RunId} beendet: {Status}.", run.Id, status);
+        Report(run, status, null, null, message);
         return status;
     }
 
-    private void Report(long runId, RunStatus runStatus, string? step, RunStepStatus? stepStatus, string? message = null) =>
+    private void Report(Run run, RunStatus runStatus, string? step, RunStepStatus? stepStatus, string? message = null) =>
         _progress.Report(new RunProgress
         {
-            RunId = runId,
+            RunId = run.Id,
+            Kind = run.Kind,
             RunStatus = runStatus,
             Step = step,
             StepStatus = stepStatus,

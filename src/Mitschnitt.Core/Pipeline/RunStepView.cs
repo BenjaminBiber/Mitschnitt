@@ -12,6 +12,9 @@ public sealed record RunStepView
     /// <summary>Quelle hinter <see cref="ItemKey"/> <c>source:&lt;id&gt;</c>; null bei anderen Elementen und gelöschten Quellen.</summary>
     public RunStepSource? Source { get; init; }
 
+    /// <summary>Themenkanal hinter <see cref="ItemKey"/> <c>channel:&lt;id&gt;</c> (Suchauftrag); sonst null.</summary>
+    public string? Channel { get; init; }
+
     /// <summary>Zustand wie <c>run_steps.status</c>.</summary>
     public required string Status { get; init; }
 

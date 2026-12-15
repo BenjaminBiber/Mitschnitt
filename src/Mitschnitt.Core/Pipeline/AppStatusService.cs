@@ -1,4 +1,5 @@
 using Mitschnitt.Core.Episodes;
+using Mitschnitt.Core.Overview;
 using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Storage.Repositories;
 using Mitschnitt.Core.Usage;
@@ -18,7 +19,9 @@ public sealed class AppStatusService(
     ProgressReporter progress,
     Func<AppSettings, DateTimeOffset?>? nextRun = null,
     Func<AppSettings, MonthUsageInfo?>? usage = null,
-    TipRepository? tips = null)
+    TipRepository? tips = null,
+    ChannelRepository? channels = null,
+    Func<AppSettings, OverviewStatus?>? overview = null)
 {
     private readonly Func<AppSettings, MonthUsageInfo?> _usage = usage ?? (_ => null);
     private readonly SettingsStore _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -33,25 +36,19 @@ public sealed class AppStatusService(
     public AppStatus Get()
     {
         var current = _settings.Load();
-        var latest = _runs.GetLatest();
+        var latest = _runs.GetLatest(RunKind.Podcast);
         return new AppStatus
         {
             Enabled = current.Enabled,
             OnboardingCompleted = current.OnboardingCompleted,
             NextRunAt = current.Enabled ? _nextRun(current) : null,
             ActiveRun = ActiveRun(),
-            LastRun = latest is null ? null : new LastRunInfo
-            {
-                Id = latest.Id,
-                Status = DbValue.FromEnum(latest.Status),
-                StartedAt = latest.StartedAt,
-                FinishedAt = latest.FinishedAt,
-                Message = RunNotes.Read(latest.Notes).LastOrDefault(),
-                EpisodeId = _episodes.GetByRun(latest.Id)?.Id,
-            },
+            LastRun = latest is null ? null : LastRunInfo.From(latest, _episodes.GetByRun(latest.Id)?.Id),
             LatestEpisode = _archive.Latest(),
             Usage = _usage(current),
             OpenTips = tips?.ListOpen().Count ?? 0,
+            ActiveChannels = channels?.List().Count(c => c.Active) ?? 0,
+            Overview = overview?.Invoke(current),
         };
     }
 
@@ -69,6 +66,6 @@ public sealed class AppStatusService(
             return RunProgressPayload.From(reported);
         }
 
-        return new RunProgressPayload { RunId = active.Id, Status = DbValue.FromEnum(active.Status) };
+        return new RunProgressPayload { RunId = active.Id, Kind = DbValue.FromEnum(active.Kind), Status = DbValue.FromEnum(active.Status) };
     }
 }

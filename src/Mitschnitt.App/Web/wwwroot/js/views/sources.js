@@ -2,6 +2,7 @@
 // Kacheln (an/aus, sperren, löschen, letzter Abruf, Abrufweg, Fehler). Hinzufügen im Dialog mit Prüfung je Typ; Vorschläge zu den
 // gewählten Themen (Themenkatalog) im Dialog „Vorschläge für deine Themen“ zum Anhaken; weitere schlägt Claude vor
 // (views/claude-suggest.js); bezahlte Newsletter als privater Feed.
+// Darüber die Abdeckung: je Themenkanal, welche Quellen ihn speisen und wie viel davon zählt, mit Zuordnung.
 // Darunter die Sperrliste (spec.md › FR-059): ansehen, hinzufügen, aufheben.
 import { el, icon, badge, sprite, pageBar, emptyState, loadingState, errorState } from "../ui.js";
 import { switchControl } from "../controls.js";
@@ -14,15 +15,20 @@ import { addManyPayload, initialPicks, suggestionKey, suggestionSummary, toggleP
 import { suggestionList } from "./suggestion-list.js";
 import { BLOCK_KINDS, blockKindInfo, blockLabel, sourceBlockable, validateBlock } from "../blocklist-format.js";
 import { openClaudeSuggestDialog } from "./claude-suggest.js";
+import { coverageFlags, coverageProblems, coverageSummary, lastSuccessText, sourceChannelLabel } from "../coverage-format.js";
+import { channelPicker, openChannelSourcesDialog, openSourceChannelsDialog } from "./source-channels.js";
 
+// Aufgeklappte Kanäle der Abdeckung; bleibt beim Neuzeichnen erhalten.
+const openCoverage = new Set();
 
 export const sourcesView = {
   /** Zustandsteile, deren Änderung die Ansicht neu zeichnet. */
-  keys: () => ["sources", "blocks"],
+  keys: () => ["sources", "blocks", "coverage"],
 
   enter(ctx) {
     ctx.actions.loadSources();
     ctx.actions.loadBlocks?.();
+    ctx.actions.loadCoverage?.();
   },
 
   render(state, ctx) {
@@ -36,9 +42,10 @@ export const sourcesView = {
     }
 
     const groups = groupSources(items);
-    const open = () => openSourceDialog(ctx);
+    const channels = state.coverage?.data?.channels ?? [];
+    const open = () => openSourceDialog(ctx, channels);
     const suggest = () => openSuggestionDialog(ctx);
-    const paid = () => openPrivateFeedDialog(ctx, null);
+    const paid = () => openPrivateFeedDialog(ctx, null, channels);
     const claude = () => openClaudeSuggestDialog(ctx, { returnFocus: "[data-action=source-claude]" });
     const on = items.filter((source) => source.enabled).length;
     const failed = items.filter((source) => source.enabled && source.lastError).length;
@@ -50,12 +57,70 @@ export const sourcesView = {
           el("button", { class: "button button--secondary", type: "button", "data-action": "source-claude", onclick: claude }, icon("auto_awesome"), "Von Claude vorschlagen lassen"),
           el("button", { class: "button button--secondary", type: "button", "data-action": "source-private", onclick: paid }, icon("lock"), "Privater Feed"),
           el("button", { class: "button", type: "button", "data-action": "source-add", onclick: open }, icon("add"), "Quelle hinzufügen"))),
+      coverageSection(state.coverage, ctx),
       groups.length === 0
         ? emptyState("Noch keine Quelle eingetragen. Passende Quellen zu deinen Themen findest du unter „Vorschläge für meine Themen“.", { label: "Vorschläge ansehen", run: suggest })
-        : el("div", { class: "source-groups" }, groups.map((group) => groupSection(group, ctx))),
+        : el("div", { class: "source-groups" }, groups.map((group) => groupSection(group, ctx, channels))),
       blockSection(state.blocks, ctx));
   },
 };
+
+// Abdeckung der letzten Tage: je Kanal eine Zeile mit Summe und Auffälligkeiten, aufgeklappt die Quellen als Tabelle.
+function coverageSection(loadable, ctx) {
+  const data = loadable?.data;
+  if (!data) {
+    return loadable?.status === "error" ? el("p", { class: "form-error" }, `Abdeckung nicht verfügbar: ${loadable.error.message}`) : null;
+  }
+  return el("section", { class: "source-group", "data-section": "coverage" },
+    el("h2", { class: "source-group__rule" }, icon("radar"), el("span", {}, "Abdeckung"), el("span", { class: "source-group__count" }, `${data.days} Tage`)),
+    data.channels.length === 0
+      ? el("p", { class: "muted" }, "Noch kein Themenkanal angelegt.")
+      : el("div", { class: "coverage" }, data.channels.map((channel) => coverageChannel(channel, ctx))));
+}
+
+function coverageChannel(channel, ctx) {
+  const problems = coverageProblems(channel);
+  const assign = `[data-coverage-assign="${channel.id}"]`;
+  return el("details", {
+    class: "coverage__channel", "data-coverage": channel.id, open: openCoverage.has(channel.id),
+    ontoggle: (event) => (event.target.open ? openCoverage.add(channel.id) : openCoverage.delete(channel.id)),
+  },
+  el("summary", { class: "coverage__head" },
+    el("strong", {}, channel.name),
+    el("span", { class: "muted" }, coverageSummary(channel)),
+    el("span", { class: "badges" },
+      channel.unsupplied ? badge({ label: "Unversorgt", kind: "warn" }) : null,
+      channel.active ? null : badge({ label: "Pausiert", kind: "muted" }),
+      problems > 0 ? badge({ label: problems === 1 ? "1 auffällige Quelle" : `${problems} auffällige Quellen`, kind: "warn" }) : null),
+    sprite("i-arrow-d", "coverage__mark")),
+  el("div", { class: "coverage__body" },
+    channel.unsupplied
+      ? el("p", { class: "muted" }, "Für diesen Kanal liefert nichts. Lass dir Quellen vorschlagen, ordne welche zu oder schalte unter „Themen“ seinen Suchauftrag ein.") : null,
+    channel.rows.length > 0 ? el("table", { class: "table coverage__table" },
+      el("thead", {}, el("tr", {}, el("th", {}, "Quelle"), el("th", {}, "Geliefert"), el("th", {}, "Über der Schwelle"), el("th", {}, "Letzter Erfolg"), el("th", {}, "Zustand"))),
+      el("tbody", {}, channel.rows.map(coverageRow))) : null,
+    el("div", { class: "source-view__actions" },
+      el("button", {
+        class: "button button--secondary", type: "button", "data-coverage-assign": channel.id, onclick: () => openChannelSourcesDialog(ctx, channel, assign),
+      }, icon("link"), "Quellen zuordnen"),
+      el("button", {
+        class: "button button--secondary", type: "button", "data-coverage-suggest": channel.id,
+        onclick: () => openSuggestionDialog(ctx, channel, `[data-coverage-suggest="${channel.id}"]`),
+      }, icon("playlist_add"), "Vorschläge ansehen"))));
+}
+
+function coverageRow(row) {
+  const mark = row.type ? sourceMark(row.type) : null;
+  const flags = coverageFlags(row);
+  return el("tr", {},
+    el("td", {}, el("span", { class: "step-source", title: row.type ? typeInfo(row.type).label : "Websuche im Podcast-Lauf" },
+      mark ? sprite(mark) : icon(row.type ? "rss_feed" : "travel_explore"), row.name),
+    row.forAll ? el("small", { class: "coverage__for-all" }, "für alle Kanäle") : null),
+    el("td", {}, String(row.delivered)), el("td", {}, String(row.aboveThreshold)),
+    el("td", {}, lastSuccessText(row)),
+    el("td", {}, flags.length > 0
+      ? el("span", { class: "badges" }, flags.map((flag) => el("span", { class: `badge badge--${flag.kind}`, title: flag.hint }, flag.label))) : "–"));
+}
 
 // Sperrliste unter den Quellen: Trennstrich wie bei den Typen, darunter je Sperre eine Zeile mit „Aufheben“.
 function blockSection(loadable, ctx) {
@@ -120,7 +185,7 @@ function openBlockDialog(ctx) {
 }
 
 // Abschnitt je Typ: Trennstrich mit Zeichen, Name und Zählung, darunter die Kacheln. Die Abschnitte stehen untereinander.
-function groupSection(group, ctx) {
+function groupSection(group, ctx, channels) {
   const mark = sourceMark(group.type);
   const on = group.items.filter((source) => source.enabled).length;
   return el("section", { class: "source-group", "data-type": group.type },
@@ -128,14 +193,15 @@ function groupSection(group, ctx) {
       mark ? sprite(mark, "source-group__mark") : null,
       el("span", {}, group.label),
       el("span", { class: "source-group__count" }, group.items.length === on ? `${on}` : `${on} von ${group.items.length} an`)),
-    el("ul", { class: "source-tiles" }, group.items.map((source) => tile(source, ctx))));
+    el("ul", { class: "source-tiles" }, group.items.map((source) => tile(source, ctx, channels))));
 }
 
 // Kachel mit fester Form, damit alle gleich hoch sind: Kopf mit Schalter, Name und Löschen; unter dem Namen eine
 // Zeile, die den letzten Fehler zeigt oder sonst den Wert hinter dem Anzeigenamen (oder leer bleibt); darunter eine
 // Zeile mit letztem Abruf, Abrufweg und Showcase. Jede Zeile ist einzeilig, der volle Text steht im Tooltip.
+// Mit Themenkanälen kommt eine Zeile dazu, die zeigt und ändert, für welche die Quelle gilt.
 // Aus = gestrichelt, Fehler = orangener Rand links.
-function tile(source, ctx) {
+function tile(source, ctx, channels) {
   const name = sourceName(source);
   const error = source.enabled && source.lastError ? source.lastError : null;
   const sub = error ?? (source.isPrivate ? privateFeedLabel(source) : source.label ? source.value : "");
@@ -164,11 +230,16 @@ function tile(source, ctx) {
       el("span", { title: "Letzter Abruf" }, icon("schedule"), source.lastFetchedAt ? formatShortDateTime(source.lastFetchedAt) : "Noch nie abgerufen"),
       el("span", { class: "source-tile__route", title: `Abrufweg: ${route}` }, icon("route"), el("span", {}, route)),
       source.isShowcaseSource ? badge({ label: "Showcase", kind: "accent" }) : null,
-      source.blocked ? badge({ label: "gesperrt", kind: "warn" }) : null));
+      source.blocked ? badge({ label: "gesperrt", kind: "warn" }) : null),
+    channels.length > 0 ? el("button", {
+      class: "source-tile__channels", type: "button", "data-source-channels": source.id, title: `Gilt für: ${sourceChannelLabel(source, channels)}. Zum Ändern anklicken.`,
+      onclick: () => openSourceChannelsDialog(ctx, source, channels),
+    }, icon("interests"), el("span", {}, sourceChannelLabel(source, channels))) : null);
 }
 
 /** Dialog „Quelle hinzufügen“: Beschriftung und Beispiel des Wertfelds folgen dem Typ. */
-function openSourceDialog(ctx) {
+function openSourceDialog(ctx, channels) {
+  const picker = channelPicker(channels);
   const first = SOURCE_TYPES[0];
   const type = el("select", { id: "source-type", class: "field__input", name: "type" }, SOURCE_TYPES.map((t) => el("option", { value: t.type }, t.label)));
   const valueLabel = el("span", { class: "field__label" }, first.field);
@@ -188,23 +259,26 @@ function openSourceDialog(ctx) {
       dialogField("source-type", "Typ", type),
       el("label", { class: "field", for: "source-value" }, valueLabel, value),
       dialogField("source-label", "Anzeigename (optional)", label),
+      picker.node,
     ],
     submitIcon: "add", submitLabel: "Hinzufügen", focus: type, returnFocus: "[data-action=source-add]",
     onSubmit: () => {
       const chosen = type.value ?? first.type, text = value.value ?? "";
-      return validateSource(chosen, text) ?? ctx.actions.addSource({ type: chosen, value: text.trim(), label: (label.value ?? "").trim() || null });
+      return validateSource(chosen, text) ?? ctx.actions.addSource({
+        type: chosen, value: text.trim(), label: (label.value ?? "").trim() || null, ...(picker.value().length > 0 ? { channelIds: picker.value() } : {}),
+      });
     },
   });
 }
 
 /**
  * Dialog „Vorschläge für deine Themen“: Quellen aus dem Themenkatalog zu den gewählten Themen zum Anhaken. Vorgewählt sind
- * alle fehlenden außer kostenpflichtigen; „Auswahl übernehmen“ trägt die angehakten ein.
+ * alle fehlenden außer kostenpflichtigen; „Auswahl übernehmen“ trägt die angehakten ein. Mit channel nur zu diesem Kanal.
  */
-export async function openSuggestionDialog(ctx) {
+export async function openSuggestionDialog(ctx, channel = null, returnFocus = "[data-action=source-suggest]") {
   let items;
   try {
-    items = await ctx.actions.fetchSuggestions();
+    items = await ctx.actions.fetchSuggestions(channel?.id);
   } catch (error) {
     ctx.actions.notify?.("error", `Vorschläge nicht geladen: ${error.message}`);
     return null;
@@ -215,14 +289,16 @@ export async function openSuggestionDialog(ctx) {
   refresh();
   const missing = items.filter((item) => !item.exists);
   const body = items.length === 0
-    ? el("p", { class: "muted" }, "Zu deinen gewählten Themen kennt der Katalog keine Quellen. Wähle unter „Themen“ weitere Kacheln oder trage eine Quelle selbst ein.")
+    ? el("p", { class: "muted" }, channel
+      ? "Zu diesem Kanal kennt der Katalog keine Quellen. Wähle unter „Themen“ Kacheln aus einer Vorlage, lass Claude dort Quellen suchen oder trage eine selbst ein."
+      : "Zu deinen gewählten Themen kennt der Katalog keine Quellen. Wähle unter „Themen“ weitere Kacheln oder trage eine Quelle selbst ein.")
     : [count, suggestionList(items, picks, (key, on) => { picks = togglePick(picks, key, on); refresh(); }, "dialog-suggestion")];
   return openDialog({
-    title: "Vorschläge für deine Themen",
+    title: channel ? `Vorschläge für „${channel.name}“` : "Vorschläge für deine Themen",
     intro: "Quellen aus dem Themenkatalog zu deinen gewählten Themen. Schon eingetragene sind markiert; „ungeprüft“ heißt, die Adresse wurde vor der Aufnahme in den Katalog nicht abgerufen.",
     body,
     submitIcon: "playlist_add", submitLabel: missing.length === 0 ? "Schließen" : "Auswahl übernehmen",
-    returnFocus: "[data-action=source-suggest]",
+    returnFocus,
     onSubmit: () => {
       const payload = addManyPayload(items, picks.filter((key) => missing.some((item) => suggestionKey(item) === key)));
       return payload.items.length === 0 ? null : ctx.actions.adoptSources(payload);
@@ -234,7 +310,8 @@ export async function openSuggestionDialog(ctx) {
  * Dialog „Privater Feed“ für bezahlte Newsletter: persönliche Feed-Adresse und Anzeigename. Mit source ersetzt er nur
  * die Adresse. Die Adresse geht einmal zum Host, wird dort verschlüsselt abgelegt und nie wieder angezeigt.
  */
-export function openPrivateFeedDialog(ctx, source) {
+export function openPrivateFeedDialog(ctx, source, channels = []) {
+  const picker = channelPicker(source ? [] : channels);
   const replacing = Boolean(source);
   const url = el("input", { id: "private-url", class: "field__input", name: "url", type: "url", autocomplete: "off", spellcheck: "false",
     maxlength: String(MAX_PRIVATE_URL), placeholder: "https://…/feed?token=…" });
@@ -245,6 +322,7 @@ export function openPrivateFeedDialog(ctx, source) {
     body: [
       dialogField("private-url", "Persönliche Feed-Adresse", url, "Steht meist in den Konto- oder Abo-Einstellungen des Newsletters („RSS“, „Podcast-/Feed-Link“)."),
       replacing ? null : dialogField("private-label", "Anzeigename", label, "Zum Beispiel der Name des Newsletters."),
+      picker.node,
     ],
     submitIcon: replacing ? "key" : "add", submitLabel: replacing ? "Ersetzen" : "Prüfen und hinzufügen", focus: url,
     returnFocus: replacing ? `[data-id="${source.id}"] [data-action=private-replace]` : "[data-action=source-private]",
@@ -252,7 +330,9 @@ export function openPrivateFeedDialog(ctx, source) {
       const text = (url.value ?? "").trim(), name = (label.value ?? "").trim();
       const invalid = validatePrivateFeed(text, name, { requireLabel: !replacing });
       if (invalid) return invalid;
-      return replacing ? ctx.actions.replacePrivateFeed(source.id, text) : ctx.actions.addPrivateFeed({ url: text, label: name });
+      return replacing ? ctx.actions.replacePrivateFeed(source.id, text) : ctx.actions.addPrivateFeed({
+        url: text, label: name, ...(picker.value().length > 0 ? { channelIds: picker.value() } : {}),
+      });
     },
   });
 }

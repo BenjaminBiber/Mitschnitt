@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 using Mitschnitt.Core.Pipeline;
 using Mitschnitt.Core.Pipeline.Steps;
 using Mitschnitt.Core.Sources;
+using Mitschnitt.Core.Settings;
 using Mitschnitt.Core.Storage.Repositories;
 using Mitschnitt.Core.Tests.Sources;
 using Mitschnitt.Core.Tests.Storage;
@@ -19,6 +20,8 @@ public sealed class PrivateFeedRunTests : TempDatabase
     private readonly MemorySecretStore _secrets = new();
     private HttpStatusCode _status = HttpStatusCode.OK;
 
+    public PrivateFeedRunTests() => Database.AddChannel();
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private RunRepository Runs => new(Database);
@@ -33,7 +36,8 @@ public sealed class PrivateFeedRunTests : TempDatabase
         IRunStep[] steps =
         [
             new CollectDirectStep(Sources, new FindingRepository(Database), [feed], null, _time),
-            new MergeStep(Sources, new FindingRepository(Database), new CandidateRepository(Database), new TipRepository(Database), _time),
+            new MergeStep(Sources, new FindingRepository(Database), new CandidateRepository(Database), new TipRepository(Database),
+                Database.Scopes(new SettingsStore(Path.Combine(Path.GetTempPath(), "mitschnitt-tests", Guid.NewGuid().ToString("N"), "settings.json")), _time), _time),
             new DummyStep(PipelineSteps.Prefilter),
         ];
         var orchestrator = new RunOrchestrator(steps, Runs, Checkpoints, new RunLock(Runs), new ProgressReporter(), time: _time);

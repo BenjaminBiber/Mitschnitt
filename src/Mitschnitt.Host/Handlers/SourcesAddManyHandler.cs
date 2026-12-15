@@ -5,7 +5,7 @@ using Mitschnitt.Core.Sources;
 namespace Mitschnitt.Host.Handlers;
 
 /// <summary>
-/// Bridge-Anfrage <c>sources.addMany</c> <c>{items:[{type, value, label?, isShowcaseSource?}]}</c>: legt die noch
+/// Bridge-Anfrage <c>sources.addMany</c> <c>{items:[{type, value, label?, isShowcaseSource?, channelIds?}]}</c>: legt die noch
 /// fehlenden Quellen an und liefert <c>{added, skipped}</c>.
 /// </summary>
 public sealed class SourcesAddManyHandler(SourceCatalog catalog) : IBridgeHandler
@@ -32,7 +32,8 @@ public sealed class SourcesAddManyHandler(SourceCatalog catalog) : IBridgeHandle
             BridgePayload.OptionalString(item, "type"),
             BridgePayload.OptionalString(item, "value"),
             BridgePayload.OptionalString(item, "label"),
-            BridgePayload.OptionalBool(item, "isShowcaseSource"))).ToList();
+            BridgePayload.OptionalBool(item, "isShowcaseSource"),
+            BridgePayload.OptionalIds(item, "channelIds"))).ToList();
         return Task.FromResult<object?>(catalog.AddMany(candidates));
     }
 }

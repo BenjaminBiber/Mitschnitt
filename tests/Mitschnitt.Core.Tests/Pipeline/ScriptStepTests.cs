@@ -21,6 +21,8 @@ public sealed class ScriptStepTests : TempDatabase
     private readonly SettingsStore _settings = new(Path.Combine(Path.GetTempPath(), "mitschnitt-tests", Guid.NewGuid().ToString("N"), "settings.json"));
     private readonly string _work = Path.Combine(Path.GetTempPath(), "mitschnitt-tests", Guid.NewGuid().ToString("N"), "script");
 
+    private Action<long>? _moreTopics;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private RunRepository Runs => new(Database);
@@ -41,6 +43,7 @@ public sealed class ScriptStepTests : TempDatabase
                 Facts = """[{"text":"Aussage","sourceUrl":"https://example.com"}]""", Suggestion = suggestion,
                 Background = """[{"question":"Wie funktioniert ein Skill?","answer":"Eine Anleitung, die das Modell bei Bedarf lädt.","sourceUrl":"https://docs.example.com/skills"}]""",
             });
+            _moreTopics?.Invoke(episodeId);
             return Task.FromResult(StepResult.Done(JsonSerializer.Serialize(new { episodeId, kind = "SHORT", chars, topics = Array.Empty<long>() })));
         });
         var script = new ScriptStep(_settings, Episodes, EpisodeTopics, runner, new PromptLibrary(), _work);
@@ -73,6 +76,31 @@ public sealed class ScriptStepTests : TempDatabase
         Assert.Equal("Was kann ein Ordner?", episode.Hook);
         Assert.Contains("Die Links findest du in der App.", episode.Script, StringComparison.Ordinal);
         Assert.Contains("\"closing\"", episode.Script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GroupsTopicsIntoBlocksPerChannelWithBriefs()
+    {
+        _moreTopics = episodeId =>
+        {
+            foreach (var (position, channel, depth) in new[] { (1, "Hof", TopicDepth.Deep), (2, "Hof", TopicDepth.Brief), (3, "Garten", TopicDepth.Brief) })
+            {
+                EpisodeTopics.Add(new EpisodeTopic
+                {
+                    EpisodeId = episodeId, Position = position, Title = $"T{position}", Summary = $"Satz {position}.", Facts = "[]", ChannelName = channel, Depth = depth,
+                });
+            }
+        };
+        var runner = new FakeClaudeRunner().Enqueue(FakeClaudeRunner.Ok(Good));
+
+        await RunAsync(runner, suggestion: null);
+
+        var prompt = runner.Requests[0].Prompt;
+        var blocks = System.Text.RegularExpressions.Regex.Matches(prompt, "\"block\": (\\d),\\s+\"channel\": (null|\"\\w+\"),\\s+\"type\": \"(\\w+)\"")
+            .Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value} {m.Groups[3].Value}");
+        Assert.Equal(["1 null VERTIEFT", "2 \"Hof\" VERTIEFT", "2 \"Hof\" KURZMELDUNG", "3 \"Garten\" KURZMELDUNG"], blocks);
+        Assert.Contains("\"sentence\": \"Satz 2.\"", prompt, StringComparison.Ordinal);
+        Assert.Equal(1, prompt.Split("\"main\": true").Length - 1);
     }
 
     [Fact]

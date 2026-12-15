@@ -23,11 +23,12 @@ public sealed class DatabaseTests : IDisposable
     [Fact]
     public void Initialize_spielt_alle_Migrationen_ein_und_ist_wiederholbar()
     {
-        Assert.Equal(6, _database.Initialize());
-        Assert.Equal(6, _database.Initialize());
+        Assert.Equal(7, _database.Initialize());
+        Assert.Equal(7, _database.Initialize());
 
         using var connection = _database.Open();
-        Assert.Equal(5L, Scalar(connection, "SELECT count(*) FROM schema_version;"));
+        Assert.Equal(6L, Scalar(connection, "SELECT count(*) FROM schema_version;"));
+        Assert.Equal("channels", Scalar(connection, "SELECT name FROM schema_version WHERE version = 7;"));
         Assert.Equal("rating_reason", Scalar(connection, "SELECT name FROM schema_version WHERE version = 6;"));
         Assert.Equal("topic_background", Scalar(connection, "SELECT name FROM schema_version WHERE version = 5;"));
         Assert.Equal("source_blocks", Scalar(connection, "SELECT name FROM schema_version WHERE version = 4;"));
@@ -45,7 +46,7 @@ public sealed class DatabaseTests : IDisposable
         [
             "sources", "findings", "candidates", "tips", "interests", "ratings", "projects", "runs", "run_steps",
             "claude_calls", "usage_ledger", "episodes", "episode_topics", "pronunciations", "schema_version",
-            "source_blocks",
+            "source_blocks", "channels", "source_channels", "channel_items", "item_ratings",
         ];
         foreach (var table in expected)
         {
@@ -112,8 +113,11 @@ public sealed class DatabaseTests : IDisposable
         Execute(connection, "INSERT INTO ratings (episode_topic_id, value, rated_at) VALUES (1, 'UP', '2026-01-01T00:00:00Z');");
         AssertConstraint(connection, "INSERT INTO ratings (episode_topic_id, value, rated_at) VALUES (1, 'DOWN', '2026-01-01T00:00:00Z');");
 
-        Execute(connection, "INSERT INTO interests (name) VALUES ('Agents');");
-        AssertConstraint(connection, "INSERT INTO interests (name) VALUES ('Agents');");
+        Execute(connection, "INSERT INTO channels (id, name, position, created_at) VALUES (1, 'KI', 1, '2026-01-01T00:00:00Z'), (2, 'Tech', 2, '2026-01-01T00:00:00Z');");
+        AssertConstraint(connection, "INSERT INTO channels (name, position, created_at) VALUES ('ki', 3, '2026-01-01T00:00:00Z');");
+        Execute(connection, "INSERT INTO interests (channel_id, name) VALUES (1, 'Agents');");
+        AssertConstraint(connection, "INSERT INTO interests (channel_id, name) VALUES (1, 'Agents');");
+        Execute(connection, "INSERT INTO interests (channel_id, name) VALUES (2, 'Agents');");
         Execute(connection, "INSERT INTO projects (name, path) VALUES ('p', 'C:\\p');");
         AssertConstraint(connection, "INSERT INTO projects (name, path) VALUES ('q', 'C:\\p');");
         Execute(connection, "INSERT INTO pronunciations (term, spoken) VALUES ('GPT', 'G P T');");

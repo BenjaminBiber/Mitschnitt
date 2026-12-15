@@ -9,8 +9,9 @@ public sealed class ProfileRepositoryTests : TempDatabase
     public void Interessen_anlegen_auswaehlen_gewichten()
     {
         var repository = new InterestRepository(Database);
-        var agents = repository.Add(new Interest { Name = "Agents", Predefined = true, Selected = true });
-        var other = repository.Add(new Interest { Name = "Robotik", Description = "Hardware" });
+        var channel = Database.AddChannel();
+        var agents = repository.Add(new Interest { ChannelId = channel, Name = "Agents", Predefined = true, Selected = true });
+        var other = repository.Add(new Interest { ChannelId = channel, Name = "Robotik", Description = "Hardware" });
 
         var interest = repository.Get(agents)!;
         Assert.True(interest.Predefined);
@@ -23,7 +24,7 @@ public sealed class ProfileRepositoryTests : TempDatabase
 
         Assert.True(repository.Update(repository.Get(other)! with { Selected = true }));
         Assert.Equal(2, repository.ListSelected().Count);
-        Assert.Throws<SqliteException>(() => repository.Add(new Interest { Name = "Agents" }));
+        Assert.Throws<SqliteException>(() => repository.Add(new Interest { ChannelId = channel, Name = "Agents" }));
         Assert.True(repository.Delete(other));
         Assert.Single(repository.List());
     }

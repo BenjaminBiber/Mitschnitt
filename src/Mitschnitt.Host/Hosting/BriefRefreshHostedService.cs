@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Mitschnitt.Core.Claude;
 using Mitschnitt.Core.Projects;
 using Mitschnitt.Core.Storage.Repositories;
+using Channel = System.Threading.Channels.Channel;
 
 namespace Mitschnitt.Host.Hosting;
 

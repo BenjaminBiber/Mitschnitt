@@ -34,7 +34,7 @@ export function renderHeader(state, ctx, { statusNode, actionsNode }) {
   }
   button.disabled = !status || !canStartRun(status, state.starting);
   const label = state.starting ? "Lauf startet …" : "Folge jetzt erzeugen";
-  button.title = status?.activeRun ? "Es läuft bereits ein Lauf" : status?.onboardingCompleted === false ? "Erst die Ersteinrichtung abschließen" : label;
+  button.title = status?.activeRun?.kind === "OVERVIEW" ? "Der Überblick wird gerade aktualisiert" : status?.activeRun ? "Es läuft bereits ein Lauf" : status?.onboardingCompleted === false ? "Erst die Ersteinrichtung abschließen" : label;
   button.setAttribute("aria-label", label);
   button.replaceChildren(el("span", {}, label), sprite("i-arrow", null));
 }

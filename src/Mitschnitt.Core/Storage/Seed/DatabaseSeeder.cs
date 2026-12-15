@@ -1,10 +1,11 @@
 using Microsoft.Data.Sqlite;
+using Mitschnitt.Core.Interests;
 using Mitschnitt.Core.Storage.Repositories;
 
 namespace Mitschnitt.Core.Storage.Seed;
 
 /// <summary>
-/// Legt die Startwerte aus <see cref="SeedData"/> (Kacheln und Aussprache, keine Quellen) beim ersten Start genau einmal an; Kacheln neuer Themenbereiche
+/// Legt die Startwerte (Vorlagen-Kanäle mit Kacheln aus <see cref="TopicAreas"/>, Aussprache, keine Quellen) beim ersten Start genau einmal an; Kacheln neuer Themenbereiche
 /// und später hinzugekommene Aussprache (<see cref="SeedData.LaterPronunciations"/>) trägt er bei bestehenden
 /// Installationen einmalig nach. Der Vermerk in
 /// <c>seed_state</c> wird in derselben Transaktion geschrieben wie die Daten; spätere Löschungen oder
@@ -36,7 +37,7 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
                 var changed = false;
                 if (!IsApplied(connection, AreaTiles))
                 {
-                    InsertTiles(connection);
+                    InsertTemplates(connection);
                     MarkApplied(connection, AreaTiles);
                     changed = true;
                 }
@@ -52,7 +53,7 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
                 return false;
             }
 
-            InsertTiles(connection);
+            InsertTemplates(connection);
             MarkApplied(connection, AreaTiles);
             MarkApplied(connection, LaterPronunciations);
 
@@ -76,16 +77,28 @@ public sealed class DatabaseSeeder(Database database, TimeProvider? timeProvider
         "INSERT INTO seed_state (name, applied_at) VALUES ($name, $at);",
         ("$name", name), ("$at", _timeProvider.GetUtcNow()));
 
-    /// <summary>Legt fehlende Kacheln an; ein gleichnamiges eigenes Thema des Nutzers bleibt unberührt.</summary>
-    private static void InsertTiles(SqliteConnection connection)
+    /// <summary>
+    /// Legt fehlende Vorlagen-Kanäle (pausiert; die Ersteinrichtung schaltet die gewählten ein) und ihre Kacheln an. Gibt es
+    /// schon ein gleichnamiges Thema des Nutzers, bleibt es unberührt und die Kachel entfällt.
+    /// </summary>
+    private void InsertTemplates(SqliteConnection connection)
     {
-        foreach (var interest in SeedData.Interests)
+        foreach (var template in TopicAreas.All)
         {
             Run(
                 connection,
-                "INSERT OR IGNORE INTO interests (name, description, predefined, selected, weight, area) VALUES ($name, $description, $predefined, $selected, $weight, $area);",
-                ("$name", interest.Name), ("$description", interest.Description), ("$predefined", interest.Predefined),
-                ("$selected", interest.Selected), ("$weight", interest.Weight), ("$area", interest.Area));
+                "INSERT INTO channels (name, perspective, template_key, active, position, created_at) " +
+                "SELECT $name, $perspective, $key, 0, (SELECT ifnull(max(position), 0) + 1 FROM channels), $at " +
+                "WHERE NOT EXISTS (SELECT 1 FROM channels WHERE template_key = $key OR name = $name);",
+                ("$name", template.Name), ("$perspective", template.Audience), ("$key", template.Key), ("$at", _timeProvider.GetUtcNow()));
+            foreach (var (name, description) in template.Tiles)
+            {
+                Run(
+                    connection,
+                    "INSERT INTO interests (channel_id, name, description, predefined) SELECT c.id, $name, $description, 1 FROM channels c " +
+                    "WHERE c.template_key = $key AND NOT EXISTS (SELECT 1 FROM interests WHERE name = $name COLLATE NOCASE);",
+                    ("$name", name), ("$description", description), ("$key", template.Key));
+            }
         }
     }
 

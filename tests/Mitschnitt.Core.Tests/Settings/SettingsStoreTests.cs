@@ -28,6 +28,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(1, settings.SchemaVersion);
         Assert.True(settings.Enabled);
         Assert.True(settings.Autostart);
+        Assert.True(settings.Cassette3d);
         Assert.False(settings.MaterialMode);
         Assert.False(settings.OnboardingCompleted);
         Assert.Equal([DayOfWeek.Tuesday, DayOfWeek.Friday], settings.Schedule.Days);
@@ -62,6 +63,7 @@ public sealed class SettingsStoreTests : IDisposable
         var settings = new AppSettings
         {
             MaxTopics = 8,
+            Cassette3d = false,
             Schedule = new ScheduleSettings { Days = [DayOfWeek.Monday], Time = "07:30" },
             Speech = new SpeechSettings { Provider = SpeechProvider.Windows, Style = SpeechStyle.Neutral },
             OutputFolder = @"C:\Podcasts",
@@ -71,6 +73,7 @@ public sealed class SettingsStoreTests : IDisposable
         var loaded = store.Load();
 
         Assert.Equal(8, loaded.MaxTopics);
+        Assert.False(loaded.Cassette3d);
         Assert.Equal([DayOfWeek.Monday], loaded.Schedule.Days);
         Assert.Equal("07:30", loaded.Schedule.Time);
         Assert.Equal(SpeechProvider.Windows, loaded.Speech.Provider);
@@ -84,6 +87,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         var json = File.ReadAllText(_path);
         Assert.Contains("\"schemaVersion\": 1", json);
+        Assert.Contains("\"cassette3d\": true", json);
         Assert.Contains("\"Tuesday\"", json);
         Assert.Contains("\"provider\": \"elevenlabs\"", json);
         Assert.Contains("\"style\": \"lively\"", json);

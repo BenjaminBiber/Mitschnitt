@@ -36,7 +36,8 @@ public static class TrayPresenter
 
         if (status.ActiveRun is { } active)
         {
-            var text = active.Status == "PAUSED" ? "Lauf pausiert" : $"Lauf: {ProgressText(active)}";
+            var text = active.Kind == "OVERVIEW" ? "Überblick wird aktualisiert"
+                : active.Status == "PAUSED" ? "Lauf pausiert" : $"Lauf: {ProgressText(active)}";
             return new TrayPresentation(TrayIconState.Running, $"{Name} – {text}", false, status.Enabled, hasEpisode);
         }
 

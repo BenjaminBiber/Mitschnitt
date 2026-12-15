@@ -35,6 +35,7 @@ public sealed class CollectStepsTests : TempDatabase
 
     public CollectStepsTests()
     {
+        Database.AddChannel();
         _direct = new FakeSource([SourceType.Feed, SourceType.HnStories], source => source.Value == "kaputt"
             ? throw new HttpRequestException("HTTP 500")
             : new SourceFetchResult(
@@ -104,9 +105,10 @@ public sealed class CollectStepsTests : TempDatabase
         IRunStep[] steps =
         [
             new CollectDirectStep(Sources, Findings, [_direct], reddit, _time, Blocks),
-            new CollectWebStep(_settings, Sources, Findings, _runner, new PromptLibrary(), _work, reddit, _time, Blocks),
+            new CollectWebStep(_settings, Sources, Findings, _runner, new PromptLibrary(), _work, reddit, _time, Blocks,
+                channels: new ChannelRepository(Database), interests: new InterestRepository(Database)),
             new CollectXApiStep(_settings, Sources, Findings, new HttpClient(_xHttp), _secrets, ledger, _time, Blocks),
-            new MergeStep(Sources, Findings, Candidates, Tips, _time, Blocks, _settings),
+            new MergeStep(Sources, Findings, Candidates, Tips, Database.Scopes(_settings, _time), _time, Blocks),
             _next,
         ];
         var orchestrator = new RunOrchestrator(steps, Runs, Checkpoints, new RunLock(Runs), _progress, time: _time);
@@ -123,6 +125,56 @@ public sealed class CollectStepsTests : TempDatabase
     {
         using var document = JsonDocument.Parse(Checkpoints.Get(result.RunId!.Value, PipelineSteps.Merge)!.Output!);
         return [.. document.RootElement.GetProperty("candidates").EnumerateArray().Select(e => e.GetInt64())];
+    }
+
+    [Fact]
+    public async Task Suchauftrag_sucht_nach_Blickwinkel_und_Stichworten_nur_fuer_seinen_Kanal()
+    {
+        var channels = new ChannelRepository(Database);
+        var search = Database.AddChannel("Hof", perspective: "Kleiner Milchviehbetrieb.");
+        channels.Update(channels.Get(search)! with { SearchEnabled = true });
+        var paused = Database.AddChannel("Pausiert", active: false);
+        channels.Update(channels.Get(paused)! with { SearchEnabled = true });
+        new InterestRepository(Database).Add(new Interest { ChannelId = search, Name = "Melkroboter", Selected = true });
+        new InterestRepository(Database).Add(new Interest { ChannelId = search, Name = "Weinbau", Selected = false });
+        Block(SourceBlockKind.Domain, "gesperrt.example");
+        _runner.RespondWith(_ => FakeClaudeRunner.Ok("""
+            { "findings": [
+              { "url": "https://hersteller.example/neu", "title": "Neu", "text": "t", "publishedAt": "2026-02-28T10:00:00Z" },
+              { "url": "https://hersteller.example/alt", "title": "Alt", "text": "t", "publishedAt": "2026-01-01T10:00:00Z" },
+              { "url": "ftp://hersteller.example/x", "title": "Kein Web", "text": "t", "publishedAt": "2026-02-28T10:00:00Z" } ] }
+            """));
+
+        var result = await RunAsync();
+
+        var request = Assert.Single(_runner.Requests);
+        Assert.Equal(($"channel:{search}", ClaudeTools.Web), (request.ItemKey, request.Tools));
+        Assert.Equal(["gesperrt.example"], request.DeniedDomains);
+        Assert.Contains("<quelle id=\"profil\"", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("Kleiner Milchviehbetrieb. Stichworte: Melkroboter.", request.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Weinbau", request.Prompt, StringComparison.Ordinal);
+        var finding = Assert.Single(Findings.ListByCandidate(Assert.Single(MergedCandidates(result))));
+        Assert.Equal((search, null, "https://hersteller.example/neu"), (finding.ChannelId!.Value, finding.SourceId, finding.Url));
+        var allowed = Database.Scopes(_settings, _time).Create().Allowed([finding]);
+        Assert.Equal(search, Assert.Single(allowed).Id);
+        Assert.Equal((T0, null), (channels.Get(search)!.SearchLastSuccessAt!.Value, channels.Get(search)!.SearchLastError));
+    }
+
+    [Fact]
+    public async Task Ausgefallener_Suchauftrag_wird_Hinweis_und_steht_am_Kanal()
+    {
+        var channels = new ChannelRepository(Database);
+        var search = Database.AddChannel("Hof");
+        channels.Update(channels.Get(search)! with { SearchEnabled = true });
+        AddSource(SourceType.Feed, "a");
+        _runner.RespondWith(_ => FakeClaudeRunner.Failure(ClaudeOutcomeKind.Timeout));
+
+        var result = await RunAsync();
+
+        Assert.Equal(RunStatus.Partial, Runs.Get(result.RunId!.Value)!.Status);
+        Assert.Contains(Notes(result), n => n.StartsWith("Suchauftrag „Hof“ ausgefallen:", StringComparison.Ordinal));
+        Assert.NotNull(channels.Get(search)!.SearchLastError);
+        Assert.Null(channels.Get(search)!.SearchLastSuccessAt);
     }
 
     [Fact]
@@ -343,7 +395,7 @@ public sealed class CollectStepsTests : TempDatabase
 
         Assert.Equal(RunStatus.Partial, second.FinalStatus);
         Assert.Equal([candidateId], MergedCandidates(second));
-        Assert.Equal(CandidateStatus.New, Candidates.Get(candidateId)!.Status);
+        Assert.Equal(CandidateStatus.Scored, Candidates.Get(candidateId)!.Status);
         Assert.Single(Findings.ListByCandidate(candidateId));
     }
 
@@ -413,7 +465,8 @@ public sealed class CollectStepsTests : TempDatabase
     private long AddLeftover(long runId, int score, CandidateStatus status, DateTimeOffset? published, string url)
     {
         var id = Candidates.Add(new Candidate { TopicKey = $"url:{url}", RunId = runId, Kind = CandidateKind.Tool, Origin = CandidateOrigin.Auto });
-        Candidates.SetPrefilter(id, score, CandidateKind.Tool, "[]", null, status, null);
+        Candidates.SetClassification(Candidates.Get(id)! with { Score = score, ScoredAt = T0, ScoredRunId = runId });
+        Candidates.SetStatus(id, status);
         var finding = Findings.AddIfNew(new Finding
         {
             ExternalId = url, Url = url, Title = url, Text = "Text", PublishedAt = published, FetchPath = FetchPath.Direct,
@@ -434,20 +487,19 @@ public sealed class CollectStepsTests : TempDatabase
         var weak = AddLeftover(earlier, 59, CandidateStatus.Scored, T0.AddDays(-1), "https://agrar.example/schwach");
         var old = AddLeftover(earlier, 90, CandidateStatus.Scored, T0.AddDays(-8), "https://agrar.example/alt");
         var covered = AddLeftover(earlier, 90, CandidateStatus.Covered, T0.AddDays(-1), "https://agrar.example/behandelt");
-        Blocks.Add(new SourceBlock { Kind = SourceBlockKind.Domain, Value = "gesperrt.example", CreatedAt = T0 });
-        var blocked = AddLeftover(earlier, 80, CandidateStatus.Scored, T0.AddDays(-1), "https://gesperrt.example/x");
+        var pending = AddLeftover(earlier, 0, CandidateStatus.New, T0.AddDays(-1), "https://agrar.example/offen");
 
         var result = await RunAsync();
 
         var merged = MergedCandidates(result);
         Assert.Contains(fresh, merged);
         Assert.Contains(undated, merged);
-        Assert.DoesNotContain(weak, merged);
+        // Über die Mindestpunktzahl entscheidet erst SELECT, denn sie gilt je Kanal.
+        Assert.Contains(weak, merged);
+        Assert.Contains(pending, merged);
         Assert.DoesNotContain(old, merged);
         Assert.DoesNotContain(covered, merged);
-        Assert.DoesNotContain(blocked, merged);
-        Assert.Equal(CandidateStatus.New, Candidates.Get(fresh)!.Status);
+        Assert.Equal(CandidateStatus.Scored, Candidates.Get(fresh)!.Status);
         Assert.Equal(CandidateStatus.Scored, Candidates.Get(old)!.Status);
-        Assert.Contains(MergeStep.CarriedNote(2), Notes(result));
     }
 }

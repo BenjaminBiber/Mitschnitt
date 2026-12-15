@@ -77,6 +77,61 @@ public static class BridgePayload
         return value;
     }
 
+    /// <summary>Ganze Zahl oder null, wenn das Feld fehlt oder null ist.</summary>
+    /// <exception cref="BridgeException">Feld ist keine ganze Zahl.</exception>
+    public static int? OptionalInt(JsonElement? payload, string name)
+    {
+        if (!TryGetField(payload, name, out var field))
+        {
+            return null;
+        }
+
+        return field.ValueKind == JsonValueKind.Number && field.TryGetInt32(out var number)
+            ? number
+            : throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ muss eine ganze Zahl sein.");
+    }
+
+    /// <summary>ID oder null, wenn das Feld fehlt oder null ist.</summary>
+    /// <exception cref="BridgeException">Feld ist keine gültige ID.</exception>
+    public static long? OptionalId(JsonElement? payload, string name) =>
+        TryGetField(payload, name, out _) ? RequireId(payload, name) : null;
+
+    /// <summary>Liste von IDs ohne Dubletten; sie darf leer sein, muss aber angegeben sein.</summary>
+    /// <exception cref="BridgeException">Feld fehlt, ist keine Liste oder enthält etwas anderes als IDs.</exception>
+    public static IReadOnlyList<long> RequireIds(JsonElement? payload, string name) =>
+        OptionalIds(payload, name) ?? throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ fehlt.");
+
+    /// <summary>Wie <see cref="RequireIds"/>; fehlend oder null ergibt null.</summary>
+    /// <exception cref="BridgeException">Feld ist keine Liste oder enthält etwas anderes als IDs.</exception>
+    public static IReadOnlyList<long>? OptionalIds(JsonElement? payload, string name)
+    {
+        if (!TryGetField(payload, name, out var field))
+        {
+            return null;
+        }
+
+        if (field.ValueKind == JsonValueKind.Array)
+        {
+            var ids = new List<long>();
+            foreach (var item in field.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt64(out var id) || id <= 0)
+                {
+                    break;
+                }
+
+                ids.Add(id);
+            }
+
+            if (ids.Count == field.GetArrayLength())
+            {
+                return [.. ids.Distinct()];
+            }
+        }
+
+        throw new BridgeException(BridgeErrorCodes.Validation, $"„{name}“ muss eine Liste von IDs sein.");
+    }
+
     /// <summary>Text unverändert oder null, wenn das Feld (oder die ganze Anfrage) fehlt oder null ist.</summary>
     /// <exception cref="BridgeException">Feld ist weder Text noch null.</exception>
     public static string? OptionalString(JsonElement? payload, string name)
