@@ -7,6 +7,38 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
+### Added
+
+- Themenkanäle: KI, Tech und Landwirtschaft sind jetzt Vorlagen für eigene Kanäle mit Name, Blickwinkel, Stichworten,
+  Wichtigkeit und Schwellen. Bestehende Bereiche, Kacheln, Gewichte und Wichtigkeiten werden übernommen.
+- Überblick: Eine eigene Ansicht zeigt je Kanal die neuesten Meldungen mit Satz, Quellen, Datum und Link. Ein eigener
+  Lauf hält sie aktuell (Standard täglich 5:00 Uhr, abschaltbar, mit Obergrenze je Tag).
+- Quellen lassen sich Kanälen zuordnen; die Quellen-Ansicht zeigt die Abdeckung je Kanal. Je Kanal ist ein Suchauftrag
+  über die Websuche möglich.
+- Quellenvorschläge aus einem Themenkatalog und von Claude; private Feeds für bezahlte Newsletter.
+- Sperrliste für Quellen, auch direkt an einem Thema der Folge.
+- Hintergrund mit Belegen je Thema; das Skript beantwortet Rückfragen damit.
+- Daumen runter mit freiwilligem Grund.
+- Kassettenansicht: Unter Einstellungen › Allgemein lässt sich von 3D auf flache 2D-Kassetten umstellen, falls die
+  Leistung des Rechners nicht reicht.
+- Bandsalat im Deck bei Folgen ohne Audio; Spulen der Material-Ansicht als echter Bandwickel.
+- macOS: Das Release enthält ein DMG für Apple Silicon (`Mitschnitt-osx-arm64.dmg`).
+
+### Changed
+
+- Folgen bestehen aus Blöcken je Kanal mit vertieften Meldungen und Kurzmeldungen.
+- Nicht gewählte Themen früherer Läufe werden nachgeholt.
+- Der Verbrauch wird nach Podcast- und Überblicks-Läufen getrennt gezeigt.
+
+### Fixed
+
+- Wiederholte Beiträge werden vor der Vertonung aus dem Skript entfernt; vertonte Abschnitte werden nur bei passender
+  Prüfsumme wiederverwendet.
+- Feeds lesen den Zeichensatz aus der XML-Deklaration; bei toter IPv6-Adresse weicht die Verbindung auf IPv4 aus.
+- Die Seitenbeobachtung liefert keine Navigationslinks mehr als Fundstücke.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added
