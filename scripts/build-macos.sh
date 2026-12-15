@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Baut Mitschnitt.app (Apple Silicon), signiert das Bündel ad hoc und packt es mit Velopack.
+# Baut Mitschnitt.app (Apple Silicon), signiert das Bündel ad hoc, packt es mit Velopack und legt ein DMG an.
 #
 #   ./scripts/build-macos.sh --version 1.0.0 [--no-pack] [--releases Releases] [--release-notes notes.md]
 #
-# Ergebnis: artifacts/Mitschnitt.app und, ohne --no-pack, die Velopack-Pakete (Kanal osx-arm64) in Releases/.
+# Ergebnis: artifacts/Mitschnitt.app und, ohne --no-pack, die Velopack-Pakete (Kanal osx-arm64) in Releases/
+# sowie artifacts/Mitschnitt-osx-arm64.dmg.
 # Ohne Notarisierung braucht der erste Start Rechtsklick › Öffnen bzw. Systemeinstellungen › Datenschutz & Sicherheit
 # oder: xattr -dr com.apple.quarantine /Applications/Mitschnitt.app
 set -euo pipefail
@@ -22,7 +23,7 @@ while [ $# -gt 0 ]; do
     --no-pack) PACK=false; shift ;;
     --releases) RELEASES="$2"; shift 2 ;;
     --release-notes) NOTES="$2"; shift 2 ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "Unbekanntes Argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -94,5 +95,28 @@ vpk pack \
   --outputDir "$RELEASES" \
   "${extra[@]}"
 
-printf '\n%s\n' "$APP"
+say "DMG"
+# Inhalt ist das Bündel aus dem portablen Paket, nicht $APP: Nur dort liegt UpdateMac, ohne das sich die App nicht aktualisiert.
+STAGE="$ARTIFACTS/dmg"
+DMG="$ARTIFACTS/Mitschnitt-$RID.dmg"
+rm -rf "$STAGE" "$DMG"
+mkdir -p "$STAGE"
+ditto -x -k "$RELEASES/Mitschnitt-$RID-Portable.zip" "$STAGE"
+if [ ! -f "$STAGE/Mitschnitt.app/Contents/MacOS/UpdateMac" ]; then
+  echo "Im portablen Paket fehlt Mitschnitt.app mit UpdateMac." >&2
+  exit 1
+fi
+codesign --verify --deep --strict "$STAGE/Mitschnitt.app"
+ln -s /Applications "$STAGE/Applications"
+# hdiutil meldet auf CI-Rechnern gelegentlich „Resource busy“; dann noch einmal versuchen.
+for attempt in 1 2 3 4 5; do
+  if hdiutil create -volname Mitschnitt -srcfolder "$STAGE" -format UDZO -ov "$DMG"; then break; fi
+  if [ "$attempt" = 5 ]; then echo "DMG nicht erstellt." >&2; exit 1; fi
+  sleep 5
+done
+if [ -n "${MAC_SIGN_APP_IDENTITY:-}" ]; then codesign --sign "$MAC_SIGN_APP_IDENTITY" "$DMG"; fi
+hdiutil verify "$DMG"
+rm -rf "$STAGE"
+
+printf '\n%s\n%s\n' "$APP" "$DMG"
 ls -1 "$RELEASES"

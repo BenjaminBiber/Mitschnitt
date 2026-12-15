@@ -181,9 +181,9 @@ tests/
 ├── build.yml                       # push/PR, Matrix Windows und macOS: restore, build, dotnet test, node --test
 └── release.yml                     # Version gestiegen auf main: prepare → windows (win-x64, Kanal win; Hülle per
                                     # MITSCHNITT_WINDOWS_SHELL, Standard wpf, desktop = Avalonia) und macos
-                                    # (Bündel osx-arm64, ad hoc signiert, Kanal osx-arm64) → publish (ein Release, --merge)
+                                    # (Bündel osx-arm64, ad hoc signiert, Kanal osx-arm64, dazu DMG) → publish (ein Release, --merge)
 
-scripts/build-macos.sh              # publish osx-arm64 → Mitschnitt.app (Info.plist, app.icns) → codesign ad hoc → vpk pack
+scripts/build-macos.sh              # publish osx-arm64 → Mitschnitt.app (Info.plist, app.icns) → codesign ad hoc → vpk pack → DMG
 build/macos/Info.plist.template     # Bundle-ID de.benjaminbiber.mitschnitt, macOS 14+
 tools/icons/build-icons.mjs         # ICO (Windows), app.icns und Menüleisten-Vorlagen menubar-*.png (macOS) aus den SVGs
 
