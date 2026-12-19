@@ -493,7 +493,7 @@ abspielen und spulen, Einstellungen speichern, „Folge jetzt erzeugen“ starte
 
 - **Dateien:** `wwwroot` und JS-Tests ziehen nach `src/Mitschnitt.Desktop/`; entfernt `src/Mitschnitt.App/`, Paket
   `H.NotifyIcon.Wpf`, der Transport `chrome.webview` in `bridge.js` (falls Windows den lokalen Server nutzt);
-  angepasst `CLAUDE.md` (Befehle, Pfade), `README.md`, `specs/001-desktop-app/plan.md`, `research.md` (R11, R13),
+  angepasst `README.md`, `specs/001-desktop-app/plan.md`, `research.md` (R11, R13),
   `ui-contract.md`, `webview-bridge.md` (Abschnitt Transport), `build.yml`.
 - **Abnahme:** Die Solution baut auf beiden Systemen; keine Datei verweist mehr auf WPF oder `H.NotifyIcon`.
 - **Test:** CI-Matrix, Kurzprüfung auf beiden Systemen. Erst ein Release nach Schritt 8, damit der Rückweg offen war.

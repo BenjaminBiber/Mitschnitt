@@ -102,9 +102,9 @@ Erste vollständige Version: README mit Funktionen, Installation, `claude`-Profi
 
 ### Added
 
-- Spec-Kit, Constitution und Spezifikation `001-desktop-app`.
+- Spezifikation `001-desktop-app`.
 - Repository-Grundgerüst: Solution, zentrale Paketversionen, Build-Einstellungen, `.editorconfig`.
-- Repo-Dokumente: `CLAUDE.md`, `README.md`, `LICENSE` (MIT), `SECURITY.md`, `CHANGELOG.md`,
+- Repo-Dokumente: `README.md`, `LICENSE` (MIT), `SECURITY.md`, `CHANGELOG.md`,
   `THIRD-PARTY-NOTICES.md`.
 - CI: `build.yml` (Build, `dotnet test`, `node --test`) und `release.yml` (Velopack-Release, sobald `<Version>`
   auf `main` steigt).

@@ -146,15 +146,13 @@ Das Bündel `artifacts/Mitschnitt.app` (ad hoc signiert) baut `./scripts/build-m
 
 Daten einer Entwicklungsinstanz liegen unter `%AppData%\Mitschnitt`; zum Zurücksetzen die App beenden und den
 Ordner umbenennen. Ein Release entsteht in GitHub Actions, sobald `<Version>` in `Directory.Build.props` auf
-`main` steigt. Konventionen und Regeln stehen in [CLAUDE.md](CLAUDE.md), Änderungen im
-[CHANGELOG](CHANGELOG.md).
+`main` steigt. Änderungen stehen im [CHANGELOG](CHANGELOG.md).
 
 ## Dokumentation
 
 Anforderungen, Plan und Entscheidungen liegen unter [`specs/001-desktop-app/`](specs/001-desktop-app/)
 ([Spezifikation](specs/001-desktop-app/spec.md), [Plan](specs/001-desktop-app/plan.md),
-[Recherche](specs/001-desktop-app/research.md), [Quickstart mit Prüfszenarien V1–V19](specs/001-desktop-app/quickstart.md));
-die Projektprinzipien in [`.specify/memory/constitution.md`](.specify/memory/constitution.md).
+[Recherche](specs/001-desktop-app/research.md), [Quickstart mit Prüfszenarien V1–V19](specs/001-desktop-app/quickstart.md)).
 
 ## Lizenz und Drittkomponenten
 

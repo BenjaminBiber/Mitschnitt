@@ -187,7 +187,7 @@ scripts/build-macos.sh              # publish osx-arm64 → Mitschnitt.app (Info
 build/macos/Info.plist.template     # Bundle-ID de.benjaminbiber.mitschnitt, macOS 14+
 tools/icons/build-icons.mjs         # ICO (Windows), app.icns und Menüleisten-Vorlagen menubar-*.png (macOS) aus den SVGs
 
-README.md  LICENSE (MIT)  CHANGELOG.md  CLAUDE.md  SECURITY.md  THIRD-PARTY-NOTICES.md
+README.md  LICENSE (MIT)  CHANGELOG.md  SECURITY.md  THIRD-PARTY-NOTICES.md
 ```
 
 **Structure Decision**: Alles ohne Fenster, WebView oder Win32 liegt in `Mitschnitt.Core` (Prinzip VI) – auch
